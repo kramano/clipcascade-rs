@@ -1,0 +1,3 @@
+[submodule "reference/java/upstream"]
+	path = reference/java/upstream
+	url = https://github.com/Sathvik-Rao/ClipCascade

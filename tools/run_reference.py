@@ -1,0 +1,87 @@
+"""Run the shared contract against an isolated Java process, then stop it."""
+import argparse
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+import requests
+
+from reference import ROOT, artifact_path, load_reference, verify_artifact
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jar", type=Path, help="Override local path; the pinned checksum is still required")
+    args = parser.parse_args()
+    root = ROOT
+    reference = load_reference()
+    jar = (args.jar or artifact_path(reference)).resolve(strict=True)
+    checksum = verify_artifact(jar, reference)
+    reports = root / "reports"
+    reports.mkdir(exist_ok=True)
+    reports = Path(tempfile.mkdtemp(prefix="java-", dir=reports))
+    print(f"Reports: {reports}", flush=True)
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CC_", "SPRING_", "SERVER_", "APP_"))
+           and key not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
+    env.update(CC_PORT=str(port), CC_P2P_ENABLED="false", CC_SIGNUP_ENABLED="false",
+               CC_DONATIONS_ENABLED="false", CC_SESSION_PERSISTENCE_ENABLED="false",
+               CC_EXTERNAL_BROKER_ENABLED="false", CC_BFA_CACHE_ENABLED="false",
+               CC_MAX_MESSAGE_SIZE_IN_MiB="1", CC_TEST_ADMIN_PASSWORD="admin123")
+    metadata = {"artifact": jar.name, "sha256": checksum, "release": reference["release"],
+                "source_commit": reference["source_commit"], "artifact_url": reference["url"],
+                "repository": reference["repository"], "provenance_note": reference["note"],
+                "base_url": base, "java": subprocess.check_output(["java", "-version"],
+                stderr=subprocess.STDOUT, text=True, env=env).strip(),
+                "profile": "p2s-memory-sessions",
+                "settings": {key: value for key, value in env.items()
+                             if key.startswith("CC_") and key != "CC_TEST_ADMIN_PASSWORD"}}
+    (reports / "java-reference.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    with tempfile.TemporaryDirectory(prefix="clipcascade-reference-") as runtime:
+        with (reports / "java-server.log").open("w") as log:
+            process = subprocess.Popen(["java", "-jar", str(jar), "--server.address=127.0.0.1"],
+                                       cwd=runtime, env=env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                with requests.Session() as health:
+                    health.trust_env = False
+                    deadline = time.monotonic() + 90
+                    while True:
+                        if process.poll() is not None:
+                            raise RuntimeError(f"Java server exited; see {reports / 'java-server.log'}")
+                        try:
+                            response = health.get(base + "/health", timeout=1)
+                            if response.status_code == 200 and response.text == "OK":
+                                break
+                        except requests.RequestException:
+                            pass
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(f"Java startup timed out; see {reports / 'java-server.log'}")
+                        time.sleep(0.25)
+                result = subprocess.run([sys.executable, "-m", "pytest", "tests/contract", "tests/harness",
+                                       "--base-url", base, "--profile", "p2s-memory-sessions",
+                                       "--junitxml", str(reports / "java.xml"), "-q"],
+                                      cwd=root, env=env, timeout=300)
+                metadata["pytest_exit_code"] = result.returncode
+                return result.returncode
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                metadata["server_stopped"] = process.poll() is not None
+                (reports / "java-reference.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

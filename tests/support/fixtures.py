@@ -1,0 +1,93 @@
+import os
+import secrets
+from contextlib import ExitStack
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+import pytest
+
+from .client import HttpClient, StompClient, digest
+
+
+def pytest_addoption(parser):
+    parser.addoption("--base-url", help="Disposable P2S server, Java or Rust")
+    parser.addoption("--admin-user", default="admin")
+    parser.addoption("--profile", choices=["p2s-memory-sessions"],
+                     default="p2s-memory-sessions",
+                     help="Agreed server configuration; does not configure an external server")
+
+
+@pytest.fixture(scope="session")
+def base_url(request):
+    value = request.config.getoption("--base-url")
+    if not value:
+        raise pytest.UsageError("Contract tests require --base-url pointing to a disposable P2S server")
+    parsed = urlsplit(value)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username:
+        raise pytest.UsageError("--base-url must be an HTTP(S) URL without embedded credentials")
+    return value.rstrip("/")
+
+
+@pytest.fixture(scope="session")
+def admin(base_url, request):
+    password = os.environ.get("CC_TEST_ADMIN_PASSWORD")
+    if not password:
+        raise pytest.UsageError("Set CC_TEST_ADMIN_PASSWORD for the disposable server")
+    client = HttpClient(base_url)
+    try:
+        client.login(request.config.getoption("--admin-user"), password)
+        assert client.request("GET", "/whoami").json()["role"] == "ADMIN"
+        assert client.request("GET", "/server-mode").json() == {"mode": "P2S"}
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture
+def accounts(admin, base_url):
+    names = []
+    clients = []
+
+    def login(username, password):
+        client = HttpClient(base_url)
+        clients.append(client)
+        return client.login(username, password)
+
+    def create():
+        name = "contract_" + secrets.token_hex(8)
+        password = secrets.token_urlsafe(24)
+        response = admin.request("POST", "/admin/register-user", json={
+            "username": name, "password": digest(password), "role": "USER", "enabled": True,
+        })
+        assert response.status_code == 200, response.text
+        names.append(name)
+        return SimpleNamespace(username=name, password=password, client=login(name, password))
+
+    try:
+        yield SimpleNamespace(create=create, login=login)
+    finally:
+        errors = []
+        for name in reversed(names):
+            try:
+                response = admin.request("DELETE", "/admin/delete-user", json={"username": name})
+                if response.status_code != 200:
+                    errors.append(f"{name}: HTTP {response.status_code}")
+            except Exception as error:
+                errors.append(f"{name}: {type(error).__name__}")
+        for client in clients:
+            client.close()
+        assert not errors, "Test-account cleanup failed: " + ", ".join(errors)
+
+
+@pytest.fixture
+def sockets(accounts):
+    # Depending on accounts guarantees sockets close before account cleanup.
+    with ExitStack() as stack:
+        def connect(http, capabilities=None, *, legacy=False):
+            headers = {} if legacy else {"x-clipcascade-recipient-updates": "1"}
+            headers.update(capabilities or {})
+            client = StompClient(http, headers)
+            stack.callback(client.close)
+            client.subscribe(updates=not legacy)
+            return client
+        yield connect

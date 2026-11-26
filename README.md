@@ -1,0 +1,128 @@
+# Rust ClipCascade
+
+Репозиторий подготовлен для реализации ClipCascade Server на Rust. Сейчас здесь
+компилируемый каркас одного crate, общий внешний контракт и изолированный стенд
+Java-эталона. **Rust-сервер ещё не реализован:** `cargo run -p clipcascade-server`
+печатает пояснение и завершается с кодом 1, не открывая порт.
+
+## Карта проекта
+
+```text
+Cargo.toml, Cargo.lock       Rust workspace
+server/
+  Cargo.toml
+  src/main.rs               минимальная точка входа
+  tests/                    будущие внутренние интеграционные Rust-тесты
+tests/
+  contract/                 общие внешние сценарии Java/Rust (22 проверки)
+  support/                  независимый HTTP/STOMP-клиент и fixtures
+  harness/                  проверки самого клиента (4 проверки)
+  conftest.py               регистрация общего pytest-плагина
+reference/java/
+  manifest.json             upstream, source commit, release, URL и SHA-256 JAR
+  upstream/                 неизменённый Git submodule на закреплённом commit
+  artifacts/                локальный JAR, исключённый из Git
+tools/
+  fetch_reference.py        получение и проверка JAR
+  reference.py              чтение manifest и проверка SHA-256
+  run_reference.py          временный Java-стенд и запуск общих проверок
+docs/
+  structure.md              границы компонентов и будущие области crate
+  compatibility.md          профиль, покрытие и ограничения контракта
+reports/                    локальные логи, JUnit и идентичность эталона
+```
+
+## Установка и проверка каркаса
+
+Команды выполняются из корня репозитория. Нужны Rust 1.85+ с Cargo/rustfmt,
+Python 3.9+ (предпочтительно 3.11+ с OpenSSL), Git и Java 21+ для эталона.
+Docker не требуется. Rust-каркас не имеет внешних crate-зависимостей.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-test.txt
+cargo check --workspace --locked
+cargo fmt --all -- --check
+```
+
+## Получение эталона
+
+```sh
+git submodule update --init --recursive
+.venv/bin/python tools/fetch_reference.py
+```
+
+Submodule закреплён на `2f027d88b2a6b4f77d2b100840072df17343d3d8`.
+Отдельно закреплён релиз `v3.5.1`, JAR `ClipCascade-Server-JRE_21.jar`,
+локально сохраняемый как `reference/java/artifacts/ClipCascade-Server-v3.5.1.jar`.
+SHA-256: `9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5`.
+Воспроизводимость сборки этого JAR из этого commit **не установлена**.
+
+Получение JAR — отдельный явный шаг: файл устанавливается только после проверки
+SHA-256. Если файл уже есть, команда проверяет его без повторной загрузки.
+Несовпадение checksum завершает команду ошибкой; manifest автоматически не меняется.
+
+## Прогон Java-эталона
+
+```sh
+.venv/bin/python tools/run_reference.py
+```
+
+Runner повторно проверяет checksum, запускает Java на `127.0.0.1` со свободным
+портом и отдельной временной БД, ждёт `/health`, затем выполняет все 26 проверок.
+При необходимости путь к тому же закреплённому JAR задаётся через `--jar PATH`.
+Процесс останавливается в `finally`, временные данные удаляются. Каждый запуск
+сохраняет `java-server.log`, `java.xml` и `java-reference.json` в новом каталоге
+`reports/java-*/`; предыдущие результаты остаются на месте. JSON содержит SHA-256,
+release, source commit, Java version, URL стенда, профиль, настройки запуска и
+код завершения pytest. Пароль в metadata не записывается.
+
+Профиль: P2S, встроенный брокер, сессии в памяти, 1 MiB, signup выключен.
+Runner использует только свой одноразовый экземпляр, не рабочие серверы.
+
+## Те же сценарии по URL будущего Rust-сервера
+
+Когда Rust-сервер будет реализован, отдельно запустите его с согласованным
+профилем на одноразовой БД и создайте тестового администратора. Текущий каркас
+этого ещё не делает. Затем выполните общий контракт:
+
+```sh
+export CC_TEST_ADMIN_PASSWORD='password-of-disposable-test-admin'
+.venv/bin/python -m pytest tests/contract --base-url http://127.0.0.1:8081 \
+  --admin-user admin --profile p2s-memory-sessions \
+  --junitxml reports/rust.xml
+```
+
+Для внешнего одноразового Java-сервера команда такая же — меняются URL и
+credentials. Пароль передаётся окружением, не аргументом командной строки.
+`--profile` обозначает согласованный профиль, но не конфигурирует чужой процесс.
+Отсутствующий `--base-url` приводит к ошибке, а не пропуску контрактных тестов.
+Fixtures создают пользователей `contract_*` и удаляют их в teardown; использовать
+рабочие пользовательские серверы нельзя.
+
+Проверки тестового клиента не требуют сервера:
+
+```sh
+.venv/bin/python -m pytest tests/harness
+```
+
+Rust unit-тесты будут рядом с реализацией, внутренние интеграционные —
+в `server/tests/`. Общие Python-сценарии не импортируют сервер и не читают БД.
+Подробности: [структура](docs/structure.md) и [правила совместимости](docs/compatibility.md).
+В частности, запрещённый STOMP destination не обязан вызывать `ERROR`/закрытие
+сокета: проверяется отсутствие доступа к чужой очереди. Отрицательные проверки
+доставки ограничены окном наблюдения 0.5 s и не исключают любую позднюю доставку.
+
+## Проверенный результат подготовки
+
+25 ноября 2026: `cargo check --workspace --locked` и `cargo fmt --all -- --check`
+прошли на Rust/Cargo 1.97.1; Java-эталон на OpenJDK 25.0.2 дал **26 passed**
+(22 контрактных + 4 проверки клиента). Тела сценариев и fixtures сверены с
+исходными: assertions сохранены, код HTTP/STOMP-клиента не изменён.
+Проверены получение JAR с сервера релизов, SHA-256 и повторное использование
+локального файла. Старые отчёты сохранены; новый прогон —
+`reports/java-dy6o48rv/` (локальный, исключён из Git).
+
+Существующая `.venv` использует Python 3.9 с LibreSSL 2.8.3: urllib3 выдаёт
+`NotOpenSSLWarning`. Это не помешало данному прогону по loopback HTTP;
+для нового окружения рекомендуется Python с OpenSSL.

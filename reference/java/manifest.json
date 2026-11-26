@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/Sathvik-Rao/ClipCascade",
+  "release": "v3.5.1",
+  "url": "https://github.com/Sathvik-Rao/ClipCascade/releases/download/v3.5.1/ClipCascade-Server-JRE_21.jar",
+  "sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+  "note": "Release artifact tested directly; this is not a claim of a reproducible build from source.",
+  "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+  "artifact": "ClipCascade-Server-v3.5.1.jar"
+}
