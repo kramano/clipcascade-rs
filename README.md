@@ -31,6 +31,7 @@ docs/
   compatibility.md          профиль, покрытие и ограничения контракта
   testing-strategy.md        pytest/Hypothesis, proptest, fuzzing и replay
   architecture.md            план Rust-сервера, стек и открытые решения
+  verification.md            план локальных доказательств и проверки модели
 reports/                    локальные логи, JUnit и идентичность эталона
 ```
 
@@ -122,6 +123,10 @@ Rust unit-тесты будут рядом с реализацией, внутр
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
 Сейчас существуют только исходные 22 контрактных и 4 проверки клиента;
 property-based проверки, fuzzing и JSON replay ещё не реализованы.
+
+Добавлен [план формальной верификации](docs/verification.md): начать с Kani
+на небольшой функции ядра, затем оценить TLA+/TLC для модели отзыва сессий.
+Loom и Verus остаются вариантами по необходимости. Доказательства пока не запускались.
 
 Для сервера выбран курс на Axum/Tokio, tower-sessions + axum-login, SQLx/SQLite,
 Serde, Bytes и tracing. Конкретные совместимые версии ещё не подобраны; каркас
