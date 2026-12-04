@@ -1,0 +1,3 @@
+interface:
+  display_name: "ClipCascade: Verus"
+  short_description: "Доказательства свойств реального кода ядра"

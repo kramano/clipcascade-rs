@@ -9,6 +9,8 @@ Java-эталона. **Rust-сервер ещё не реализован:** `ca
 
 ```text
 Cargo.toml, Cargo.lock       Rust workspace
+AGENTS.md                   правила работы и выбор проектных skills
+.agents/skills/             перенос Java, Verus, HTML-объяснение diff
 server/
   Cargo.toml
   src/main.rs               минимальная точка входа
@@ -34,6 +36,31 @@ docs/
   verification.md            план локальных доказательств и проверки модели
 reports/                    локальные логи, JUnit и идентичность эталона
 ```
+
+## Проектные skills
+
+Инструкции лежат в `.agents/skills/`, выбор по задаче описан в
+[AGENTS.md](AGENTS.md). Они используют документы и команды этого репозитория:
+
+- [port-from-java](.agents/skills/port-from-java/SKILL.md) — перенос поведения
+  с сохранением Java-эталона и общего HTTP/WebSocket/STOMP-контракта.
+- [verus-verification](.agents/skills/verus-verification/SKILL.md) — доказательства
+  реального кода ядра, полнота спецификаций и явные доверенные границы.
+- [explain-diff-html](.agents/skills/explain-diff-html/SKILL.md) — по запросу
+  автономная HTML-страница с контекстом, схемами, разбором кода и квизом.
+  Сгенерированные объяснения по умолчанию сохраняются вне checkout в `/tmp/`.
+
+Примеры запросов:
+
+```text
+Используй $port-from-java для переноса /health с проверкой общего контракта.
+Используй $verus-verification для первого доказательства выбора получателей.
+Используй $explain-diff-html, чтобы объяснить изменения последнего коммита.
+```
+
+Источники и версии адаптируемых skills указаны в их `SKILL.md`, лицензии первых
+двух сохранены рядом. Третий skill написан по идее Geoffrey Litt. Наличие skill
+не устанавливает Verus и не означает, что сервер или доказательства реализованы.
 
 ## Установка и проверка каркаса
 

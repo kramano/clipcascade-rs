@@ -1,0 +1,3 @@
+interface:
+  display_name: "ClipCascade: объяснение diff"
+  short_description: "Интерактивный разбор изменений со схемами и квизом"

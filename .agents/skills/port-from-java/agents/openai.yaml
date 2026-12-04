@@ -1,0 +1,3 @@
+interface:
+  display_name: "ClipCascade: Java → Rust"
+  short_description: "Перенос с проверкой общего протокольного контракта"
