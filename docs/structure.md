@@ -9,7 +9,10 @@
 Корневой Cargo workspace содержит единственный серверный crate
 `clipcascade-server` в `server/`. `Cargo.lock` хранится в Git как lockfile
 приложения. `publish = false` исключает случайную публикацию crate в registry.
-Каркас не запускает HTTP/WebSocket и не реализует серверные функции.
+Библиотечная часть `server/src/lib.rs` экспортирует `recipients`: синхронный выбор
+получателей legacy JSON по явному снимку. Реализация и спецификации Verus находятся
+в одном `server/src/recipients.rs`, runtime/property-based тесты —
+в `server/tests/recipients.rs`. Бинарник ещё не запускает HTTP/WebSocket.
 
 Будущие области внутри этого crate (создаются вместе с реализацией):
 
@@ -30,11 +33,19 @@
 `tests/support/fixtures.py`, подключённые через `tests/conftest.py`.
 `tests/harness/` проверяет клиент отдельно, без работающего сервера.
 Pytest discovery ограничен `tests/contract` и `tests/harness`, поэтому исходники
-upstream и будущие внутренние Rust-тесты не попадают в Python-набор.
+upstream и внутренние Rust-тесты не попадают в Python-набор.
 
 `tools/` содержит управление эталоном и стендом. В сценариях нет адаптации
 под Java или Rust; будущий Rust-адаптер запуска относится сюда, а контракт
 уже можно вызывать по URL через pytest.
+
+`tools/verify_verus.py` устанавливает закреплённый Verus и проверяет библиотечный
+crate. Версии, targets и SHA-256 архивов — в `tools/verus-toolchain.json`,
+Rust закреплён в `rust-toolchain.toml`, зависимости — в Cargo manifest/lockfile.
+Инструменты скачиваются в исключённый из Git `target/verus/`.
+`tools/check_verus_mutations.py` проверяет ошибки soundness/completeness
+в удаляемых временных копиях; логи сохраняются в `reports/`.
+Команды, свойства и доверенные границы — в [verification.md](verification.md).
 
 `reference/java/upstream/` — оригинальные исходники как Git submodule;
 `reference/java/manifest.json` — независимые привязки исходников и бинарника;
