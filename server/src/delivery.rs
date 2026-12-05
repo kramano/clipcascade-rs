@@ -662,6 +662,7 @@ mod tests {
     use crate::auth::{Bootstrap, Credentials};
     use axum_login::AuthnBackend;
     use clipcascade_server::state::{AuthEventId, UserId};
+    use futures_util::{Stream, StreamExt};
     use sha3::{Digest, Sha3_512};
     use std::task::{Context, Poll, Waker};
 
@@ -738,6 +739,13 @@ mod tests {
         }
         fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), ()>> {
             Poll::Ready(Ok(()))
+        }
+    }
+    impl Stream for Transport {
+        type Item = ();
+
+        fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            Poll::Pending
         }
     }
     impl Driver {
@@ -920,6 +928,65 @@ mod tests {
         assert_eq!(driver.started().await, b"barrier"[..]);
         backend.disconnect_socket(&target).await.unwrap();
         writer.await.unwrap();
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn split_sink_keeps_admitted_frame_after_sender_revoke_but_drops_queued_frame() {
+        let (backend, sender_login) = backend().await;
+        let target_login = backend
+            .authenticate(Credentials {
+                username: "admin".into(),
+                password: hex::encode(Sha3_512::digest(b"secret")),
+            })
+            .await
+            .unwrap()
+            .unwrap()
+            .login_id;
+        let (sender, _sender_rx, _sender_closed) = connection(&backend, sender_login).await;
+        let (target, receiver, closed) = connection(&backend, target_login).await;
+        let target_closed = closed.clone();
+        let (transport, mut driver) = transport(false, true);
+        // Use the same split implementation as WebSocket::split. Its start_send
+        // admits a slot before poll_flush asks the underlying sink to be ready.
+        let (sink, stream) = transport.split();
+        let writer = tokio::spawn(run_writer(
+            backend.clone(),
+            target.clone(),
+            receiver,
+            closed,
+            sink,
+            encode,
+        ));
+        assert!(
+            backend
+                .publish_socket(&sender, Bytes::from_static(b"admitted slot"), None)
+                .await
+                .unwrap()
+        );
+        assert_eq!(driver.event().await, Event::Ready);
+        assert!(
+            backend
+                .publish_socket(&sender, Bytes::from_static(b"not yet admitted"), None)
+                .await
+                .unwrap()
+        );
+        backend.revoke_login(sender_login).await.unwrap();
+        assert!(!*target_closed.borrow());
+        assert!(
+            backend
+                .queue_control(&target, Bytes::from_static(b"target barrier"), false)
+                .await
+                .unwrap()
+        );
+        driver.ready();
+        // The underlying transport accepts the old slot after revoke completes.
+        // This is expressly allowed; the still-queued frame must not follow it.
+        assert_eq!(driver.started().await, b"admitted slot"[..]);
+        assert_eq!(driver.started().await, b"target barrier"[..]);
+        backend.disconnect_socket(&target).await.unwrap();
+        writer.await.unwrap();
+        drop(stream);
         backend.shutdown().await.unwrap();
     }
 
