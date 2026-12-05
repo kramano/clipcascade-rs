@@ -3,7 +3,10 @@
 4 декабря 2026 проверены выбор получателей legacy JSON P2S и владеющее состоянием
 ядро `Core`. `server/src/recipients.rs` и `server/src/state.rs` входят в библиотеку
 `clipcascade-server`: Cargo и Verus используют одни исполняемые тела.
-HTTP/STOMP-сервера пока нет. Kani, TLA+/TLC и Loom не запускались.
+5 декабря добавлен HTTP/auth-бинарник, использующий эту библиотеку без изменения
+тел ядра. Async-инфраструктура находится вне proof target: её проверяют
+runtime-тесты и общий HTTP-контракт, см. [http-auth.md](http-auth.md).
+STOMP-сервера пока нет. Kani, TLA+/TLC и Loom не запускались.
 
 ## Контракт selector
 
@@ -265,7 +268,8 @@ Loom требует замены используемых конкурентны
 Контрпример сохранять как регрессию; не сужать входы только ради зелёного результата.
 
 Selector, переходы ядра и их негативные мутации выполнены, результаты выше.
-Отдельная CI-проверка и интеграция HTTP/auth/STOMP остаются следующими задачами.
+HTTP/auth-интеграция реализована отдельным бинарным слоем. Отдельная CI-проверка
+и интеграция STOMP остаются следующими задачами.
 Не подключать все инструменты сразу. Дорогие проверки получают отдельный бюджет;
 timeout, недоказанные обязательства и undetermined не считаются успехом.
 
@@ -274,3 +278,53 @@ timeout, недоказанные обязательства и undetermined н�
 формальных моделей. Верификация добавляет точные локальные гарантии, но не
 доказывает сама по себе wire-совместимость, безопасность библиотек или корректность
 всего работающего сервера. См. [стратегию тестирования](testing-strategy.md).
+
+## HTTP-интеграция: итог 5 декабря 2026
+
+Бинарник вызывает тот же `clipcascade_server::state::Core`; файлы `state.rs`
+и `recipients.rs` не менялись. Proof target остаётся `server/src/lib.rs`.
+Tokio, SQLx, Argon2, cookies, CSRF и HTTP не включены в формальные обещания.
+Допущения о доверенной идентичности и порядке auth/register/revoke теперь
+реализованы в `auth.rs` и проверены отдельно управляемыми runtime-сценариями.
+Связь и ограничения описаны в [http-auth.md](http-auth.md).
+
+| Команда | Фактический результат |
+| --- | --- |
+| `cargo check --workspace --locked` | exit 0 |
+| `cargo build --workspace --locked` | exit 0 |
+| `cargo test --workspace --locked` | **35 passed**: 13 selector, 7 state, 10 auth, 5 Router |
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0, без предупреждений |
+| `python3 tools/verify_verus.py` | **66 verified, 0 errors**; также baseline обоих runners |
+| `python3 tools/check_verus_mutations.py` | **2/2**, exit 0 |
+| `python3 tools/check_state_mutations.py` | **5/5**, exit 0 |
+| `.venv/bin/python tools/run_reference.py --http-only` | **40 passed**, 11 deselected |
+| `.venv/bin/python tools/run_rust.py --http-only` | **40 passed**, 11 deselected; clean shutdown, exit 0 |
+| `.venv/bin/python tools/check_http_lifecycle.py` | **5 passed**, включая остановку зависшего HTTP body |
+| `.venv/bin/python -m pytest tests/harness -q` | **4 passed** |
+| `node tools/check_login_asset.cjs` | **3** независимых SHA3-512 вектора |
+
+Полные мутационные отчёты: `reports/verus-mutations-4a4dftiz/summary.json` и
+`reports/state-mutations-d5yxr34m/summary.json`. Все семь runtime witnesses
+завершились с exit 0; каждая намеренная ошибка была отвергнута именно нужным
+proof-обязательством: **65 verified, 1 error**, exit 1. Baselines — **66/0**.
+Runners копируют реальный package вместе с migrations/assets, чтобы обычная
+сборка бинарника не требовала фиктивных ресурсов; доказательство по-прежнему
+проверяет реальные библиотечные тела. Контроль неизменности production sources
+прошёл. Ошибки компиляции и timeout не засчитывались за успешную мутацию.
+
+HTTP-отчёты: `reports/java-80zudbfu/java.xml` и
+`reports/rust-http-7qalfe4j/rust.xml`. Проверены login, CSRF/form/header,
+rotation/replay и lifetime cookie, роли, metadata/единицы размера, logout одного
+входа, отзыв всех HTTP-входов после self/admin password change и удаления,
+а также отсутствие изменения credentials/аккаунтов при отказе CSRF/прав.
+Все 11 WebSocket-сценариев исключены явным marker; их прохождение на Rust
+не заявляется. Браузерные assets проверены независимо от Rust-хеширования,
+но это не полный GUI/E2E штатных клиентов.
+
+Новые auth properties проверяют 128 последовательностей длиной 1–99 команд.
+Конкурентные тесты задают порядок oneshot-барьерами: старый результат проверки
+credentials завершается после password change; JSON body приходит после
+logout/отзыва, когда middleware уже загрузил прежний principal. Проверяется
+в том числе запоздалое сохранение session snapshot. Случайных sleeps для
+доказательства гонки нет. Эти тесты не являются доказательством всей async-системы.

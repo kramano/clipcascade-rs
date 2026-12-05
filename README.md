@@ -4,9 +4,12 @@
 и выбор получателей: входы, соединения, поколения, подписки, отзыв и эффекты
 Deliver/Close. Обычная сборка и Verus используют одни исполняемые тела;
 runtime/property-based тесты сравнивают переходы с независимой моделью.
-Сохранены общий внешний контракт
-и изолированный стенд Java-эталона. **Сетевой Rust-сервер ещё не реализован:** `cargo run -p clipcascade-server`
-печатает пояснение и завершается с кодом 1, не открывая порт.
+Работает HTTP-сервер с SQLite-пользователями, библиотечными сессиями в памяти,
+login/CSRF, ролями, минимальными admin-операциями и отзывом HTTP-входов через Core.
+Сохранены общий внешний контракт и изолированные стенды Java/Rust.
+**Реализован HTTP-поднабор `p2s-memory-sessions`; WebSocket/STOMP и relay ещё нет.**
+Endpoints, конфигурация, версии и конкурентные границы —
+[HTTP/auth](docs/http-auth.md).
 
 ## Карта проекта
 
@@ -17,14 +20,19 @@ AGENTS.md                   правила работы и выбор проек
 .agents/skills/             перенос Java, Verus, HTML-объяснение diff
 server/
   Cargo.toml
-  src/main.rs               минимальная точка входа
-  src/lib.rs                библиотечная часть
+  src/main.rs               запуск HTTP и завершение процесса
+  src/lib.rs                проверяемое синхронное ядро
+  src/config.rs             env-конфигурация и приватный bootstrap-файл
+  src/auth.rs               SQLite/Argon2, роли, сессии и owner-задача Core
+  src/http.rs               HTTP, HTML, CSRF/form и библиотечные middleware
+  migrations/               SQLite-схема пользователей и credential version
+  assets/                   браузерный login и js-sha3 с MIT attribution
   src/recipients.rs          выбор получателей и спецификации Verus
   src/state.rs               состояние, переходы, эффекты и спецификации Verus
   tests/recipients.rs        runtime- и property-based проверки selector
   tests/state.rs             сценарии и независимая модель последовательностей
 tests/
-  contract/                 общие внешние сценарии Java/Rust (22 проверки)
+  contract/                 40 HTTP cases и 11 WebSocket cases; общий клиент
   support/                  независимый HTTP/STOMP-клиент и fixtures
   harness/                  проверки самого клиента (4 проверки)
   conftest.py               регистрация общего pytest-плагина
@@ -36,12 +44,16 @@ tools/
   fetch_reference.py        получение и проверка JAR
   reference.py              чтение manifest и проверка SHA-256
   run_reference.py          временный Java-стенд и запуск общих проверок
+  run_rust.py               временный Rust-стенд и общий HTTP-поднабор
+  check_http_lifecycle.py   bootstrap errors, реальный login и SIGTERM/drain
+  check_login_asset.cjs     независимые SHA3-векторы браузерного asset
   verify_verus.py           установка закреплённого Verus и проверка библиотеки
   check_verus_mutations.py  две изолированные негативные проверки selector
   check_state_mutations.py  пять изолированных негативных проверок состояния
   verus-toolchain.json       версии, targets и SHA-256 инструментов
 docs/
   structure.md              границы компонентов и будущие области crate
+  http-auth.md              HTTP-контракт, bootstrap, сессии и границы отзыва
   compatibility.md          профиль, покрытие и ограничения контракта
   testing-strategy.md        pytest/Hypothesis, proptest, fuzzing и replay
   architecture.md            план Rust-сервера, стек и открытые решения
@@ -80,8 +92,8 @@ reports/                    локальные логи, JUnit и идентич
 
 Команды выполняются из корня репозитория. Нужны rustup и закреплённый Rust 1.100.0,
 Python 3.9+ (предпочтительно 3.11+ с OpenSSL), Git и Java 21+ для эталона.
-Docker не требуется. Rust-зависимости `vstd` и `proptest` закреплены в Cargo;
-сетевые библиотеки пока не подключены.
+Docker не требуется. Rust-зависимости, включая сетевые библиотеки, закреплены
+в Cargo manifest/lockfile. Для проверки браузерного SHA3-asset нужен Node.js.
 
 ```sh
 python3 -m venv .venv
@@ -91,6 +103,8 @@ cargo check --workspace --locked
 cargo build --workspace --locked
 cargo test --workspace --locked
 cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+node tools/check_login_asset.cjs
 python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
@@ -125,7 +139,9 @@ SHA-256. Если файл уже есть, команда проверяет е
 ```
 
 Runner повторно проверяет checksum, запускает Java на `127.0.0.1` со свободным
-портом и отдельной временной БД, ждёт `/health`, затем выполняет все 26 проверок.
+портом и отдельной временной БД, ждёт `/health`, затем выполняет полный текущий
+контракт и проверки клиента. Для HTTP-этапа используйте `--http-only`:
+он выбирает 40 HTTP cases и исключает 11 WebSocket cases без автоматических skip.
 При необходимости путь к тому же закреплённому JAR задаётся через `--jar PATH`.
 Процесс останавливается в `finally`, временные данные удаляются. Каждый запуск
 сохраняет `java-server.log`, `java.xml` и `java-reference.json` в новом каталоге
@@ -136,15 +152,34 @@ release, source commit, Java version, URL стенда, профиль, наст
 Профиль: P2S, встроенный брокер, сессии в памяти, 1 MiB, signup выключен.
 Runner использует только свой одноразовый экземпляр, не рабочие серверы.
 
-## Те же сценарии по URL будущего Rust-сервера
+## Один HTTP-поднабор на Java и Rust
 
-Когда Rust-сервер будет реализован, отдельно запустите его с согласованным
-профилем на одноразовой БД и создайте тестового администратора. Текущий бинарник
-этого ещё не делает. Затем выполните общий контракт:
+```sh
+.venv/bin/python tools/run_reference.py --http-only
+.venv/bin/python tools/run_rust.py --http-only
+.venv/bin/python tools/check_http_lifecycle.py
+```
+
+Обе команды запускают `tests/contract -m http`. Rust runner сначала делает
+`cargo build --workspace --locked`, затем создаёт отдельную SQLite и случайный
+bootstrap-пароль в файле `0600` внутри приватного временного каталога. Пароль
+не попадает в аргументы процесса или reports; pytest получает его через env.
+Готовность определяется по `/health`, teardown выполняется через SIGTERM.
+Ненулевое завершение сервера и принудительный kill приводят к ошибке runner.
+Временные секреты/БД удаляются, отчёты сохраняются в `reports/rust-http-*`.
+
+Для самостоятельного запуска задайте `CLIPCASCADE_BIND`,
+`CLIPCASCADE_DATABASE_URL` и, для пустой БД, `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE`.
+Файл содержит точные UTF-8 bytes сырого пароля, включая whitespace; runner
+пишет без завершающего newline. Bootstrap создаёт администратора только
+в пустой БД, не сбрасывает существующие credentials. Полная конфигурация и
+ограничения — в [http-auth.md](docs/http-auth.md).
+
+По URL уже запущенного одноразового сервера используется тот же контракт:
 
 ```sh
 export CC_TEST_ADMIN_PASSWORD='password-of-disposable-test-admin'
-.venv/bin/python -m pytest tests/contract --base-url http://127.0.0.1:8081 \
+.venv/bin/python -m pytest tests/contract -m http --base-url http://127.0.0.1:8081 \
   --admin-user admin --profile p2s-memory-sessions \
   --junitxml reports/rust.xml
 ```
@@ -162,8 +197,11 @@ Fixtures создают пользователей `contract_*` и удаляю�
 .venv/bin/python -m pytest tests/harness
 ```
 
-Внутренние Rust-проверки находятся в `server/tests/recipients.rs` и
+Внутренние Rust-проверки ядра находятся в `server/tests/recipients.rs` и
 `server/tests/state.rs`; модель последовательностей не вызывает selector.
+Тесты auth и HTTP-композиции находятся рядом с модулями бинарника. Они проверяют
+реальные SQLite/backend/middleware и управляемый порядок событий отзыва,
+не подменяя доказательство гонки случайными задержками.
 Общие Python-сценарии не импортируют сервер и не читают БД.
 Подробности: [структура](docs/structure.md), [правила совместимости](docs/compatibility.md),
 [стратегия тестирования](docs/testing-strategy.md) и [архитектура/стек](docs/architecture.md).
@@ -175,27 +213,40 @@ Fixtures создают пользователей `contract_*` и удаляю�
 
 Общие тесты развиваются на Python + pytest + Hypothesis с независимой моделью
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
-Существуют исходные 22 контрактных и 4 проверки клиента, а также 9 конкретных
-Rust-сценариев selector и 4 property-based проверки по 512 случаев, а также
+Внешний набор теперь содержит 40 HTTP cases, 11 WebSocket cases и 4 проверки
+клиента; HTTP subset запускается отдельно на двух реализациях. Сохранены
+9 конкретных Rust-сценариев selector и 4 property-based проверки по 512 случаев, а также
 6 сценариев переходов и 256 генерируемых последовательностей команд. Внешние Hypothesis
 проверки, fuzzing и JSON replay ещё не реализованы.
 
 В Verus доказаны soundness, completeness и отсутствие дубликатов при уникальных
 входных ID для реального выбора получателей legacy JSON. Проверены начальное
 состояние, сохранение инвариантов переходами, построение снимка, устаревшие
-поколения и актуальность эффектов после отзыва. Следующие этапы — HTTP/auth,
-затем STOMP; Kani, TLA+/TLC и Loom остаются вариантами
+поколения и актуальность эффектов после отзыва. HTTP/auth связан с этим ядром;
+следующий отдельный этап — STOMP. Kani, TLA+/TLC и Loom остаются вариантами
 по необходимости. Подробности — в [документе верификации](docs/verification.md).
 
-Для сервера выбран курс на Axum/Tokio, tower-sessions + axum-login, SQLx/SQLite,
-Serde, Bytes и tracing. Конкретные совместимые версии ещё не подобраны; crate
-пока не содержит этих зависимостей. Готовый STOMP-кодек выбирается после проверки
-1.0/1.1/1.2 и бинарных кадров, CSRF-библиотека — после проверки форм и заголовков.
-Собственными остаются правила ClipCascade, адаптация контракта и координация
-сессий/соединений. Ядро уже не выполняет сетевой I/O; ограниченные очереди
-соединений ещё предстоит реализовать. Обещаний выигрыша производительности нет.
+Для HTTP подключены Tokio 1.54.1, Axum 0.8.9, tower-sessions 0.15.0,
+axum-login 0.19.0, SQLx 0.9.1/SQLite и Argon2 0.6.0. Сессии в памяти используют
+MokaStore 0.16.0 с библиотечной expiry; CSRF 0.1.4 дополнен form/header-адаптером.
+Готовый STOMP-кодек выбирается позже после проверки 1.0/1.1/1.2 и бинарных кадров.
+Собственными остаются правила ClipCascade, wire-адаптация и координация отзыва.
+Ядро не выполняет I/O. Auth-владелец ждёт только локальную SQLite, hash-работа
+с лимитом concurrency выполняется отдельно. Сетевые очереди/writer, бюджеты
+памяти и освобождение истории Core ещё предстоят; экономия RAM/CPU не заявляется.
 
 ## Проверенный результат подготовки
+
+5 декабря 2026: расширенный общий HTTP subset прошёл на Java — **40 passed,
+11 deselected**, `reports/java-80zudbfu/`, включая browser-session cookie.
+Отдельный Rust-прогон дал те же
+**40 passed, 11 deselected**, `reports/rust-http-7qalfe4j/`, с чистым завершением
+сервера. Это результат HTTP-поднабора; WebSocket-сценарии на Rust не запускались.
+Финальный Cargo test прошёл **35 тестов**: 20 core, 10 auth, 5 HTTP/router;
+check/build/fmt/Clippy — exit 0, Verus — **66/0**, негативные мутации — **7/7**.
+Команды, отчёты и границы — в [http-auth.md](docs/http-auth.md)
+и [verification.md](docs/verification.md).
+Lifecycle smoke прошёл **5 сценариев**, браузерный SHA3-asset — **3 вектора**.
 
 4 декабря 2026: Rust-ядро прошло **20 тестов** (13 selector + 7 state),
 Verus — **66 verified, 0 errors** на `aarch64-apple-darwin`, включая `Core::default()`.

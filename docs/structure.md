@@ -19,21 +19,27 @@
 Исполняемый код и спецификации Verus находятся в тех же файлах; отдельной
 доказанной копии алгоритма нет. Runtime/property-based тесты располагаются
 в `server/tests/`. Контракты модулей — [выбор получателей](legacy-recipient-selection.md)
-и [переходы состояния](legacy-state-core.md). Бинарник ещё не запускает HTTP/WebSocket.
+и [переходы состояния](legacy-state-core.md). HTTP-бинарник запускается из
+`server/src/main.rs`; `auth`, `config`, `http` принадлежат бинарнику и не входят
+в Verus-библиотеку. Он вызывает те же `Core::register_login`, `revoke_login`
+и `revoke_user`, что проверяются Verus; условной подмены тел нет.
 
-Будущие области внутри этого crate (создаются вместе с реализацией):
+Области внутри crate и их текущий статус:
 
-| Область | Ответственность |
+| Область | Ответственность и статус |
 | --- | --- |
-| `config` | параметры и проверка конфигурации |
-| `auth` | аутентификация, CSRF, роли, жизненный цикл сессий |
-| `http` | маршруты HTTP и переход к WebSocket |
-| `stomp` | framing, протокол и разрешённые destinations |
-| `relay` | доставка, изоляция пользователей, capabilities, CCB1 |
-| `storage` | пользователи и хранение данных |
+| `config` | env-параметры и приватный bootstrap-файл, реализовано |
+| `auth` | backend axum-login, Argon2, роли, SQLite, owner-задача и связь входов с Core, реализовано |
+| `http` | HTTP-маршруты, HTML, CSRF/form-адаптер, библиотечные сессии, реализовано |
+| `server/migrations/` | SQLite-схема пользователей и credential version, исполняется SQLx |
+| `server/assets/` | браузерная форма: js-sha3 и небольшой login adapter |
+| `stomp` | framing, протокол и destinations, ещё не реализовано |
+| `relay` | сетевые writer/доставка, capabilities, CCB1, ещё не реализовано |
 
 Пустые модули и фиктивные тесты не создаются. Rust unit-тесты размещаются рядом
-с кодом; внутренние интеграционные тесты — в `server/tests/`.
+с кодом; внутренние интеграционные тесты — в `server/tests/`. HTTP/auth-сценарии
+рядом с модулями бинарника проверяют реальный backend и композицию middleware.
+Границы отзыва, хранение и endpoints описаны в [http-auth.md](http-auth.md).
 
 `tests/contract/` — единая спецификация наблюдаемого поведения. Она использует
 независимый клиент `tests/support/client.py` и fixtures из
@@ -43,15 +49,20 @@ Pytest discovery ограничен `tests/contract` и `tests/harness`, поэ�
 upstream и внутренние Rust-тесты не попадают в Python-набор.
 
 `tools/` содержит управление эталоном и стендом. В сценариях нет адаптации
-под Java или Rust; будущий Rust-адаптер запуска относится сюда, а контракт
-уже можно вызывать по URL через pytest.
+под Java или Rust. `run_reference.py --http-only` и `run_rust.py --http-only`
+поднимают одноразовые экземпляры и выбирают один `tests/contract -m http`;
+полный Java-набор остаётся доступен без флага. Тот же HTTP-контракт можно
+вызывать по URL через pytest. WebSocket-тесты этим subset не запускаются.
 
 `tools/verify_verus.py` устанавливает закреплённый Verus и проверяет библиотечный
 crate. Версии, targets и SHA-256 архивов — в `tools/verus-toolchain.json`,
 Rust закреплён в `rust-toolchain.toml`, зависимости — в Cargo manifest/lockfile.
 Инструменты скачиваются в исключённый из Git `target/verus/`.
 `tools/check_verus_mutations.py` проверяет ошибки soundness/completeness
-в удаляемых временных копиях; логи сохраняются в `reports/`.
+в удаляемых временных копиях; `check_state_mutations.py` проверяет пять ошибок
+переходов. Копируется настоящий пакет `server/`, включая compile-time migrations
+и assets; runtime witnesses не используют упрощённую копию ядра. Логи сохраняются
+в `reports/`.
 Команды, свойства и доверенные границы — в [verification.md](verification.md).
 
 `reference/java/upstream/` — оригинальные исходники как Git submodule;
