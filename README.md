@@ -14,6 +14,7 @@ login/CSRF, ролями, минимальными admin-операциями и
 Capabilities, discovery и recipient updates работают через тот же Core и bounded writer.
 [Контракт расширений](docs/p2s-extensions.md), [проверки сети](docs/p2s-network-results.md),
 [доказательства](docs/p2s-verification.md), [полный отчёт этапа](docs/p2s-validation.md).
+[Независимое review и повторные проверки](docs/p2s-review.md).
 P2P, persistent sessions и production readiness остаются вне этапа.
 Endpoints, конфигурация, версии и конкурентные границы —
 [HTTP/auth](docs/http-auth.md). Независимое review, исправления и повторные проверки —
@@ -160,8 +161,9 @@ SHA-256. Если файл уже есть, команда проверяет е
 
 Runner повторно проверяет checksum, запускает Java на `127.0.0.1` со свободным
 портом и отдельной временной БД, ждёт `/health`, затем выполняет полный текущий
-контракт и проверки клиента. Для HTTP-этапа используйте `--http-only`:
-он выбирает 51 HTTP cases и исключает 11 WebSocket cases без автоматических skip.
+контракт и проверки клиента. Для HTTP-поднабора используйте `--http-only`:
+он явно выбирает HTTP cases из `tests/contract`, без WebSocket и harness,
+без автоматических skip.
 При необходимости путь к тому же закреплённому JAR задаётся через `--jar PATH`.
 Процесс останавливается в `finally`, временные данные удаляются. Каждый запуск
 сохраняет `java-server.log`, `java.xml` и `java-reference.json` в новом каталоге
@@ -245,7 +247,7 @@ Fixtures создают пользователей `contract_*` и удаляю�
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
 Набор включает прежние HTTP/legacy/расширенные WebSocket cases и новые проверки
 capabilities, адресации, recipient updates, CCB1 framing/limits. Фактические
-количества и команды последнего этапа — в [отчёте](docs/p2s-validation.md).
+количества и команды после независимого review — в [отчёте](docs/p2s-review.md).
 Внутренние proptest проверяют независимые модели последовательностей и произвольные
 CCB1 bytes. Внешние Hypothesis проверки, cargo-fuzz и JSON replay ещё не реализованы.
 
@@ -267,8 +269,8 @@ MokaStore 0.16.0 с библиотечной expiry; CSRF 0.1.4 дополнен
 
 ## Проверенный результат подготовки
 
-Актуальные результаты законченного сетевого этапа —
-[p2s-validation.md](docs/p2s-validation.md). Ниже сохранена история.
+Актуальные результаты законченного сетевого этапа после review —
+[p2s-review.md](docs/p2s-review.md). Ниже сохранена история.
 
 Независимое review 5 декабря: **51/51 HTTP** на Java и Rust, **39 Rust-тестов**,
 **19 harness**, **5 lifecycle**, **3 SHA3**, Verus **66/0** и **7/7** мутаций.
