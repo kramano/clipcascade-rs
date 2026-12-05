@@ -145,7 +145,7 @@ impl Registry {
             core: Core::default(),
             reserved_names: accounts
                 .values()
-                .map(|a| a.username.to_lowercase())
+                .map(|a| a.username.to_uppercase())
                 .collect(),
             accounts,
             deadlines: HashMap::new(),
@@ -585,7 +585,10 @@ async fn create(
     if user.role != Role::Admin {
         return Ok(Mutation::Forbidden);
     }
-    if role != "USER" || registry.reserved_names.contains(&username.to_lowercase()) {
+    // The Java repository's IgnoreCase query compares UPPER(username). Unicode
+    // lowercase is not equivalent: Straße/STRASSE and σ/ς share an uppercase key.
+    let reserved_name = username.to_uppercase();
+    if role != "USER" || registry.reserved_names.contains(&reserved_name) {
         return Ok(Mutation::Invalid);
     }
     let row = sqlx::query(
@@ -597,7 +600,7 @@ async fn create(
     .execute(pool)
     .await?;
     let id = u64::try_from(row.last_insert_rowid()).map_err(|_| Error::Exhausted)?;
-    registry.reserved_names.insert(username.to_lowercase());
+    registry.reserved_names.insert(reserved_name);
     registry.accounts.insert(
         id,
         Account {
@@ -969,6 +972,84 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unicode_name_reservations_match_java_uppercase_before_and_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("users.sqlite").display());
+        let pairs = [("Straße", "STRASSE"), ("σ", "ς")];
+        let backend = open(&url).await;
+        let admin = login(&backend, "admin", "bootstrap secret").await;
+        for (original, variant) in pairs {
+            assert_eq!(
+                backend
+                    .create_user(
+                        admin.login_id,
+                        original.into(),
+                        digest("old"),
+                        "USER".into(),
+                        true
+                    )
+                    .await
+                    .unwrap(),
+                Mutation::Applied
+            );
+            assert_eq!(
+                backend
+                    .create_user(
+                        admin.login_id,
+                        variant.into(),
+                        digest("new"),
+                        "USER".into(),
+                        true
+                    )
+                    .await
+                    .unwrap(),
+                Mutation::Invalid
+            );
+        }
+        backend.shutdown().await.unwrap();
+
+        let reopened = Backend::open(&url, None, TTL).await.unwrap();
+        let admin = login(&reopened, "admin", "bootstrap secret").await;
+        for (original, variant) in pairs {
+            assert_eq!(login(&reopened, original, "old").await.username, original);
+            assert_eq!(
+                reopened
+                    .create_user(
+                        admin.login_id,
+                        variant.into(),
+                        digest("new"),
+                        "USER".into(),
+                        true
+                    )
+                    .await
+                    .unwrap(),
+                Mutation::Invalid
+            );
+            assert_eq!(
+                reopened
+                    .delete_user(admin.login_id, original.into())
+                    .await
+                    .unwrap(),
+                Mutation::Applied
+            );
+            assert_eq!(
+                reopened
+                    .create_user(
+                        admin.login_id,
+                        variant.into(),
+                        digest("new"),
+                        "USER".into(),
+                        true
+                    )
+                    .await
+                    .unwrap(),
+                Mutation::Invalid
+            );
+        }
+        reopened.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn sqlite_failure_does_not_revoke_or_replace_credentials() {
         let dir = tempfile::tempdir().unwrap();
         let url = format!("sqlite://{}", dir.path().join("users.sqlite").display());
@@ -994,6 +1075,58 @@ mod tests {
         );
         connection.close().await;
         backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn accepted_password_change_survives_cancelled_reply_and_is_durable() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("users.sqlite").display());
+        let backend = open(&url).await;
+        let (_, alice) = create_alice(&backend).await;
+        let second = login(&backend, "alice", "old").await;
+        let password_hash = backend.password_hash(digest("new")).await.unwrap();
+        // Hold SQLite's writer lock so the mutation cannot commit before its
+        // caller is cancelled. The no-op update leaves the account unchanged.
+        let connection = SqlitePool::connect(&url).await.unwrap();
+        let mut held = connection.begin().await.unwrap();
+        sqlx::query("UPDATE users SET username=username WHERE username='alice'")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let (reply, cancelled) = oneshot::channel();
+        backend
+            .tx
+            .send(Command::Password {
+                actor: alice.login_id,
+                target: None,
+                password_hash,
+                reply,
+            })
+            .await
+            .unwrap();
+        // This is the cancellation boundary of Backend::request: admission to
+        // the owner has completed, but the HTTP caller no longer awaits a reply.
+        drop(cancelled);
+        held.commit().await.unwrap();
+        connection.close().await;
+        // Current is queued after Password and acknowledges its completion.
+        assert!(backend.get_user(&alice.login_id).await.unwrap().is_none());
+        assert!(backend.get_user(&second.login_id).await.unwrap().is_none());
+        backend.shutdown().await.unwrap();
+
+        let reopened = Backend::open(&url, None, TTL).await.unwrap();
+        assert!(
+            reopened
+                .authenticate(credentials("alice", "old"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            login(&reopened, "alice", "new").await.account_id,
+            alice.account_id
+        );
+        reopened.shutdown().await.unwrap();
     }
 
     #[tokio::test]
