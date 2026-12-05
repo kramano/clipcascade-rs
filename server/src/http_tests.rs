@@ -315,3 +315,182 @@ async fn logout_wins_against_request_whose_body_arrives_late() {
 async fn password_change_wins_against_request_whose_body_arrives_late() {
     stale_body_cannot_mutate_after_revoke(Revoke::Password).await;
 }
+
+async fn hold_login_body(
+    router: Router,
+    cookie: &str,
+    token: &str,
+) -> (tokio::task::JoinHandle<Response>, oneshot::Sender<()>) {
+    let (entered_tx, entered_rx) = oneshot::channel();
+    let (release_tx, release_rx) = oneshot::channel();
+    let data = serde_urlencoded::to_string([
+        ("username", "admin".to_owned()),
+        ("password", digest(PASSWORD)),
+    ])
+    .unwrap();
+    let stream = tokio_stream::once((entered_tx, release_rx, data)).then(
+        |(entered_tx, release_rx, data)| async move {
+            // With the CSRF header present, Form reads after auth/CSRF middleware.
+            // Both requests retain the original principal and session snapshot.
+            entered_tx.send(()).unwrap();
+            release_rx.await.unwrap();
+            Ok::<_, Infallible>(Bytes::from(data))
+        },
+    );
+    let request = Request::builder()
+        .method("POST")
+        .uri("/login")
+        .header(header::COOKIE, cookie)
+        .header("x-csrf-token", token)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from_stream(stream))
+        .unwrap();
+    let pending = tokio::spawn(async move { router.oneshot(request).await.unwrap() });
+    tokio::time::timeout(Duration::from_secs(5), entered_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    (pending, release_tx)
+}
+
+async fn completed_login_cookie(pending: tokio::task::JoinHandle<Response>) -> String {
+    let response = tokio::time::timeout(Duration::from_secs(5), pending)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(response.headers()[header::LOCATION], "/");
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn concurrent_logins_revoke_original_and_logout_remains_per_login() {
+    let (backend, router) = setup(&config()).await;
+    let mut original = Client::new(router.clone());
+    original.login(PASSWORD, "/").await;
+    let old = original.cookie.clone();
+    let (first, release_first) = hold_login_body(router.clone(), &old, &original.token).await;
+    let (second, release_second) = hold_login_body(router.clone(), &old, &original.token).await;
+    release_first.send(()).unwrap();
+    let first_cookie = completed_login_cookie(first).await;
+    release_second.send(()).unwrap();
+    let second_cookie = completed_login_cookie(second).await;
+    assert_ne!(first_cookie, old);
+    assert_ne!(second_cookie, old);
+    assert_ne!(first_cookie, second_cookie);
+    assert_eq!(
+        original
+            .send("GET", "/whoami", "", String::new())
+            .await
+            .status(),
+        StatusCode::FOUND
+    );
+    let mut first = Client {
+        router: router.clone(),
+        cookie: first_cookie.clone(),
+        token: String::new(),
+    };
+    let token_response = first.send("GET", "/csrf-token", "", String::new()).await;
+    assert_eq!(token_response.status(), StatusCode::OK);
+    first.token =
+        serde_json::from_str::<serde_json::Value>(&body(token_response).await).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .into();
+    assert_eq!(
+        first
+            .send("POST", "/logout", "", String::new())
+            .await
+            .status(),
+        StatusCode::FOUND
+    );
+    let mut second = Client {
+        router,
+        cookie: second_cookie.clone(),
+        token: String::new(),
+    };
+    assert_eq!(
+        second
+            .send("GET", "/whoami", "", String::new())
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    first.cookie = first_cookie;
+    assert_eq!(
+        first
+            .send("GET", "/whoami", "", String::new())
+            .await
+            .status(),
+        StatusCode::FOUND
+    );
+    let token_response = second.send("GET", "/csrf-token", "", String::new()).await;
+    second.token = serde_json::from_str::<serde_json::Value>(&body(token_response).await).unwrap()
+        ["token"]
+        .as_str()
+        .unwrap()
+        .into();
+    assert_eq!(
+        second
+            .send(
+                "PUT",
+                "/update-password",
+                "application/json",
+                json!({"newPassword": digest("replacement")}).to_string()
+            )
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    second.cookie = second_cookie;
+    assert_eq!(
+        second
+            .send("GET", "/whoami", "", String::new())
+            .await
+            .status(),
+        StatusCode::FOUND
+    );
+    backend.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn fresh_login_after_logout_does_not_restore_old_cookie() {
+    let (backend, router) = setup(&config()).await;
+    let mut original = Client::new(router.clone());
+    original.login(PASSWORD, "/").await;
+    let old_cookie = original.cookie.clone();
+    let (pending, release) = hold_login_body(router.clone(), &old_cookie, &original.token).await;
+    assert_eq!(
+        original
+            .send("POST", "/logout", "", String::new())
+            .await
+            .status(),
+        StatusCode::FOUND
+    );
+    release.send(()).unwrap();
+    let fresh_cookie = completed_login_cookie(pending).await;
+    assert_ne!(old_cookie, fresh_cookie);
+    original.cookie = old_cookie;
+    assert_eq!(
+        original
+            .send("GET", "/whoami", "", String::new())
+            .await
+            .status(),
+        StatusCode::FOUND
+    );
+    original.cookie = fresh_cookie;
+    assert_eq!(
+        original
+            .send("GET", "/whoami", "", String::new())
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    backend.shutdown().await.unwrap();
+}
