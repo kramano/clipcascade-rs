@@ -1,0 +1,590 @@
+//! Serialized legacy P2S state. Network/authentication/payload storage live outside this module.
+use crate::recipients::{self, ConnectionSnapshot, LegacyPublish};
+use vstd::prelude::*;
+
+verus! {
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct UserId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct AuthEventId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct LoginId(pub usize);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct ConnectionId(pub usize);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct Generation(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct SubscriptionId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct MessageId(pub u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct ConnectionKey {
+    pub id: ConnectionId,
+    pub generation: Generation,
+}
+impl ConnectionKey {
+    pub fn successor(&self) -> (next: Option<Self>)
+        ensures match next {
+            Some(k) => k.id == self.id && k.generation.0 == self.generation.0 + 1,
+            None => self.generation.0 == u64::MAX,
+        },
+    {
+        if self.generation.0 == u64::MAX { None }
+        else { Some(Self { id: self.id, generation: Generation(self.generation.0 + 1) }) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct Login {
+    pub user: UserId,
+    pub event: AuthEventId,
+    pub valid: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct Connection {
+    pub login: LoginId,
+    pub user: UserId,
+    pub generation: Generation,
+    pub open: bool,
+    pub no_self_echo: bool,
+    pub receive_limit: Option<u64>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct Subscription {
+    pub connection: ConnectionKey,
+    pub id: SubscriptionId,
+    pub active: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub enum Status { Applied, Duplicate, Missing, Stale, Revoked, Conflict, Exhausted, Closed }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct Registration {
+    pub status: Status,
+    pub id: Option<LoginId>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub struct Delivery {
+    pub sender: ConnectionKey,
+    pub sender_login: LoginId,
+    pub target: ConnectionKey,
+    pub target_login: LoginId,
+    /// Immutable legacy envelope in the adapter's payload store; never a routing identity.
+    pub message: MessageId,
+    pub content_size: Option<u64>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
+pub enum Effect { Deliver(Delivery), Close(ConnectionKey) }
+#[derive(Debug, PartialEq, Eq)]
+pub struct Transition {
+    pub status: Status,
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Core {
+    logins: Vec<Login>,
+    connections: Vec<Connection>,
+    subscriptions: Vec<Subscription>,
+}
+
+impl Core {
+    pub closed spec fn logins_spec(&self) -> Seq<Login> { self.logins@ }
+    pub closed spec fn connections_spec(&self) -> Seq<Connection> { self.connections@ }
+    pub closed spec fn subscriptions_spec(&self) -> Seq<Subscription> { self.subscriptions@ }
+
+    pub closed spec fn well_formed(&self) -> bool {
+        &&& (forall|i: int, j: int| #![trigger self.logins@[i], self.logins@[j]]
+            0 <= i < j < self.logins.len() ==> self.logins@[i].event != self.logins@[j].event)
+        &&& (forall|i: int| #![trigger self.connections@[i]] 0 <= i < self.connections.len() ==> {
+            let c = self.connections@[i];
+            &&& c.login.0 < self.logins.len()
+            &&& c.user == self.logins@[c.login.0 as int].user
+            &&& (c.open ==> self.logins@[c.login.0 as int].valid)
+        })
+        &&& (forall|i: int| #![trigger self.subscriptions@[i]] 0 <= i < self.subscriptions.len() ==> {
+            let s = self.subscriptions@[i];
+            &&& s.connection.id.0 < self.connections.len()
+            &&& s.connection.generation.0 <= self.connections@[s.connection.id.0 as int].generation.0
+        })
+        &&& (forall|i: int, j: int| #![trigger self.subscriptions@[i], self.subscriptions@[j]]
+            0 <= i < j < self.subscriptions.len() ==>
+            self.subscriptions@[i].connection != self.subscriptions@[j].connection
+            || self.subscriptions@[i].id != self.subscriptions@[j].id)
+    }
+
+    pub closed spec fn live(&self, key: ConnectionKey) -> bool {
+        key.id.0 < self.connections.len()
+        && self.connections@[key.id.0 as int].generation == key.generation
+        && self.connections@[key.id.0 as int].open
+        && self.logins@[self.connections@[key.id.0 as int].login.0 as int].valid
+    }
+    pub closed spec fn ready(&self, key: ConnectionKey) -> bool {
+        exists|i: int| 0 <= i < self.subscriptions.len()
+            && self.subscriptions@[i].connection == key && self.subscriptions@[i].active
+    }
+    pub closed spec fn snapshot_at(&self, i: int) -> ConnectionSnapshot {
+        let c = self.connections@[i];
+        ConnectionSnapshot {
+            id: i as u64, user_id: c.user.0,
+            login_valid: c.open && self.logins@[c.login.0 as int].valid,
+            subscribed: self.ready(ConnectionKey { id: ConnectionId(i as usize), generation: c.generation }),
+            receive_limit: c.receive_limit,
+        }
+    }
+    pub closed spec fn publish_policy(&self, sender: ConnectionKey, size: Option<u64>) -> LegacyPublish {
+        let c = self.connections@[sender.id.0 as int];
+        LegacyPublish { user_id: c.user.0, sender_id: sender.id.0 as u64,
+            sender_login_valid: self.live(sender), no_self_echo: c.no_self_echo,
+            content_size: size }
+    }
+    pub closed spec fn deliverable(&self, d: Delivery) -> bool {
+        &&& self.live(d.sender)
+        &&& self.live(d.target)
+        &&& self.connections@[d.sender.id.0 as int].login == d.sender_login
+        &&& self.connections@[d.target.id.0 as int].login == d.target_login
+        &&& recipients::eligible(self.publish_policy(d.sender, d.content_size), self.snapshot_at(d.target.id.0 as int))
+    }
+
+    pub fn new() -> (state: Self)
+        ensures state.well_formed(), state.logins_spec().len() == 0,
+            state.connections_spec().len() == 0, state.subscriptions_spec().len() == 0,
+    {
+        Self { logins: Vec::new(), connections: Vec::new(), subscriptions: Vec::new() }
+    }
+    pub fn logins(&self) -> (result: &[Login]) ensures result@ == self.logins_spec() { self.logins.as_slice() }
+    pub fn connections(&self) -> (result: &[Connection]) ensures result@ == self.connections_spec() { self.connections.as_slice() }
+    pub fn subscriptions(&self) -> (result: &[Subscription]) ensures result@ == self.subscriptions_spec() { self.subscriptions.as_slice() }
+    pub fn next_connection_id(&self) -> (id: ConnectionId) ensures id.0 == self.connections_spec().len() {
+        ConnectionId(self.connections.len())
+    }
+
+    /// Auth layer serializes successful authentication/registration against revoke_user.
+    /// A replay must retain its globally stable event token, including after revocation.
+    pub fn register_login(&mut self, user: UserId, event: AuthEventId) -> (result: Registration)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(),
+            final(self).connections_spec() == old(self).connections_spec(),
+            final(self).subscriptions_spec() == old(self).subscriptions_spec(),
+            final(self).logins_spec().len() >= old(self).logins_spec().len(),
+            forall|i: int| 0 <= i < old(self).logins_spec().len() ==> final(self).logins_spec()[i] == old(self).logins_spec()[i],
+            result.status != Status::Applied ==> *final(self) == *old(self),
+            result.status == Status::Applied ==> result.id == Some(LoginId(old(self).logins_spec().len() as usize))
+                && final(self).logins_spec() == old(self).logins_spec().push(Login { user, event, valid: true }),
+            match result.id {
+                Some(id) => id.0 < final(self).logins_spec().len()
+                    && final(self).logins_spec()[id.0 as int].user == user
+                    && final(self).logins_spec()[id.0 as int].event == event,
+                None => result.status == Status::Conflict || result.status == Status::Exhausted,
+            },
+    {
+        let mut i = 0;
+        while i < self.logins.len()
+            invariant i <= self.logins.len(), *self == *old(self), self.well_formed(),
+                forall|j: int| 0 <= j < i ==> self.logins@[j].event != event,
+            decreases self.logins.len() - i,
+        {
+            if self.logins[i].event.0 == event.0 {
+                return if self.logins[i].user.0 == user.0 {
+                    Registration { status: Status::Duplicate, id: Some(LoginId(i)) }
+                } else { Registration { status: Status::Conflict, id: None } };
+            }
+            i += 1;
+        }
+        if self.logins.len() == usize::MAX {
+            return Registration { status: Status::Exhausted, id: None };
+        }
+        let id = LoginId(self.logins.len());
+        self.logins.push(Login { user, event, valid: true });
+        Registration { status: Status::Applied, id: Some(id) }
+    }
+
+    fn key_status(&self, key: ConnectionKey) -> (status: Status)
+        requires self.well_formed(),
+        ensures (status == Status::Applied) == self.live(key),
+            status == Status::Closed ==> key.id.0 < self.connections.len()
+                && self.connections@[key.id.0 as int].generation == key.generation
+                && !self.connections@[key.id.0 as int].open,
+    {
+        if key.id.0 >= self.connections.len() { return Status::Missing; }
+        let c = self.connections[key.id.0];
+        if c.generation.0 != key.generation.0 { return Status::Stale; }
+        if !self.logins[c.login.0].valid { return Status::Revoked; }
+        if !c.open { return Status::Closed; }
+        Status::Applied
+    }
+
+    pub fn connect(&mut self, login: LoginId, key: ConnectionKey, no_self_echo: bool, receive_limit: Option<u64>) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(), final(self).logins_spec() == old(self).logins_spec(),
+            final(self).subscriptions_spec() == old(self).subscriptions_spec(),
+            result.status != Status::Applied ==> *final(self) == *old(self),
+            result.status == Status::Applied ==> final(self).live(key)
+                && final(self).connections_spec()[key.id.0 as int].login == login,
+            forall|i: int| 0 <= i < old(self).connections_spec().len() && i != key.id.0
+                ==> final(self).connections_spec()[i] == old(self).connections_spec()[i],
+            forall|i: int| 0 <= i < old(self).connections_spec().len()
+                ==> final(self).connections_spec()[i].login == old(self).connections_spec()[i].login
+                    && final(self).connections_spec()[i].generation.0 >= old(self).connections_spec()[i].generation.0,
+            key.id.0 < old(self).connections_spec().len()
+                && key.generation.0 <= old(self).connections_spec()[key.id.0 as int].generation.0
+                ==> *final(self) == *old(self),
+    {
+        let mut effects = Vec::new();
+        if login.0 >= self.logins.len() { return Transition { status: Status::Missing, effects }; }
+        if !self.logins[login.0].valid { return Transition { status: Status::Revoked, effects }; }
+        if key.id.0 > self.connections.len() { return Transition { status: Status::Missing, effects }; }
+        if key.id.0 == self.connections.len() {
+            if self.connections.len() == usize::MAX { return Transition { status: Status::Exhausted, effects }; }
+            self.connections.push(Connection { login, user: self.logins[login.0].user,
+                generation: key.generation, open: true, no_self_echo, receive_limit });
+        } else {
+            let c = self.connections[key.id.0];
+            if c.login.0 != login.0 { return Transition { status: Status::Conflict, effects }; }
+            if key.generation.0 < c.generation.0 { return Transition { status: Status::Stale, effects }; }
+            if key.generation.0 == c.generation.0 { return Transition { status: Status::Duplicate, effects }; }
+            if c.open { effects.push(Effect::Close(ConnectionKey { id: key.id, generation: c.generation })); }
+            self.connections.set(key.id.0, Connection { login, user: c.user, generation: key.generation,
+                open: true, no_self_echo, receive_limit });
+        }
+        proof { assert(self.live(key)); } // CONNECT_LIVE
+        Transition { status: Status::Applied, effects }
+    }
+
+    fn subscription_index(&self, key: ConnectionKey, id: SubscriptionId) -> (result: Option<usize>)
+        ensures match result {
+            Some(i) => i < self.subscriptions.len() && self.subscriptions@[i as int].connection == key
+                && self.subscriptions@[i as int].id == id,
+            None => forall|i: int| 0 <= i < self.subscriptions.len()
+                ==> self.subscriptions@[i].connection != key || self.subscriptions@[i].id != id,
+        },
+    {
+        let mut i = 0;
+        while i < self.subscriptions.len()
+            invariant i <= self.subscriptions.len(),
+                forall|j: int| 0 <= j < i ==> self.subscriptions@[j].connection != key || self.subscriptions@[j].id != id,
+            decreases self.subscriptions.len() - i,
+        {
+            let s = self.subscriptions[i];
+            if s.connection.id.0 == key.id.0 && s.connection.generation.0 == key.generation.0 && s.id.0 == id.0 { return Some(i); }
+            i += 1;
+        }
+        None
+    }
+
+    pub fn subscribe(&mut self, key: ConnectionKey, id: SubscriptionId) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(), final(self).logins_spec() == old(self).logins_spec(),
+            final(self).connections_spec() == old(self).connections_spec(),
+            result.status != Status::Applied ==> *final(self) == *old(self),
+            !old(self).live(key) ==> *final(self) == *old(self),
+            result.status == Status::Applied ==> final(self).ready(key),
+    {
+        let effects = Vec::new();
+        let status = self.key_status(key);
+        if status != Status::Applied { return Transition { status, effects }; }
+        if self.subscription_index(key, id).is_some() { return Transition { status: Status::Duplicate, effects }; }
+        if self.subscriptions.len() == usize::MAX { return Transition { status: Status::Exhausted, effects }; }
+        let ghost new_index = self.subscriptions.len();
+        self.subscriptions.push(Subscription { connection: key, id, active: true });
+        proof { assert(self.subscriptions@[new_index as int].connection == key); }
+        Transition { status: Status::Applied, effects }
+    }
+    pub fn unsubscribe(&mut self, key: ConnectionKey, id: SubscriptionId) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(), final(self).logins_spec() == old(self).logins_spec(),
+            final(self).connections_spec() == old(self).connections_spec(),
+            result.status != Status::Applied ==> *final(self) == *old(self),
+            !old(self).live(key) ==> *final(self) == *old(self),
+            final(self).subscriptions_spec().len() == old(self).subscriptions_spec().len(),
+            forall|i: int| #![trigger final(self).subscriptions_spec()[i]]
+                0 <= i < final(self).subscriptions_spec().len() ==> {
+                let before = old(self).subscriptions_spec()[i];
+                let after = final(self).subscriptions_spec()[i];
+                &&& after.connection == before.connection && after.id == before.id
+                &&& (before.connection != key || before.id != id ==> after == before)
+                &&& (old(self).live(key) && before.connection == key && before.id == id ==> !after.active)
+            },
+    {
+        let effects = Vec::new();
+        let status = self.key_status(key);
+        if status != Status::Applied { return Transition { status, effects }; }
+        match self.subscription_index(key, id) {
+            None => Transition { status: Status::Missing, effects },
+            Some(i) => {
+                let s = self.subscriptions[i];
+                if !s.active { return Transition { status: Status::Duplicate, effects }; }
+                self.subscriptions.set(i, Subscription { active: false, ..s });
+                Transition { status: Status::Applied, effects }
+            },
+        }
+    }
+    pub fn disconnect(&mut self, key: ConnectionKey) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(), final(self).logins_spec() == old(self).logins_spec(),
+            final(self).subscriptions_spec() == old(self).subscriptions_spec(),
+            result.status != Status::Applied ==> *final(self) == *old(self),
+            !old(self).live(key) ==> *final(self) == *old(self),
+            result.status == Status::Applied ==> !final(self).live(key),
+            final(self).connections_spec().len() == old(self).connections_spec().len(),
+            forall|i: int| 0 <= i < final(self).connections_spec().len() && i != key.id.0
+                ==> final(self).connections_spec()[i] == old(self).connections_spec()[i],
+    {
+        let mut effects = Vec::new();
+        let status = self.key_status(key);
+        if status != Status::Applied {
+            return Transition { status: if status == Status::Closed { Status::Duplicate } else { status }, effects };
+        }
+        let c = self.connections[key.id.0];
+        self.connections.set(key.id.0, Connection { open: false, ..c });
+        effects.push(Effect::Close(key));
+        proof { assert(!self.live(key)); } // DISCONNECT_CURRENT
+        Transition { status: Status::Applied, effects }
+    }
+
+    pub fn revoke_login(&mut self, login: LoginId) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(), final(self).logins_spec().len() == old(self).logins_spec().len(),
+            final(self).connections_spec().len() == old(self).connections_spec().len(),
+            final(self).subscriptions_spec() == old(self).subscriptions_spec(),
+            login.0 < final(self).logins_spec().len() ==> !final(self).logins_spec()[login.0 as int].valid,
+            forall|i: int| #![trigger final(self).logins_spec()[i]] 0 <= i < final(self).logins_spec().len()
+                ==> final(self).logins_spec()[i].user == old(self).logins_spec()[i].user
+                    && final(self).logins_spec()[i].event == old(self).logins_spec()[i].event,
+            forall|i: int| 0 <= i < final(self).logins_spec().len() && i != login.0 ==> final(self).logins_spec()[i] == old(self).logins_spec()[i],
+            forall|i: int| 0 <= i < final(self).connections_spec().len() ==> {
+                &&& final(self).connections_spec()[i].login == old(self).connections_spec()[i].login
+                &&& final(self).connections_spec()[i].generation == old(self).connections_spec()[i].generation
+                &&& final(self).connections_spec()[i].user == old(self).connections_spec()[i].user
+                &&& (final(self).connections_spec()[i].login != login ==> final(self).connections_spec()[i] == old(self).connections_spec()[i])
+            },
+            result.status != Status::Applied ==> *final(self) == *old(self),
+    {
+        let mut effects = Vec::new();
+        if login.0 >= self.logins.len() { return Transition { status: Status::Missing, effects }; }
+        if !self.logins[login.0].valid { return Transition { status: Status::Duplicate, effects }; }
+        let mut i = 0;
+        while i < self.connections.len()
+            invariant self.well_formed(), i <= self.connections.len(),
+                self.logins@ == old(self).logins@, self.subscriptions@ == old(self).subscriptions@,
+                self.connections.len() == old(self).connections.len(),
+                forall|j: int| 0 <= j < self.connections.len() ==> {
+                    &&& self.connections@[j].login == old(self).connections@[j].login
+                    &&& self.connections@[j].generation == old(self).connections@[j].generation
+                    &&& self.connections@[j].user == old(self).connections@[j].user
+                    &&& (j >= i || self.connections@[j].login != login ==> self.connections@[j] == old(self).connections@[j])
+                    &&& (j < i && self.connections@[j].login == login ==> !self.connections@[j].open)
+                },
+            decreases self.connections.len() - i,
+        {
+            let c = self.connections[i];
+            if c.login.0 == login.0 && c.open {
+                self.connections.set(i, Connection { open: false, ..c });
+                effects.push(Effect::Close(ConnectionKey { id: ConnectionId(i), generation: c.generation }));
+            }
+            i += 1;
+        }
+        let entry = self.logins[login.0];
+        self.logins.set(login.0, Login { valid: false, ..entry });
+        proof { assert(!self.logins@[login.0 as int].valid); } // REVOKE_LOGIN
+        Transition { status: Status::Applied, effects }
+    }
+
+    pub fn revoke_user(&mut self, user: UserId) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(),
+            forall|i: int| 0 <= i < final(self).logins_spec().len() && final(self).logins_spec()[i].user == user ==> !final(self).logins_spec()[i].valid,
+            final(self).logins_spec().len() == old(self).logins_spec().len(),
+            final(self).connections_spec().len() == old(self).connections_spec().len(),
+            final(self).subscriptions_spec() == old(self).subscriptions_spec(),
+            forall|j: int| #![trigger final(self).logins_spec()[j]] 0 <= j < final(self).logins_spec().len() ==> {
+                &&& final(self).logins_spec()[j].user == old(self).logins_spec()[j].user
+                &&& final(self).logins_spec()[j].event == old(self).logins_spec()[j].event
+                &&& (old(self).logins_spec()[j].user != user ==> final(self).logins_spec()[j] == old(self).logins_spec()[j])
+            },
+            forall|j: int| #![trigger final(self).connections_spec()[j]] 0 <= j < final(self).connections_spec().len() ==> {
+                &&& final(self).connections_spec()[j].user == old(self).connections_spec()[j].user
+                &&& final(self).connections_spec()[j].login == old(self).connections_spec()[j].login
+                &&& final(self).connections_spec()[j].generation == old(self).connections_spec()[j].generation
+                &&& (old(self).connections_spec()[j].user != user ==> final(self).connections_spec()[j] == old(self).connections_spec()[j])
+            },
+    {
+        let mut effects = Vec::new();
+        let mut changed = false;
+        let mut i = 0;
+        while i < self.logins.len()
+            invariant self.well_formed(), i <= self.logins.len(),
+                self.logins.len() == old(self).logins.len(), self.connections.len() == old(self).connections.len(),
+                self.subscriptions@ == old(self).subscriptions@,
+                forall|j: int| 0 <= j < i && self.logins@[j].user == user ==> !self.logins@[j].valid,
+                forall|j: int| #![trigger self.logins@[j]] 0 <= j < self.logins.len() ==> {
+                    &&& self.logins@[j].user == old(self).logins@[j].user
+                    &&& self.logins@[j].event == old(self).logins@[j].event
+                    &&& (old(self).logins@[j].user != user ==> self.logins@[j] == old(self).logins@[j])
+                },
+                forall|j: int| #![trigger self.connections@[j]] 0 <= j < self.connections.len() ==> {
+                    &&& self.connections@[j].user == old(self).connections@[j].user
+                    &&& self.connections@[j].login == old(self).connections@[j].login
+                    &&& self.connections@[j].generation == old(self).connections@[j].generation
+                    &&& (old(self).connections@[j].user != user ==> self.connections@[j] == old(self).connections@[j])
+                },
+            decreases self.logins.len() - i,
+        {
+            if self.logins[i].user.0 == user.0 && self.logins[i].valid {
+                let transition = self.revoke_login(LoginId(i));
+                let mut j = 0;
+                while j < transition.effects.len()
+                    invariant j <= transition.effects.len(),
+                    decreases transition.effects.len() - j,
+                {
+                    effects.push(transition.effects[j]);
+                    j += 1;
+                }
+                changed = true;
+            }
+            i += 1;
+        }
+        Transition { status: if changed { Status::Applied } else { Status::Duplicate }, effects }
+    }
+
+    fn has_subscription(&self, key: ConnectionKey) -> (result: bool)
+        ensures result == self.ready(key),
+    {
+        let mut i = 0;
+        while i < self.subscriptions.len()
+            invariant i <= self.subscriptions.len(),
+                forall|j: int| 0 <= j < i ==> self.subscriptions@[j].connection != key || !self.subscriptions@[j].active,
+            decreases self.subscriptions.len() - i,
+        {
+            let s = self.subscriptions[i];
+            if s.connection.id.0 == key.id.0 && s.connection.generation.0 == key.generation.0 && s.active { return true; }
+            i += 1;
+        }
+        false
+    }
+
+    fn snapshot(&self) -> (result: Vec<ConnectionSnapshot>)
+        requires self.well_formed(),
+        ensures result.len() == self.connections.len(),
+            forall|i: int| #![trigger result@[i]] 0 <= i < result.len() ==> result@[i] == self.snapshot_at(i),
+            recipients::unique_ids(result@),
+    {
+        let mut result = Vec::new();
+        let mut i = 0;
+        while i < self.connections.len()
+            invariant self.well_formed(), i <= self.connections.len(), result.len() == i,
+                forall|j: int| #![trigger result@[j]] 0 <= j < i ==> result@[j] == self.snapshot_at(j),
+            decreases self.connections.len() - i,
+        {
+            let c = self.connections[i];
+            result.push(ConnectionSnapshot { id: i as u64, user_id: c.user.0,
+                login_valid: c.open && self.logins[c.login.0].valid,
+                subscribed: self.has_subscription(ConnectionKey { id: ConnectionId(i), generation: c.generation }),
+                receive_limit: c.receive_limit });
+            proof { assert(result@[i as int] == self.snapshot_at(i as int)); } // SNAPSHOT_AUTHORITATIVE
+            i += 1;
+        }
+        result
+    }
+
+    /// The message handle is bound to immutable opaque bytes by the adapter.
+    pub fn publish(&self, sender: ConnectionKey, message: MessageId, content_size: Option<u64>) -> (effects: Vec<Effect>)
+        requires self.well_formed(),
+        ensures
+            forall|a: int, b: int| #![trigger effects@[a], effects@[b]] 0 <= a < b < effects.len() ==>
+                match (effects@[a], effects@[b]) {
+                    (Effect::Deliver(x), Effect::Deliver(y)) => x.target.id != y.target.id,
+                    _ => false,
+                },
+            forall|i: int| #![trigger effects@[i]] 0 <= i < effects.len() ==> match effects@[i] {
+                Effect::Deliver(d) => self.deliverable(d) && d.sender == sender
+                    && d.message == message && d.content_size == content_size,
+                _ => false,
+            },
+            self.live(sender) ==> forall|i: int| 0 <= i < self.connections_spec().len()
+                && recipients::eligible(self.publish_policy(sender, content_size), self.snapshot_at(i))
+                ==> exists|j: int| #![trigger effects@[j]] 0 <= j < effects.len() && match effects@[j] {
+                    Effect::Deliver(d) => d.target.id.0 == i,
+                    _ => false,
+                },
+            !self.live(sender) ==> effects.len() == 0,
+    {
+        let mut effects = Vec::new();
+        if self.key_status(sender) != Status::Applied { return effects; }
+        let origin = self.connections[sender.id.0];
+        let policy = LegacyPublish { user_id: origin.user.0, sender_id: sender.id.0 as u64,
+            sender_login_valid: self.logins[origin.login.0].valid, no_self_echo: origin.no_self_echo, content_size };
+        let snapshot = self.snapshot();
+        let selected = recipients::select_legacy_recipients(&policy, snapshot.as_slice());
+        let mut i = 0;
+        while i < selected.len()
+            invariant self.well_formed(), i <= selected.len(), effects.len() == i,
+                policy == self.publish_policy(sender, content_size), self.live(sender),
+                origin == self.connections@[sender.id.0 as int],
+                snapshot.len() == self.connections.len(),
+                forall|j: int| #![trigger snapshot@[j]] 0 <= j < snapshot.len() ==> snapshot@[j] == self.snapshot_at(j),
+                recipients::sound(policy, snapshot@, selected@),
+                recipients::complete(policy, snapshot@, selected@), selected@.no_duplicates(),
+                forall|j: int| #![trigger effects@[j]] 0 <= j < effects.len() ==> match effects@[j] {
+                    Effect::Deliver(d) => self.deliverable(d) && d.sender == sender
+                        && d.message == message && d.content_size == content_size
+                        && d.target.id.0 == selected@[j],
+                    _ => false,
+                },
+            decreases selected.len() - i,
+        {
+            let raw = selected[i];
+            proof {
+                let witness = choose|j: int| 0 <= j < snapshot.len()
+                    && raw == snapshot@[j].id && recipients::eligible(policy, snapshot@[j]);
+                assert(raw == witness);
+                assert(raw < self.connections.len());
+                assert(recipients::eligible(policy, self.snapshot_at(raw as int)));
+            }
+            let id = raw as usize;
+            let target = self.connections[id];
+            let delivery = Delivery { sender, sender_login: origin.login,
+                target: ConnectionKey { id: ConnectionId(id), generation: target.generation },
+                target_login: target.login, message, content_size };
+            proof { assert(self.deliverable(delivery)); } // PUBLISH_AUTHORIZED
+            effects.push(Effect::Deliver(delivery));
+            i += 1;
+        }
+        proof {
+            assert forall|k: int| 0 <= k < self.connections.len()
+                && recipients::eligible(self.publish_policy(sender, content_size), self.snapshot_at(k))
+                implies exists|j: int| #![trigger effects@[j]] 0 <= j < effects.len() && match effects@[j] {
+                    Effect::Deliver(d) => d.target.id.0 == k, _ => false,
+                } by {
+                assert(snapshot@[k] == self.snapshot_at(k));
+                assert(recipients::eligible(policy, snapshot@[k]));
+                assert(selected@.contains(k as u64));
+                let j = choose|j: int| 0 <= j < selected.len() && selected@[j] == k as u64;
+                assert(match effects@[j] { Effect::Deliver(d) => d.target.id.0 == k, _ => false });
+            }
+        }
+        effects
+    }
+
+    /// Admission check only. The adapter must serialize this check with write admission/revocation.
+    pub fn delivery_is_current(&self, delivery: &Delivery) -> (result: bool)
+        requires self.well_formed(),
+        ensures result == self.deliverable(*delivery),
+    {
+        if self.key_status(delivery.sender) != Status::Applied
+            || self.key_status(delivery.target) != Status::Applied { return false; }
+        let sender = self.connections[delivery.sender.id.0];
+        let target = self.connections[delivery.target.id.0];
+        if sender.login.0 != delivery.sender_login.0 || target.login.0 != delivery.target_login.0 { return false; }
+        let same = delivery.sender.id.0 == delivery.target.id.0;
+        let limit_ok = match (delivery.content_size, target.receive_limit) {
+            (Some(size), Some(limit)) => size <= limit,
+            _ => true,
+        };
+        sender.user.0 == target.user.0 && self.has_subscription(delivery.target)
+            && (!same || !sender.no_self_echo) && (same || limit_ok)
+    }
+}
+
+} // verus!

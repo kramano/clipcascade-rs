@@ -9,10 +9,17 @@
 Корневой Cargo workspace содержит единственный серверный crate
 `clipcascade-server` в `server/`. `Cargo.lock` хранится в Git как lockfile
 приложения. `publish = false` исключает случайную публикацию crate в registry.
-Библиотечная часть `server/src/lib.rs` экспортирует `recipients`: синхронный выбор
-получателей legacy JSON по явному снимку. Реализация и спецификации Verus находятся
-в одном `server/src/recipients.rs`, runtime/property-based тесты —
-в `server/tests/recipients.rs`. Бинарник ещё не запускает HTTP/WebSocket.
+Библиотечная часть `server/src/lib.rs` экспортирует `recipients` и `state`.
+`server/src/recipients.rs` выбирает получателей legacy JSON по явному снимку.
+`server/src/state.rs` владеет историей входов, соединений и подписок, выполняет
+синхронные переходы, строит снимок для selector и возвращает `Deliver`/`Close`.
+Чистая проверка актуальности эффекта относится к текущему состоянию ядра;
+его исполнение принадлежит будущему адаптеру.
+
+Исполняемый код и спецификации Verus находятся в тех же файлах; отдельной
+доказанной копии алгоритма нет. Runtime/property-based тесты располагаются
+в `server/tests/`. Контракты модулей — [выбор получателей](legacy-recipient-selection.md)
+и [переходы состояния](legacy-state-core.md). Бинарник ещё не запускает HTTP/WebSocket.
 
 Будущие области внутри этого crate (создаются вместе с реализацией):
 
