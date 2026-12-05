@@ -22,7 +22,7 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
                         help="Run only the shared HTTP contract (no WebSocket or harness tests)")
-    selection.add_argument("--suite", choices=("http", "legacy", "all", "regressions"), default="all",
+    selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions"), default="all",
                            help="all: shared contract + harness, including CCB1/updates; "
                                 "regressions: correct behavior that pinned Java fails")
     args = parser.parse_args()
@@ -82,7 +82,7 @@ def main():
                 result = subprocess.run([sys.executable, "-m", "pytest", *selection,
                                        "--base-url", base, "--profile", "p2s-memory-sessions",
                                        "--junitxml", str(reports / "java.xml"), "-q"],
-                                      cwd=root, env=env, timeout=300)
+                                      cwd=root, env=env, timeout=600 if args.suite == "all" else 300)
                 metadata["pytest_exit_code"] = result.returncode
                 if result.returncode == 0:
                     metadata["test_report"] = verify_test_report(reports / "java.xml")

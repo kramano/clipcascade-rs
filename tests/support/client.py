@@ -101,11 +101,12 @@ def escape(value, version="1.2"):
 
 
 def encode_frame(command, headers=None, body=b"", *, version="1.2", newline="\n"):
-    headers = dict(headers or {})
+    headers = list(headers.items()) if hasattr(headers, "items") else list(headers or [])
     if body or command == "SEND":
-        headers["content-length"] = str(len(body))
+        headers = [(key, value) for key, value in headers if key != "content-length"]
+        headers.append(("content-length", str(len(body))))
     render = str if version == "1.0" or command in ("CONNECT", "CONNECTED") else lambda value: escape(value, version)
-    lines = [command] + [f"{render(k)}:{render(v)}" for k, v in headers.items()]
+    lines = [command] + [f"{render(k)}:{render(v)}" for k, v in headers]
     return (newline.join(lines) + newline * 2).encode() + body + b"\0"
 
 
@@ -174,9 +175,14 @@ class StompClient:
         self.snapshots = []
         self.probe_tokens = probe_tokens if probe_tokens is not None else set()
         try:
-            connect_headers = {"host": parts.hostname, "heart-beat": "0,0", **(capabilities or {})}
+            ordered_capabilities = isinstance(capabilities, (list, tuple))
+            connect_headers = {"host": parts.hostname, "heart-beat": "0,0"}
+            if not ordered_capabilities:
+                connect_headers.update(capabilities or {})
             if not omit_accept_version:
                 connect_headers["accept-version"] = accept_version or version
+            if ordered_capabilities:
+                connect_headers = [*connect_headers.items(), *capabilities]
             self.send(connect_command, connect_headers)
             connected = self.receive()
             assert connected.command == "CONNECTED", connected.command
