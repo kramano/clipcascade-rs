@@ -1,3 +1,4 @@
-//! Synchronous ClipCascade policy. This crate does not run a network server.
+//! Synchronous ClipCascade policy, shared by the HTTP binary and Verus.
+//! Async infrastructure belongs to the binary so this library is verified directly.
 pub mod recipients;
 pub mod state;

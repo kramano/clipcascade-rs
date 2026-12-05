@@ -7,9 +7,27 @@ publish = false
 
 [dependencies]
 vstd = "=0.0.0-2026-11-29-0413"
+argon2 = "=0.6.0"
+hex = "=0.4.3"
+axum = "=0.8.9"
+axum-login = { version = "=0.19.0", default-features = false }
+axum-tower-sessions-csrf = { version = "=0.1.4", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+sha3 = "=0.12.0"
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+thiserror = "=2.0.21"
+time = "=0.3.55"
+tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time", "fs"] }
+tower-sessions = "=0.15.0"
+tower-sessions-moka-store = "=0.16.0"
 
 [dev-dependencies]
 proptest = "=1.12.0"
+tempfile = "3"
+tower = { version = "=0.5.3", features = ["util"] }
+tokio-stream = "=0.1.19"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_keep_ghost)", "cfg(verus_keep_ghost_body)", "cfg(verus_verify_core)"] }

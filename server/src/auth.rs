@@ -1,0 +1,1113 @@
+//! HTTP authentication's trusted boundary around the verified synchronous Core.
+//!
+//! A bounded mailbox orders credential commits, session admission and revocation.
+//! Password work runs outside that mailbox; its result must still match the current
+//! durable account identity and credential version before a login is registered.
+//! The owner awaits only its local SQLite store, never client/network I/O. A queued
+//! mutation completes even if its HTTP request is cancelled while awaiting a reply.
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    str::FromStr,
+    sync::Arc,
+    time::Duration,
+};
+
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
+};
+use axum_login::{AuthUser, AuthnBackend};
+use clipcascade_server::state::{AuthEventId, Core, LoginId, UserId};
+use sha3::{Digest, Sha3_512};
+use sqlx::{ConnectOptions, Row, SqlitePool, sqlite::SqliteConnectOptions};
+use tokio::{
+    sync::{Semaphore, mpsc, oneshot},
+    time::{Instant, MissedTickBehavior},
+};
+
+const MAILBOX_CAPACITY: usize = 128;
+const HASH_CONCURRENCY: usize = 4;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("authentication storage failed")]
+    Storage(#[from] sqlx::Error),
+    #[error("authentication migration failed")]
+    Migration(#[from] sqlx::migrate::MigrateError),
+    #[error("password operation failed")]
+    Password,
+    #[error("authentication service is closed")]
+    Closed,
+    #[error("authentication identity space exhausted")]
+    Exhausted,
+    #[error("empty database requires valid bootstrap credentials")]
+    Bootstrap,
+    #[error("invalid authentication configuration or stored account")]
+    InvalidConfiguration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    User,
+    Admin,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "USER",
+            Self::Admin => "ADMIN",
+        }
+    }
+}
+
+/// Only constructed from the current registry; no wire identifier becomes a User.
+#[derive(Clone)]
+pub struct User {
+    pub login_id: usize,
+    pub account_id: u64,
+    pub username: String,
+    pub role: Role,
+    password_hash: String,
+}
+
+impl fmt::Debug for User {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("User")
+            .field("login_id", &self.login_id)
+            .field("account_id", &self.account_id)
+            .field("role", &self.role)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AuthUser for User {
+    type Id = usize;
+
+    fn id(&self) -> Self::Id {
+        self.login_id
+    }
+
+    fn session_auth_hash(&self) -> &[u8] {
+        self.password_hash.as_bytes()
+    }
+}
+
+pub struct Credentials {
+    pub username: String,
+    /// SHA3-512 hexadecimal digest sent by the normal client, not its raw password.
+    pub password: String,
+}
+
+pub struct Bootstrap {
+    pub username: String,
+    /// Raw password from a private file; converted to the client's wire digest.
+    pub password: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mutation {
+    Applied,
+    Unauthorized,
+    Forbidden,
+    Invalid,
+    RoleMustBeUser,
+    AdminCannotBeDeleted,
+}
+
+#[derive(Clone)]
+struct Account {
+    id: u64,
+    username: String,
+    password_hash: String,
+    role: Role,
+    enabled: bool,
+    version: i64,
+}
+
+// Possession requires successful verification; this type never crosses HTTP.
+struct VerifiedAccount(Account);
+
+struct Registry {
+    core: Core,
+    accounts: HashMap<u64, Account>,
+    // Java's deleted user info also prevents reuse during the running instance.
+    reserved_names: HashSet<String>,
+    deadlines: HashMap<usize, Instant>,
+    ttl: Duration,
+    next_event: u64,
+}
+
+impl Registry {
+    fn new(accounts: HashMap<u64, Account>, ttl: Duration) -> Self {
+        Self {
+            core: Core::default(),
+            reserved_names: accounts
+                .values()
+                .map(|a| a.username.to_lowercase())
+                .collect(),
+            accounts,
+            deadlines: HashMap::new(),
+            ttl,
+            next_event: 0,
+        }
+    }
+
+    fn account_named(&self, username: &str) -> Option<&Account> {
+        self.accounts.values().find(|a| a.username == username)
+    }
+
+    fn admit(&mut self, verified: VerifiedAccount, now: Instant) -> Result<Option<User>, Error> {
+        let old = verified.0;
+        let Some(current) = self.accounts.get(&old.id) else {
+            return Ok(None);
+        };
+        if !current.enabled || current.version != old.version {
+            return Ok(None);
+        }
+        let next = self.next_event.checked_add(1).ok_or(Error::Exhausted)?;
+        let deadline = now.checked_add(self.ttl).ok_or(Error::Exhausted)?;
+        let registration = self.core.register_login(UserId(old.id), AuthEventId(next));
+        let id = registration.id.ok_or(Error::Exhausted)?;
+        self.next_event = next;
+        self.deadlines.insert(id.0, deadline);
+        Ok(self.current_user(id.0, now))
+    }
+
+    fn current_user(&mut self, id: usize, now: Instant) -> Option<User> {
+        let deadline = self.deadlines.get_mut(&id)?;
+        if *deadline <= now {
+            self.revoke(id);
+            return None;
+        }
+        let login = self.core.logins().get(id)?;
+        if !login.valid {
+            return None;
+        }
+        let account = self.accounts.get(&login.user.0)?;
+        if !account.enabled {
+            return None;
+        }
+        *deadline = now.checked_add(self.ttl)?;
+        Some(User {
+            login_id: id,
+            account_id: account.id,
+            username: account.username.clone(),
+            role: account.role,
+            password_hash: account.password_hash.clone(),
+        })
+    }
+
+    fn revoke(&mut self, id: usize) {
+        self.core.revoke_login(LoginId(id));
+        self.deadlines.remove(&id);
+    }
+
+    fn revoke_account(&mut self, id: u64) {
+        self.core.revoke_user(UserId(id));
+        self.deadlines
+            .retain(|login, _| self.core.logins().get(*login).is_some_and(|row| row.valid));
+    }
+
+    fn replace_password(&mut self, id: u64, password_hash: String, version: i64) {
+        self.revoke_account(id);
+        if let Some(account) = self.accounts.get_mut(&id) {
+            account.password_hash = password_hash;
+            account.version = version;
+        }
+    }
+
+    fn delete(&mut self, id: u64) {
+        self.revoke_account(id);
+        self.accounts.remove(&id);
+    }
+
+    fn expire(&mut self, now: Instant) {
+        let expired: Vec<_> = self
+            .deadlines
+            .iter()
+            .filter_map(|(&id, &deadline)| (deadline <= now).then_some(id))
+            .collect();
+        for id in expired {
+            self.revoke(id);
+        }
+    }
+}
+
+type Reply<T> = oneshot::Sender<Result<T, Error>>;
+
+enum Command {
+    Snapshot(String, Reply<Option<Account>>),
+    Admit(VerifiedAccount, Reply<Option<User>>),
+    Current(usize, Reply<Option<User>>),
+    Revoke(usize, Reply<()>),
+    Create {
+        actor: usize,
+        username: String,
+        password_hash: String,
+        role: String,
+        enabled: bool,
+        reply: Reply<Mutation>,
+    },
+    Delete(usize, String, Reply<Mutation>),
+    Password {
+        actor: usize,
+        target: Option<String>,
+        password_hash: String,
+        reply: Reply<Mutation>,
+    },
+    Stop(Reply<()>),
+}
+
+#[derive(Clone)]
+pub struct Backend {
+    tx: mpsc::Sender<Command>,
+    hash_slots: Arc<Semaphore>,
+}
+
+impl Backend {
+    pub async fn open(
+        database_url: &str,
+        bootstrap: Option<Bootstrap>,
+        ttl: Duration,
+    ) -> Result<Self, Error> {
+        if ttl.is_zero() || Instant::now().checked_add(ttl).is_none() {
+            return Err(Error::InvalidConfiguration);
+        }
+        let options = SqliteConnectOptions::from_str(database_url)?
+            .create_if_missing(true)
+            .busy_timeout(Duration::from_secs(5))
+            .disable_statement_logging();
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+            .fetch_one(&pool)
+            .await?;
+        if count == 0 {
+            let bootstrap = bootstrap.ok_or(Error::Bootstrap)?;
+            if !valid_username(&bootstrap.username) || bootstrap.password.is_empty() {
+                return Err(Error::Bootstrap);
+            }
+            let digest = hex::encode(Sha3_512::digest(bootstrap.password.as_bytes()));
+            let hash = tokio::task::spawn_blocking(move || hash_password(&digest))
+                .await
+                .map_err(|_| Error::Password)??;
+            sqlx::query(
+                "INSERT INTO users (username,password_hash,role,enabled) VALUES (?,?,'ADMIN',1)",
+            )
+            .bind(bootstrap.username)
+            .bind(hash)
+            .execute(&pool)
+            .await?;
+        }
+        let mut accounts = HashMap::new();
+        for row in sqlx::query(
+            "SELECT id,username,password_hash,role,enabled,credential_version FROM users",
+        )
+        .fetch_all(&pool)
+        .await?
+        {
+            let id: i64 = row.try_get("id")?;
+            let role: String = row.try_get("role")?;
+            let account = Account {
+                id: u64::try_from(id).map_err(|_| Error::InvalidConfiguration)?,
+                username: row.try_get("username")?,
+                password_hash: row.try_get("password_hash")?,
+                role: match role.as_str() {
+                    "ADMIN" => Role::Admin,
+                    "USER" => Role::User,
+                    _ => return Err(Error::InvalidConfiguration),
+                },
+                enabled: row.try_get("enabled")?,
+                version: row.try_get("credential_version")?,
+            };
+            accounts.insert(account.id, account);
+        }
+        let (tx, rx) = mpsc::channel(MAILBOX_CAPACITY);
+        tokio::spawn(owner(pool, Registry::new(accounts, ttl), rx));
+        Ok(Self {
+            tx,
+            hash_slots: Arc::new(Semaphore::new(HASH_CONCURRENCY)),
+        })
+    }
+
+    async fn request<T>(&self, command: impl FnOnce(Reply<T>) -> Command) -> Result<T, Error> {
+        let (tx, rx) = oneshot::channel();
+        self.tx.send(command(tx)).await.map_err(|_| Error::Closed)?;
+        rx.await.map_err(|_| Error::Closed)?
+    }
+
+    async fn verify_credentials(
+        &self,
+        creds: Credentials,
+    ) -> Result<Option<VerifiedAccount>, Error> {
+        let account = self
+            .request(|reply| Command::Snapshot(creds.username, reply))
+            .await?;
+        let Some(account) = account.filter(|a| a.enabled) else {
+            return Ok(None);
+        };
+        let permit = self
+            .hash_slots
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| Error::Closed)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let hash = PasswordHash::new(&account.password_hash).map_err(|_| Error::Password)?;
+            Ok(Argon2::default()
+                .verify_password(creds.password.as_bytes(), &hash)
+                .is_ok()
+                .then_some(VerifiedAccount(account)))
+        })
+        .await
+        .map_err(|_| Error::Password)?
+    }
+
+    async fn admit(&self, verified: VerifiedAccount) -> Result<Option<User>, Error> {
+        self.request(|reply| Command::Admit(verified, reply)).await
+    }
+
+    async fn password_hash(&self, password: String) -> Result<String, Error> {
+        let permit = self
+            .hash_slots
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| Error::Closed)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            hash_password(&password)
+        })
+        .await
+        .map_err(|_| Error::Password)?
+    }
+
+    pub async fn create_user(
+        &self,
+        actor: usize,
+        username: String,
+        password: String,
+        role: String,
+        enabled: bool,
+    ) -> Result<Mutation, Error> {
+        let Some(user) = self.get_user(&actor).await? else {
+            return Ok(Mutation::Unauthorized);
+        };
+        if user.role != Role::Admin {
+            return Ok(Mutation::Forbidden);
+        }
+        if role == "ADMIN" {
+            return Ok(Mutation::RoleMustBeUser);
+        }
+        if !valid_username(&username) || password.is_empty() || role != "USER" {
+            return Ok(Mutation::Invalid);
+        }
+        let password_hash = self.password_hash(password).await?;
+        self.request(|reply| Command::Create {
+            actor,
+            username,
+            password_hash,
+            role,
+            enabled,
+            reply,
+        })
+        .await
+    }
+
+    pub async fn delete_user(&self, actor: usize, username: String) -> Result<Mutation, Error> {
+        self.request(|reply| Command::Delete(actor, username, reply))
+            .await
+    }
+
+    /// None targets the authenticated account; Some is the administrator operation.
+    pub async fn change_password(
+        &self,
+        actor: usize,
+        target: Option<String>,
+        password: String,
+    ) -> Result<Mutation, Error> {
+        let Some(user) = self.get_user(&actor).await? else {
+            return Ok(Mutation::Unauthorized);
+        };
+        if target.is_some() && user.role != Role::Admin {
+            return Ok(Mutation::Forbidden);
+        }
+        if password.is_empty() || target.as_ref().is_some_and(|name| !valid_username(name)) {
+            return Ok(Mutation::Invalid);
+        }
+        let password_hash = self.password_hash(password).await?;
+        self.request(|reply| Command::Password {
+            actor,
+            target,
+            password_hash,
+            reply,
+        })
+        .await
+    }
+
+    pub async fn revoke_login(&self, login: usize) -> Result<(), Error> {
+        self.request(|reply| Command::Revoke(login, reply)).await
+    }
+
+    pub async fn shutdown(&self) -> Result<(), Error> {
+        self.request(Command::Stop).await
+    }
+}
+
+impl AuthnBackend for Backend {
+    type User = User;
+    type Credentials = Credentials;
+    type Error = Error;
+
+    async fn authenticate(&self, creds: Credentials) -> Result<Option<User>, Error> {
+        match self.verify_credentials(creds).await? {
+            Some(verified) => self.admit(verified).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn get_user(&self, login: &usize) -> Result<Option<User>, Error> {
+        self.request(|reply| Command::Current(*login, reply)).await
+    }
+}
+
+fn valid_username(value: &str) -> bool {
+    value.chars().any(|character| !java_whitespace(character))
+        && !value.starts_with(' ')
+        && !value.ends_with(' ')
+}
+
+// UserValidator uses String.isBlank(), whose Character.isWhitespace predicate
+// differs from Unicode White_Space used by Rust. Java excludes NEL and the three
+// non-breaking spaces, and includes the four ASCII information separators.
+// https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Character.html#isWhitespace(int)
+fn java_whitespace(character: char) -> bool {
+    matches!(character, '\u{001c}'..='\u{001f}')
+        || (character.is_whitespace()
+            && !matches!(character, '\u{0085}' | '\u{00a0}' | '\u{2007}' | '\u{202f}'))
+}
+
+fn hash_password(password: &str) -> Result<String, Error> {
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .map(|hash| hash.to_string())
+        .map_err(|_| Error::Password)
+}
+
+async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<Command>) {
+    let mut sweep = tokio::time::interval(Duration::from_secs(60));
+    sweep.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        let command = tokio::select! {
+            command = rx.recv() => match command { Some(command) => command, None => break },
+            _ = sweep.tick() => {
+                registry.expire(Instant::now());
+                continue;
+            }
+        };
+        match command {
+            Command::Snapshot(username, reply) => {
+                let _ = reply.send(Ok(registry.account_named(&username).cloned()));
+            }
+            Command::Admit(verified, reply) => {
+                let _ = reply.send(registry.admit(verified, Instant::now()));
+            }
+            Command::Current(id, reply) => {
+                let _ = reply.send(Ok(registry.current_user(id, Instant::now())));
+            }
+            Command::Revoke(id, reply) => {
+                registry.revoke(id);
+                let _ = reply.send(Ok(()));
+            }
+            Command::Create {
+                actor,
+                username,
+                password_hash,
+                role,
+                enabled,
+                reply,
+            } => {
+                let _ = reply.send(
+                    create(
+                        &pool,
+                        &mut registry,
+                        actor,
+                        username,
+                        password_hash,
+                        role,
+                        enabled,
+                    )
+                    .await,
+                );
+            }
+            Command::Delete(actor, username, reply) => {
+                let _ = reply.send(delete(&pool, &mut registry, actor, &username).await);
+            }
+            Command::Password {
+                actor,
+                target,
+                password_hash,
+                reply,
+            } => {
+                let _ = reply.send(
+                    change_password(&pool, &mut registry, actor, target, password_hash).await,
+                );
+            }
+            Command::Stop(reply) => {
+                rx.close();
+                pool.close().await;
+                let _ = reply.send(Ok(()));
+                return;
+            }
+        }
+    }
+    pool.close().await;
+}
+
+async fn create(
+    pool: &SqlitePool,
+    registry: &mut Registry,
+    actor: usize,
+    username: String,
+    password_hash: String,
+    role: String,
+    enabled: bool,
+) -> Result<Mutation, Error> {
+    let Some(user) = registry.current_user(actor, Instant::now()) else {
+        return Ok(Mutation::Unauthorized);
+    };
+    if user.role != Role::Admin {
+        return Ok(Mutation::Forbidden);
+    }
+    if role != "USER" || registry.reserved_names.contains(&username.to_lowercase()) {
+        return Ok(Mutation::Invalid);
+    }
+    let row = sqlx::query(
+        "INSERT INTO users (username,password_hash,role,enabled) VALUES (?,?,'USER',?)",
+    )
+    .bind(&username)
+    .bind(&password_hash)
+    .bind(enabled)
+    .execute(pool)
+    .await?;
+    let id = u64::try_from(row.last_insert_rowid()).map_err(|_| Error::Exhausted)?;
+    registry.reserved_names.insert(username.to_lowercase());
+    registry.accounts.insert(
+        id,
+        Account {
+            id,
+            username,
+            password_hash,
+            role: Role::User,
+            enabled,
+            version: 0,
+        },
+    );
+    Ok(Mutation::Applied)
+}
+
+async fn delete(
+    pool: &SqlitePool,
+    registry: &mut Registry,
+    actor: usize,
+    username: &str,
+) -> Result<Mutation, Error> {
+    let Some(user) = registry.current_user(actor, Instant::now()) else {
+        return Ok(Mutation::Unauthorized);
+    };
+    if user.role != Role::Admin {
+        return Ok(Mutation::Forbidden);
+    }
+    let Some(target) = registry.account_named(username) else {
+        return Ok(Mutation::Invalid);
+    };
+    if target.role == Role::Admin {
+        return Ok(Mutation::AdminCannotBeDeleted);
+    }
+    let id = target.id;
+    sqlx::query("DELETE FROM users WHERE id=?")
+        .bind(id as i64)
+        .execute(pool)
+        .await?;
+    registry.delete(id);
+    Ok(Mutation::Applied)
+}
+
+async fn change_password(
+    pool: &SqlitePool,
+    registry: &mut Registry,
+    actor: usize,
+    target: Option<String>,
+    password_hash: String,
+) -> Result<Mutation, Error> {
+    let Some(user) = registry.current_user(actor, Instant::now()) else {
+        return Ok(Mutation::Unauthorized);
+    };
+    if target.is_some() && user.role != Role::Admin {
+        return Ok(Mutation::Forbidden);
+    }
+    let target = target.unwrap_or(user.username);
+    let Some(account) = registry.account_named(&target) else {
+        return Ok(Mutation::Invalid);
+    };
+    let id = account.id;
+    let version = account.version.checked_add(1).ok_or(Error::Exhausted)?;
+    sqlx::query("UPDATE users SET password_hash=?,credential_version=? WHERE id=?")
+        .bind(&password_hash)
+        .bind(version)
+        .bind(id as i64)
+        .execute(pool)
+        .await?;
+    registry.replace_password(id, password_hash, version);
+    Ok(Mutation::Applied)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    const TTL: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn username_blank_and_boundary_cases_match_java_observations() {
+        // Expected results observed with the pinned reference's UserValidator
+        // expression on OpenJDK 25.0.2, independent of the Rust helper.
+        let cases = [
+            ("", false),
+            ("\0", true),
+            ("\t", false),
+            ("\n", false),
+            ("\u{000b}", false),
+            ("\u{000c}", false),
+            ("\r", false),
+            ("\u{001c}", false),
+            ("\u{001d}", false),
+            ("\u{001e}", false),
+            ("\u{001f}", false),
+            (" ", false),
+            ("\u{0085}", true),
+            ("\u{00a0}", true),
+            ("\u{1680}", false),
+            ("\u{2000}", false),
+            ("\u{2007}", true),
+            ("\u{200b}", true),
+            ("\u{2028}", false),
+            ("\u{2029}", false),
+            ("\u{202f}", true),
+            ("\u{205f}", false),
+            ("\u{3000}", false),
+            ("\u{feff}", true),
+            ("😀", true),
+            ("\tname\t", true),
+            (" name", false),
+            ("name ", false),
+            ("\u{001c}\u{00a0}\u{001f}", true),
+            ("\u{2003}\u{2028}", false),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(valid_username(value), expected, "{value:?}");
+        }
+    }
+
+    fn digest(password: &str) -> String {
+        hex::encode(Sha3_512::digest(password.as_bytes()))
+    }
+
+    fn credentials(username: &str, password: &str) -> Credentials {
+        Credentials {
+            username: username.into(),
+            password: digest(password),
+        }
+    }
+
+    async fn open(url: &str) -> Backend {
+        Backend::open(
+            url,
+            Some(Bootstrap {
+                username: "admin".into(),
+                password: "bootstrap secret".into(),
+            }),
+            TTL,
+        )
+        .await
+        .unwrap()
+    }
+
+    async fn login(backend: &Backend, username: &str, password: &str) -> User {
+        backend
+            .authenticate(credentials(username, password))
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn create_alice(backend: &Backend) -> (User, User) {
+        let admin = login(backend, "admin", "bootstrap secret").await;
+        assert_eq!(
+            backend
+                .create_user(
+                    admin.login_id,
+                    "alice".into(),
+                    digest("old"),
+                    "USER".into(),
+                    true
+                )
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        let alice = login(backend, "alice", "old").await;
+        (admin, alice)
+    }
+
+    #[tokio::test]
+    async fn verified_old_password_finishing_after_change_cannot_register() {
+        let backend = open("sqlite::memory:").await;
+        let (_, alice) = create_alice(&backend).await;
+        let (verified_tx, verified_rx) = oneshot::channel();
+        let (resume_tx, resume_rx) = oneshot::channel();
+        let slow = backend.clone();
+        let task = tokio::spawn(async move {
+            // This is the same verification/admission split as authenticate().
+            let candidate = slow
+                .verify_credentials(credentials("alice", "old"))
+                .await
+                .unwrap()
+                .unwrap();
+            verified_tx.send(()).unwrap();
+            resume_rx.await.unwrap();
+            slow.admit(candidate).await.unwrap()
+        });
+        verified_rx.await.unwrap();
+        assert_eq!(
+            backend
+                .change_password(alice.login_id, None, digest("new"))
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        resume_tx.send(()).unwrap();
+        assert!(task.await.unwrap().is_none());
+        assert!(backend.get_user(&alice.login_id).await.unwrap().is_none());
+        assert!(
+            backend
+                .authenticate(credentials("alice", "old"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(login(&backend, "alice", "new").await.username, "alice");
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn registration_before_change_is_revoked_and_new_credentials_can_register() {
+        let backend = open("sqlite::memory:").await;
+        let (admin, alice) = create_alice(&backend).await;
+        let second = login(&backend, "alice", "old").await;
+        assert_eq!(
+            backend
+                .change_password(admin.login_id, Some("alice".into()), digest("new"))
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        assert!(backend.get_user(&alice.login_id).await.unwrap().is_none());
+        assert!(backend.get_user(&second.login_id).await.unwrap().is_none());
+        assert!(backend.get_user(&admin.login_id).await.unwrap().is_some());
+        let fresh = login(&backend, "alice", "new").await;
+        assert_ne!(fresh.login_id, alice.login_id);
+        assert_ne!(fresh.login_id, second.login_id);
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn logout_revokes_only_one_login_and_replayed_mutation_cannot_change_password() {
+        let backend = open("sqlite::memory:").await;
+        let (_, alice) = create_alice(&backend).await;
+        let second = login(&backend, "alice", "old").await;
+        // A request's middleware loaded User before logout, and its password
+        // hashing completed only after the revoke barrier.
+        let hash = backend.password_hash(digest("forbidden")).await.unwrap();
+        backend.revoke_login(alice.login_id).await.unwrap();
+        let result = backend
+            .request(|reply| Command::Password {
+                actor: alice.login_id,
+                target: None,
+                password_hash: hash,
+                reply,
+            })
+            .await
+            .unwrap();
+        assert_eq!(result, Mutation::Unauthorized);
+        assert!(backend.get_user(&second.login_id).await.unwrap().is_some());
+        assert_eq!(login(&backend, "alice", "old").await.username, "alice");
+        assert!(
+            backend
+                .authenticate(credentials("alice", "forbidden"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn deletion_blocks_late_authentication_and_revokes_all_target_logins() {
+        let backend = open("sqlite::memory:").await;
+        let (admin, alice) = create_alice(&backend).await;
+        let second = login(&backend, "alice", "old").await;
+        let delayed = backend
+            .verify_credentials(credentials("alice", "old"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            backend
+                .delete_user(admin.login_id, "alice".into())
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        assert!(backend.admit(delayed).await.unwrap().is_none());
+        assert!(backend.get_user(&alice.login_id).await.unwrap().is_none());
+        assert!(backend.get_user(&second.login_id).await.unwrap().is_none());
+        assert!(backend.get_user(&admin.login_id).await.unwrap().is_some());
+        assert_eq!(
+            backend
+                .create_user(
+                    admin.login_id,
+                    "alice".into(),
+                    digest("new"),
+                    "USER".into(),
+                    true
+                )
+                .await
+                .unwrap(),
+            Mutation::Invalid
+        );
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn permissions_disabled_accounts_and_case_contract_are_enforced() {
+        let backend = open("sqlite::memory:").await;
+        let (admin, alice) = create_alice(&backend).await;
+        assert_eq!(
+            backend
+                .change_password(alice.login_id, Some("admin".into()), digest("wrong"))
+                .await
+                .unwrap(),
+            Mutation::Forbidden
+        );
+        assert_eq!(
+            backend
+                .delete_user(alice.login_id, "admin".into())
+                .await
+                .unwrap(),
+            Mutation::Forbidden
+        );
+        assert_eq!(
+            backend
+                .delete_user(admin.login_id, "admin".into())
+                .await
+                .unwrap(),
+            Mutation::AdminCannotBeDeleted
+        );
+        assert_eq!(
+            backend
+                .create_user(
+                    admin.login_id,
+                    "ALICE".into(),
+                    digest("new"),
+                    "USER".into(),
+                    true
+                )
+                .await
+                .unwrap(),
+            Mutation::Invalid
+        );
+        assert!(
+            backend
+                .authenticate(credentials("ALICE", "old"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            backend
+                .create_user(
+                    admin.login_id,
+                    "disabled".into(),
+                    digest("new"),
+                    "USER".into(),
+                    false
+                )
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        assert!(
+            backend
+                .authenticate(credentials("disabled", "new"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            login(&backend, "admin", "bootstrap secret").await.role,
+            Role::Admin
+        );
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn sqlite_failure_does_not_revoke_or_replace_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("users.sqlite").display());
+        let backend = open(&url).await;
+        let (_, alice) = create_alice(&backend).await;
+        let connection = SqlitePool::connect(&url).await.unwrap();
+        sqlx::query("CREATE TRIGGER reject_password BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+            .execute(&connection).await.unwrap();
+        assert!(matches!(
+            backend
+                .change_password(alice.login_id, None, digest("new"))
+                .await,
+            Err(Error::Storage(_))
+        ));
+        assert!(backend.get_user(&alice.login_id).await.unwrap().is_some());
+        assert_eq!(login(&backend, "alice", "old").await.username, "alice");
+        assert!(
+            backend
+                .authenticate(credentials("alice", "new"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        connection.close().await;
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn durable_credentials_survive_restart_without_rebootstrapping() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("users.sqlite").display());
+        let backend = open(&url).await;
+        let (_, alice) = create_alice(&backend).await;
+        assert_eq!(
+            backend
+                .change_password(alice.login_id, None, digest("new"))
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        backend.shutdown().await.unwrap();
+        let reopened = Backend::open(&url, None, TTL).await.unwrap();
+        assert!(reopened.get_user(&alice.login_id).await.unwrap().is_none());
+        assert!(
+            reopened
+                .authenticate(credentials("alice", "old"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            login(&reopened, "alice", "new").await.account_id,
+            alice.account_id
+        );
+        assert_eq!(
+            login(&reopened, "admin", "bootstrap secret").await.role,
+            Role::Admin
+        );
+        reopened.shutdown().await.unwrap();
+    }
+
+    fn account(id: u64, version: i64) -> Account {
+        Account {
+            id,
+            username: format!("user{id}"),
+            password_hash: "test representation".into(),
+            role: Role::User,
+            enabled: true,
+            version,
+        }
+    }
+
+    #[test]
+    fn inactivity_expiry_calls_core_revoke_and_touch_extends_deadline() {
+        let now = Instant::now();
+        let account = account(1, 0);
+        let mut registry = Registry::new(HashMap::from([(1, account.clone())]), TTL);
+        let first = registry
+            .admit(VerifiedAccount(account.clone()), now)
+            .unwrap()
+            .unwrap();
+        let second = registry
+            .admit(VerifiedAccount(account), now)
+            .unwrap()
+            .unwrap();
+        assert!(
+            registry
+                .current_user(first.login_id, now + Duration::from_secs(30))
+                .is_some()
+        );
+        registry.expire(now + TTL);
+        assert!(registry.core.logins()[first.login_id].valid);
+        assert!(!registry.core.logins()[second.login_id].valid);
+        registry.expire(now + Duration::from_secs(90));
+        assert!(!registry.core.logins()[first.login_id].valid);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(128))]
+        #[test]
+        fn credential_version_and_revoke_sequences_match_independent_model(commands in prop::collection::vec((0u8..5, 0usize..32), 1..100)) {
+            let now = Instant::now();
+            let original = account(1, 0);
+            let mut registry = Registry::new(HashMap::from([(1, original)]), TTL);
+            let mut epoch = 0;
+            let mut candidates = Vec::new();
+            let mut live = Vec::new();
+            for (command, index) in commands {
+                match command {
+                    0 => {
+                        candidates.push((registry.accounts[&1].clone(), epoch));
+                    }
+                    1 if !candidates.is_empty() => {
+                        let (candidate, observed) = &candidates[index % candidates.len()];
+                        let actual = registry.admit(VerifiedAccount(candidate.clone()), now).unwrap();
+                        prop_assert_eq!(actual.is_some(), *observed == epoch);
+                        if let Some(user) = actual {
+                            prop_assert_eq!(user.login_id, live.len());
+                            live.push(true);
+                        }
+                    }
+                    2 => {
+                        epoch += 1;
+                        registry.replace_password(1, format!("hash{epoch}"), epoch);
+                        live.fill(false);
+                    }
+                    3 if !live.is_empty() => {
+                        let id = index % live.len();
+                        registry.revoke(id);
+                        live[id] = false;
+                    }
+                    _ => {}
+                }
+                prop_assert_eq!(registry.core.logins().len(), live.len());
+                for (id, expected) in live.iter().enumerate() {
+                    prop_assert_eq!(registry.current_user(id, now).is_some(), *expected);
+                    prop_assert_eq!(registry.core.logins()[id].valid, *expected);
+                }
+            }
+        }
+    }
+}
