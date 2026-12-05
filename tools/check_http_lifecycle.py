@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import selectors
+import signal
 import socket
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import tempfile
 import time
 
 from reference import ROOT
+from runner_support import interrupted
 
 sys.path.insert(0, str(ROOT))
 from tests.support.client import HttpClient
@@ -89,6 +91,7 @@ def stop(process):
 
 
 def main():
+    signal.signal(signal.SIGTERM, interrupted)
     subprocess.run(["cargo", "build", "--workspace", "--locked"], cwd=ROOT, check=True)
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"], cwd=ROOT, text=True))

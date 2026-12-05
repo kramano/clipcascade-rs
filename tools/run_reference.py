@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import time
 import requests
 
 from reference import ROOT, artifact_path, load_reference, verify_artifact
+from runner_support import interrupted, stop_server, verify_test_report
 
 
 def main():
@@ -20,6 +22,7 @@ def main():
     parser.add_argument("--http-only", action="store_true",
                         help="Run only the shared HTTP contract (no WebSocket or harness tests)")
     args = parser.parse_args()
+    signal.signal(signal.SIGTERM, interrupted)
     root = ROOT
     reference = load_reference()
     jar = (args.jar or artifact_path(reference)).resolve(strict=True)
@@ -34,7 +37,7 @@ def main():
     base = f"http://127.0.0.1:{port}"
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CC_", "SPRING_", "SERVER_", "APP_"))
-           and key not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
+           and key not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "PYTEST_ADDOPTS")}
     env.update(CC_PORT=str(port), CC_P2P_ENABLED="false", CC_SIGNUP_ENABLED="false",
                CC_DONATIONS_ENABLED="false", CC_SESSION_PERSISTENCE_ENABLED="false",
                CC_EXTERNAL_BROKER_ENABLED="false", CC_BFA_CACHE_ENABLED="false",
@@ -75,16 +78,17 @@ def main():
                                        "--junitxml", str(reports / "java.xml"), "-q"],
                                       cwd=root, env=env, timeout=300)
                 metadata["pytest_exit_code"] = result.returncode
-                return result.returncode
+                if result.returncode == 0:
+                    metadata["test_report"] = verify_test_report(reports / "java.xml")
             finally:
-                process.terminate()
-                try:
-                    process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-                metadata["server_stopped"] = process.poll() is not None
+                # The JVM runs its shutdown hooks and exits 128 + SIGTERM on Unix.
+                metadata.update(stop_server(process, expected_exit_codes=(0, 128 + signal.SIGTERM)))
                 (reports / "java-reference.json").write_text(json.dumps(metadata, indent=2) + "\n")
+            if not metadata["shutdown_clean"]:
+                print(f"Java server did not shut down cleanly; see {reports / 'java-reference.json'}",
+                      file=sys.stderr)
+                return result.returncode or 1
+            return result.returncode
 
 
 if __name__ == "__main__":

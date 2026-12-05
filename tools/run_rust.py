@@ -15,11 +15,7 @@ import time
 import requests
 
 from reference import ROOT
-
-
-def interrupted(signum, _frame):
-    # Preserve finally-based teardown when an enclosing job terminates the runner.
-    raise SystemExit(128 + signum)
+from runner_support import interrupted, stop_server, verify_test_report
 
 
 def main():
@@ -43,7 +39,7 @@ def main():
         port = reservation.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     clean_env = {key: value for key, value in os.environ.items()
-                 if not key.startswith(("CLIPCASCADE_", "CC_TEST_"))}
+                 if not key.startswith(("CLIPCASCADE_", "CC_TEST_")) and key != "PYTEST_ADDOPTS"}
     metadata = {
         "binary": binary.name,
         "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
@@ -102,21 +98,10 @@ def main():
                      "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
                     cwd=ROOT, env=test_env, timeout=300)
                 metadata["pytest_exit_code"] = result.returncode
+                if result.returncode == 0:
+                    metadata["test_report"] = verify_test_report(reports / "rust.xml")
             finally:
-                was_running = process.poll() is None
-                forced_kill = False
-                if was_running:
-                    process.terminate()
-                try:
-                    process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    forced_kill = True
-                    process.kill()
-                    process.wait(timeout=15)
-                metadata["server_stopped"] = process.poll() is not None
-                metadata["server_exit_code"] = process.returncode
-                metadata["forced_kill"] = forced_kill
-                metadata["shutdown_clean"] = was_running and not forced_kill and process.returncode == 0
+                metadata.update(stop_server(process, expected_exit_codes=(0,)))
                 metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
             if not metadata["shutdown_clean"]:
                 print(f"Rust server did not shut down cleanly; see {metadata_path}", file=sys.stderr)
