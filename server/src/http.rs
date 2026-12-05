@@ -220,17 +220,24 @@ async fn login_page(
     Html(format!(r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ClipCascade - Log in</title><script src="/assets/js/sha3.min.js" defer></script><script src="/assets/js/login.js" defer></script></head><body><main><h1>ClipCascade</h1><p>{message}</p><form id="login" method="post" action="/login"><label>Username <input name="username" autocomplete="username" required></label><label>Password <input type="password" id="password" autocomplete="current-password" required></label><input type="hidden" name="password" id="digest"><input type="hidden" name="_csrf" value="{token}"><button type="submit">Log in</button><noscript>Enable JavaScript to log in.</noscript></form></main></body></html>"#)).into_response()
 }
 
-#[derive(Deserialize)]
-struct LoginForm {
-    username: String,
-    password: String,
-}
-
-async fn login(auth: AuthSession, session: Session, Form(form): Form<LoginForm>) -> Response {
+async fn login(
+    auth: AuthSession,
+    session: Session,
+    Form(fields): Form<Vec<(String, String)>>,
+) -> Response {
+    // Spring's authentication filter uses the first parameter, defaults missing
+    // credentials to empty strings, and applies Java String.trim to the username.
+    // Rust trim would additionally remove Unicode whitespace that Java preserves.
+    let field = |name| {
+        fields
+            .iter()
+            .find(|(key, _)| key == name)
+            .map_or("", |(_, value)| value.as_str())
+    };
     let user = match auth
         .authenticate(Credentials {
-            username: form.username,
-            password: form.password,
+            username: field("username").trim_matches(|c| c <= '\u{20}').into(),
+            password: field("password").into(),
         })
         .await
     {
@@ -346,20 +353,18 @@ fn enabled() -> bool {
 
 #[derive(Deserialize)]
 struct Username {
-    username: String,
+    username: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PasswordUpdate {
-    #[serde(default)]
-    new_password: String,
+    new_password: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AdminPasswordUpdate {
-    username: String,
-    #[serde(default)]
-    new_password: String,
+    username: Option<String>,
+    new_password: Option<String>,
 }
 
 fn mutation_response(
@@ -419,7 +424,7 @@ async fn delete_user(
     };
     mutation_response(
         auth.backend()
-            .delete_user(user.login_id, payload.username)
+            .delete_user(user.login_id, payload.username.unwrap_or_default())
             .await,
         "User deleted successfully",
         "Invalid user or deletion failed",
@@ -438,7 +443,11 @@ async fn update_password(
     };
     mutation_response(
         auth.backend()
-            .change_password(user.login_id, None, payload.new_password)
+            .change_password(
+                user.login_id,
+                None,
+                payload.new_password.unwrap_or_default(),
+            )
             .await,
         "Password updated successfully",
         "Invalid user or password",
@@ -457,7 +466,11 @@ async fn admin_update_password(
     };
     mutation_response(
         auth.backend()
-            .change_password(user.login_id, Some(payload.username), payload.new_password)
+            .change_password(
+                user.login_id,
+                Some(payload.username.unwrap_or_default()),
+                payload.new_password.unwrap_or_default(),
+            )
             .await,
         "Password updated successfully",
         "Invalid user or password",
