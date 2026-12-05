@@ -16,7 +16,7 @@ use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::Cookie};
 use tower_sessions_moka_store::MokaStore;
 
 use crate::{
-    auth::{Backend, Credentials, Mutation},
+    auth::{Backend, Credentials, Mutation, trim_login_username},
     config::Config,
 };
 
@@ -236,7 +236,7 @@ async fn login(
     };
     let user = match auth
         .authenticate(Credentials {
-            username: field("username").trim_matches(|c| c <= '\u{20}').into(),
+            username: trim_login_username(field("username")).into(),
             password: field("password").into(),
         })
         .await

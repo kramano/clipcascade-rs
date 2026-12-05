@@ -477,10 +477,16 @@ impl AuthnBackend for Backend {
     }
 }
 
+/// The login wire contract uses Java String.trim, not Unicode whitespace trim.
+pub(crate) fn trim_login_username(value: &str) -> &str {
+    value.trim_matches(|character| character <= '\u{20}')
+}
+
 fn valid_username(value: &str) -> bool {
-    value.chars().any(|character| !java_whitespace(character))
-        && !value.starts_with(' ')
-        && !value.ends_with(' ')
+    // Deliberately reject names the Java registration endpoint accepts but its
+    // login filter changes: every newly created account must remain addressable.
+    value == trim_login_username(value)
+        && value.chars().any(|character| !java_whitespace(character))
 }
 
 // UserValidator uses String.isBlank(), whose Character.isWhitespace predicate
@@ -679,12 +685,12 @@ mod tests {
     const TTL: Duration = Duration::from_secs(60);
 
     #[test]
-    fn username_blank_and_boundary_cases_match_java_observations() {
-        // Expected results observed with the pinned reference's UserValidator
-        // expression on OpenJDK 25.0.2, independent of the Rust helper.
+    fn username_validation_preserves_login_identity_and_rejects_blank_names() {
+        // Retain the observed Java blank-name rules, but deliberately reject
+        // names changed by login normalization rather than copy unreachable users.
         let cases = [
             ("", false),
-            ("\0", true),
+            ("\0", false),
             ("\t", false),
             ("\n", false),
             ("\u{000b}", false),
@@ -708,10 +714,10 @@ mod tests {
             ("\u{3000}", false),
             ("\u{feff}", true),
             ("😀", true),
-            ("\tname\t", true),
+            ("\tname\t", false),
             (" name", false),
             ("name ", false),
-            ("\u{001c}\u{00a0}\u{001f}", true),
+            ("\u{001c}\u{00a0}\u{001f}", false),
             ("\u{2003}\u{2028}", false),
         ];
         for (value, expected) in cases {
@@ -1161,6 +1167,42 @@ mod tests {
             Role::Admin
         );
         reopened.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn bootstrap_rejects_names_changed_by_login_trim_without_creating_admin() {
+        for username in ["\tadmin", "admin\0", "admin\r"] {
+            let dir = tempfile::tempdir().unwrap();
+            let url = format!("sqlite://{}", dir.path().join("users.sqlite").display());
+            let result = Backend::open(
+                &url,
+                Some(Bootstrap {
+                    username: username.into(),
+                    password: "bootstrap secret".into(),
+                }),
+                TTL,
+            )
+            .await;
+            if let Ok(backend) = &result {
+                backend.shutdown().await.unwrap();
+            }
+            assert!(matches!(result, Err(Error::Bootstrap)), "{username:?}");
+            // A rejected bootstrap must not install an inaccessible admin or
+            // prevent the next valid bootstrap from populating the empty table.
+            let backend = open(&url).await;
+            assert_eq!(
+                login(&backend, "admin", "bootstrap secret").await.role,
+                Role::Admin
+            );
+            assert!(
+                backend
+                    .authenticate(credentials(username, "bootstrap secret"))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            backend.shutdown().await.unwrap();
+        }
     }
 
     fn account(id: u64, version: i64) -> Account {

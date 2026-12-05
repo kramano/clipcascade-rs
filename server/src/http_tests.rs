@@ -101,6 +101,10 @@ impl Client {
     }
 
     async fn login(&mut self, password: &str, expected: &'static str) {
+        self.login_as("admin", password, expected).await;
+    }
+
+    async fn login_as(&mut self, username: &str, password: &str, expected: &'static str) {
         let response = self.send("GET", "/login", "", String::new()).await;
         assert_eq!(response.status(), StatusCode::OK);
         let html = body(response).await;
@@ -113,7 +117,7 @@ impl Client {
             .unwrap()
             .into();
         let data = serde_urlencoded::to_string([
-            ("username", "admin".to_owned()),
+            ("username", username.to_owned()),
             ("password", digest(password)),
         ])
         .unwrap();
@@ -132,6 +136,92 @@ impl Client {
                 .into();
         }
     }
+}
+
+#[tokio::test]
+async fn registration_rejects_names_changed_by_login_trim() {
+    let (backend, router) = setup(&config()).await;
+    let mut admin = Client::new(router.clone());
+    admin.login(PASSWORD, "/").await;
+    for (username, canonical) in [
+        ("\tleading_tab", "leading_tab"),
+        ("trailing_tab\t", "trailing_tab"),
+        ("\0leading_nul", "leading_nul"),
+        ("trailing_nul\0", "trailing_nul"),
+        ("\rleading_cr", "leading_cr"),
+        ("trailing_cr\r", "trailing_cr"),
+    ] {
+        let response = admin
+            .send(
+                "POST",
+                "/admin/register-user",
+                "application/json",
+                json!({"username": username, "password": digest("new-user"), "role": "USER"})
+                    .to_string(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{username:?}");
+        assert_eq!(body(response).await, "User already exists or invalid user");
+        // Rejection must leave no account behind, even under its exact input name.
+        let response = admin
+            .send(
+                "DELETE",
+                "/admin/delete-user",
+                "application/json",
+                json!({"username": username}).to_string(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(body(response).await, "Invalid user or deletion failed");
+        // The invalid input must not reserve or silently create its trimmed name.
+        let response = admin
+            .send(
+                "POST",
+                "/admin/register-user",
+                "application/json",
+                json!({"username": canonical, "password": digest("new-user"), "role": "USER"})
+                    .to_string(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut client = Client::new(router.clone());
+        client.login_as(canonical, "new-user", "/").await;
+    }
+    backend.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn registered_canonical_names_can_login_with_exact_identity() {
+    let (backend, router) = setup(&config()).await;
+    let mut admin = Client::new(router.clone());
+    admin.login(PASSWORD, "/").await;
+    for username in [
+        "plain",
+        "\u{00a0}nonbreak\u{00a0}",
+        "\u{2003}wide\u{2003}",
+        "Жёлтый😀",
+        "inner\tname",
+    ] {
+        let response = admin
+            .send(
+                "POST",
+                "/admin/register-user",
+                "application/json",
+                json!({"username": username, "password": digest("new-user"), "role": "USER"})
+                    .to_string(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK, "{username:?}");
+        let mut client = Client::new(router.clone());
+        client.login_as(username, "new-user", "/").await;
+        let response = client.send("GET", "/whoami", "", String::new()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body(response).await).unwrap(),
+            json!({"username": username, "role": "USER"}),
+        );
+    }
+    backend.shutdown().await.unwrap();
 }
 
 #[tokio::test]
