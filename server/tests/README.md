@@ -3,7 +3,14 @@
 `recipients.rs` и `state.rs` вызывают реальную библиотеку сервера. Проверяются
 снимки и последовательные переходы синхронного ядра. HTTP/auth-тесты также
 компилируются в бинарный test target из `src/auth.rs` и `src/http_tests.rs`.
-STOMP-стенда в Rust пока нет.
+Сетевой STOMP/JSON/CCB1-стенд запускается `tools/run_rust.py --suite all`.
+Актуальные результаты — [p2s-validation.md](../../docs/p2s-validation.md).
+
+`extensions.rs` дополняет модель capabilities, readiness, discovery snapshots,
+targets, reconnect и отзывом. `src/ccb1.rs` проверяет независимые wire-векторы и
+произвольные bytes/длины; `src/delivery_extended_tests.rs` использует управляемый
+Sink и настоящий owner для JSON/CCB1/update очередей и admission.
+Ниже сохранено описание исходных внутренних наборов.
 
 ## Выбор получателей
 

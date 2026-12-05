@@ -1,8 +1,9 @@
 # Стратегия тестирования
 
-Актуальное расширение: [legacy WebSocket/STOMP](legacy-websocket.md),
-[выполненные проверки](legacy-websocket-results.md). Добавлены общий legacy fixture,
-framing proptest и управляемые writer/revoke тесты с настоящим owner.
+Актуальное расширение: [targeted JSON/CCB1](p2s-extensions.md),
+[выполненные проверки](p2s-validation.md). Добавлены общий расширенный контракт,
+CCB1 proptest, независимая модель capabilities/targets/snapshots и управляемые
+writer/revoke тесты с настоящим owner.
 Исторические количества в таблице ниже относятся к HTTP-этапу; текущие — в отчёте.
 
 Принято 25 ноября 2026. Документ фиксирует выбранный подход, а не наличие

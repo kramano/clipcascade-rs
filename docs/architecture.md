@@ -21,8 +21,9 @@ Java-классы и механизм брокера воспроизводит�
 из библиотек. Ключ шифрования clipboard серверу не нужен.
 
 Совместимость развивается по явным профилям. Первый — `p2s-memory-sessions`.
-Реализованы HTTP- и legacy JSON WebSocket-поднаборы; `server-mode=P2S`
-не обещает CCB1, recipient updates или полной совместимости всех режимов.
+Реализованы HTTP, legacy/targeted JSON, capabilities/recipient updates и CCB1.
+[Контракт расширений](p2s-extensions.md) отличает объявление capability, готовность
+подписки и право доставки. P2P и полная поверхность продукта вне профиля.
 
 ## Выбранное направление стека
 
@@ -214,8 +215,8 @@ Spring и собственными коллекциями; предложенн�
 5. STOMP и сетевой legacy JSON relay реализованы через переходы ядра и проверку
    актуальности эффектов. Echo, изоляция, порядок и отзыв проверяются на сети
    и управляемыми writer interleavings; [контракт](legacy-websocket.md).
-6. Добавить CCB1, capabilities/recipient updates, адаптацию receive limits и проверки
-   переполнения/медленных получателей. Прогнать весь текущий P2S-контракт.
+6. CCB1, capabilities/recipient updates и targeted JSON реализованы через расширенный
+   Core. Очереди и отзыв общие с legacy; [проверки этапа](p2s-validation.md).
 7. Расширять отдельно: persistent sessions/restart, P2P, админские операции,
    signup/CAPTCHA и остальная поверхность API, E2E штатных клиентов.
 8. Сравнить потребление ресурсов, запуск и поведение под нагрузкой с Java.

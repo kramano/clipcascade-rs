@@ -9,7 +9,7 @@
 Корневой Cargo workspace содержит единственный серверный crate
 `clipcascade-server` в `server/`. `Cargo.lock` хранится в Git как lockfile
 приложения. `publish = false` исключает случайную публикацию crate в registry.
-Библиотечная часть `server/src/lib.rs` экспортирует `recipients` и `state`.
+Библиотечная часть `server/src/lib.rs` экспортирует `recipients`, `routing` и `state`.
 `server/src/recipients.rs` выбирает получателей legacy JSON по явному снимку.
 `server/src/state.rs` владеет историей входов, соединений и подписок, выполняет
 синхронные переходы, строит снимок для selector и возвращает `Deliver`/`Close`.
@@ -34,12 +34,16 @@
 | `server/migrations/` | SQLite-схема пользователей и credential version, исполняется SQLx |
 | `server/assets/` | браузерная форма: js-sha3 и небольшой login adapter |
 | `stomp` | bounded byte framing/encoding и версии 1.0/1.1/1.2 |
-| `websocket` | handshake, команды legacy STOMP, heartbeat и destinations |
+| `websocket` | handshake, STOMP-команды JSON/CCB1, capabilities, heartbeat и destinations |
 | `legacy` | JSON envelope и нормализация внешних размеров |
+| `ccb1` | ограниченный разбор envelope, пересылка исходных opaque bytes |
+| `routing` | реальные чистые правила targeted JSON/CCB1/discovery с Verus |
 | `delivery` | ограниченные writer-очереди, effects, admission gate и cleanup |
 
-CCB1/capabilities/recipient updates ещё не реализованы. Новые бинарные модули
-не входят в Verus proof target; [сетевой контракт](legacy-websocket.md).
+CCB1/capabilities/recipient updates реализованы; [wire-контракт](p2s-extensions.md).
+`routing` и расширенный `state` входят в proof target; JSON/CCB1/STOMP codecs,
+auth и writer — нет. Admission update проверяет revision, установку подписки,
+Core token и сроки авторизации всех перечисленных peers.
 
 Пустые модули и фиктивные тесты не создаются. Rust unit-тесты размещаются рядом
 с кодом; внутренние интеграционные тесты — в `server/tests/`. HTTP/auth-сценарии
@@ -57,8 +61,8 @@ upstream и внутренние Rust-тесты не попадают в Python
 под Java или Rust. `run_reference.py --http-only` и `run_rust.py --http-only`
 поднимают одноразовые экземпляры и выбирают один `tests/contract -m http`;
 `--suite legacy` выбирает общий сетевой legacy-поднабор, `--suite all`
-сохраняет расширенный Java-набор. `--suite regressions` отдельно воспроизводит
-шесть случаев ошибок Java negotiation/старых версий STOMP и проверяет правильное поведение Rust. Тот же HTTP-контракт можно
+запускает полный общий Java/Rust-набор. `--suite extended` выбирает новые сетевые случаи. `--suite regressions` отдельно воспроизводит
+случаи ошибок Java negotiation/старых версий STOMP, discovery readiness и CCB1 envelope и проверяет правильное поведение Rust. Тот же HTTP-контракт можно
 вызывать по URL через pytest. WebSocket-тесты этим subset не запускаются.
 
 `tools/verify_verus.py` устанавливает закреплённый Verus и проверяет библиотечный

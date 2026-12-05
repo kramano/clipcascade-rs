@@ -1,5 +1,11 @@
 # Авторизованный legacy WebSocket/STOMP
 
+Этот документ фиксирует legacy-поднабор и границы первоначального этапа.
+Текущая реализация дополнена [capabilities/targeted JSON/CCB1](p2s-extensions.md);
+новые свойства Core и актуальные проверки — [в документе верификации](p2s-verification.md)
+и [результатах этапа](p2s-validation.md). Указания ниже «вне этапа» относятся
+к исходному legacy-этапу, а не к отсутствию расширений в текущем сервере.
+
 Реализован сетевой legacy-поднабор `p2s-memory-sessions`: HTTP login →
 `/clipsocket` → CONNECT → SUBSCRIBE → SEND JSON → MESSAGE, включая echo,
 несколько входов одного пользователя, receive limits и отзыв сокетов.
