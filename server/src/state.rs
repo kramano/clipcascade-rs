@@ -1,5 +1,7 @@
-//! Serialized legacy P2S state. Network/authentication/payload storage live outside this module.
+//! Serialized P2S state. Network/authentication/payload storage live outside this module.
 use crate::recipients::{self, ConnectionSnapshot, LegacyPublish};
+use crate::routing::{self, Policy, Snapshot};
+pub use crate::routing::{Capabilities, DeliveryKind, Recipient};
 use vstd::prelude::*;
 
 verus! {
@@ -50,6 +52,7 @@ pub struct Connection {
     pub open: bool,
     pub no_self_echo: bool,
     pub receive_limit: Option<u64>,
+    pub capabilities: Capabilities,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
 pub struct Subscription {
@@ -70,9 +73,10 @@ pub struct Delivery {
     pub sender_login: LoginId,
     pub target: ConnectionKey,
     pub target_login: LoginId,
-    /// Immutable legacy envelope in the adapter's payload store; never a routing identity.
+    /// Immutable clipboard envelope in the adapter's payload store; never a routing identity.
     pub message: MessageId,
     pub content_size: Option<u64>,
+    pub kind: DeliveryKind,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
 pub enum Effect { Deliver(Delivery), Close(ConnectionKey) }
@@ -153,7 +157,30 @@ impl Core {
         &&& self.live(d.target)
         &&& self.connections@[d.sender.id.0 as int].login == d.sender_login
         &&& self.connections@[d.target.id.0 as int].login == d.target_login
-        &&& recipients::eligible(self.publish_policy(d.sender, d.content_size), self.snapshot_at(d.target.id.0 as int))
+        &&& match d.kind {
+            DeliveryKind::LegacyJson => recipients::eligible(self.publish_policy(d.sender, d.content_size), self.snapshot_at(d.target.id.0 as int)),
+            _ => routing::eligible(self.extended_policy(d.sender, d.content_size, d.kind), self.extended_snapshot_at(d.target.id.0 as int)),
+        }
+    }
+
+    pub closed spec fn extended_snapshot_at(&self, i: int) -> Snapshot {
+        let c = self.connections@[i];
+        let key = ConnectionKey { id: ConnectionId(i as usize), generation: c.generation };
+        Snapshot { recipient: Recipient { key, login: c.login, binary: c.capabilities.binary },
+            user: c.user, live: self.live(key), ready: self.ready(key),
+            updates: c.capabilities.recipient_updates, receive_limit: c.receive_limit }
+    }
+    pub closed spec fn extended_policy(&self, sender: ConnectionKey, size: Option<u64>, kind: DeliveryKind) -> Policy {
+        let c = self.connections@[sender.id.0 as int];
+        Policy { sender, user: c.user, sender_live: self.live(sender),
+            sender_binary: c.capabilities.binary, no_self_echo: c.no_self_echo,
+            content_size: size, kind }
+    }
+    pub closed spec fn update_current(&self, r: Recipient) -> bool {
+        self.live(r.key) && self.ready(r.key)
+        && self.connections@[r.key.id.0 as int].login == r.login
+        && self.connections@[r.key.id.0 as int].capabilities.recipient_updates
+        && self.connections@[r.key.id.0 as int].capabilities.binary == r.binary
     }
 
     pub fn new() -> (state: Self)
@@ -240,6 +267,29 @@ impl Core {
                 && key.generation.0 <= old(self).connections_spec()[key.id.0 as int].generation.0
                 ==> *final(self) == *old(self),
     {
+        self.connect_with_capabilities(login, key, no_self_echo, receive_limit,
+            Capabilities { binary: false, recipient_updates: false })
+    }
+
+    pub fn connect_with_capabilities(&mut self, login: LoginId, key: ConnectionKey, no_self_echo: bool, receive_limit: Option<u64>, capabilities: Capabilities) -> (result: Transition)
+        requires old(self).well_formed(),
+        ensures final(self).well_formed(), final(self).logins_spec() == old(self).logins_spec(),
+            final(self).subscriptions_spec() == old(self).subscriptions_spec(),
+            result.status != Status::Applied ==> *final(self) == *old(self),
+            result.status == Status::Applied ==> final(self).live(key)
+                && final(self).connections_spec()[key.id.0 as int].login == login
+                && final(self).connections_spec()[key.id.0 as int].capabilities == capabilities
+                && final(self).connections_spec()[key.id.0 as int].receive_limit == receive_limit
+                && final(self).connections_spec()[key.id.0 as int].no_self_echo == no_self_echo,
+            forall|i: int| 0 <= i < old(self).connections_spec().len() && i != key.id.0
+                ==> final(self).connections_spec()[i] == old(self).connections_spec()[i],
+            forall|i: int| 0 <= i < old(self).connections_spec().len()
+                ==> final(self).connections_spec()[i].login == old(self).connections_spec()[i].login
+                    && final(self).connections_spec()[i].generation.0 >= old(self).connections_spec()[i].generation.0,
+            key.id.0 < old(self).connections_spec().len()
+                && key.generation.0 <= old(self).connections_spec()[key.id.0 as int].generation.0
+                ==> *final(self) == *old(self),
+    {
         let mut effects = Vec::new();
         if login.0 >= self.logins.len() { return Transition { status: Status::Missing, effects }; }
         if !self.logins[login.0].valid { return Transition { status: Status::Revoked, effects }; }
@@ -247,7 +297,7 @@ impl Core {
         if key.id.0 == self.connections.len() {
             if self.connections.len() == usize::MAX { return Transition { status: Status::Exhausted, effects }; }
             self.connections.push(Connection { login, user: self.logins[login.0].user,
-                generation: key.generation, open: true, no_self_echo, receive_limit });
+                generation: key.generation, open: true, no_self_echo, receive_limit, capabilities });
         } else {
             let c = self.connections[key.id.0];
             if c.login.0 != login.0 { return Transition { status: Status::Conflict, effects }; }
@@ -255,7 +305,7 @@ impl Core {
             if key.generation.0 == c.generation.0 { return Transition { status: Status::Duplicate, effects }; }
             if c.open { effects.push(Effect::Close(ConnectionKey { id: key.id, generation: c.generation })); }
             self.connections.set(key.id.0, Connection { login, user: c.user, generation: key.generation,
-                open: true, no_self_echo, receive_limit });
+                open: true, no_self_echo, receive_limit, capabilities });
         }
         proof { assert(self.live(key)); } // CONNECT_LIVE
         Transition { status: Status::Applied, effects }
@@ -497,6 +547,199 @@ impl Core {
         result
     }
 
+    fn extended_snapshot_one(&self, i: usize) -> (snapshot: Snapshot)
+        requires self.well_formed(), i < self.connections.len(),
+        ensures snapshot == self.extended_snapshot_at(i as int),
+    {
+        let c = self.connections[i];
+        let key = ConnectionKey { id: ConnectionId(i), generation: c.generation };
+        Snapshot { recipient: Recipient { key, login: c.login, binary: c.capabilities.binary },
+            user: c.user, live: c.open && self.logins[c.login.0].valid,
+            ready: self.has_subscription(key), updates: c.capabilities.recipient_updates,
+            receive_limit: c.receive_limit }
+    }
+
+    fn extended_snapshot(&self) -> (result: Vec<Snapshot>)
+        requires self.well_formed(),
+        ensures result.len() == self.connections.len(),
+            forall|i: int| #![trigger result@[i]] 0 <= i < result.len() ==> result@[i] == self.extended_snapshot_at(i),
+            routing::unique_keys(result@),
+    {
+        let mut result = Vec::new();
+        let mut i = 0;
+        while i < self.connections.len()
+            invariant self.well_formed(), i <= self.connections.len(), result.len() == i,
+                forall|j: int| #![trigger result@[j]] 0 <= j < i ==> result@[j] == self.extended_snapshot_at(j),
+            decreases self.connections.len() - i,
+        {
+            result.push(self.extended_snapshot_one(i));
+            i += 1;
+        }
+        result
+    }
+
+    fn discovery(&self, user: UserId, updates_only: bool) -> (result: Vec<Recipient>)
+        requires self.well_formed(),
+        ensures result@.no_duplicates(),
+            forall|r: int| #![trigger result@[r]] 0 <= r < result.len() ==>
+                result@[r].key.id.0 < self.connections.len()
+                && result@[r] == self.extended_snapshot_at(result@[r].key.id.0 as int).recipient
+                && routing::visible(user, self.extended_snapshot_at(result@[r].key.id.0 as int), updates_only),
+            forall|i: int| 0 <= i < self.connections.len()
+                && routing::visible(user, self.extended_snapshot_at(i), updates_only)
+                ==> result@.contains(self.extended_snapshot_at(i).recipient),
+    {
+        let snapshot = self.extended_snapshot();
+        let result = routing::select_discovery(user, snapshot.as_slice(), updates_only);
+        proof {
+            assert(routing::discovery_sound_prefix(user, snapshot@, updates_only, result@, snapshot.len() as nat));
+            assert forall|i: int| 0 <= i < self.connections.len()
+                && routing::visible(user, self.extended_snapshot_at(i), updates_only)
+                implies result@.contains(self.extended_snapshot_at(i).recipient) by {
+                assert(snapshot@[i] == self.extended_snapshot_at(i));
+                assert(routing::visible(user, snapshot@[i], updates_only));
+                assert(result@.contains(snapshot@[i].recipient));
+            }
+            assert forall|r: int| #![trigger result@[r]] 0 <= r < result.len() implies
+                result@[r].key.id.0 < self.connections.len()
+                && result@[r] == self.extended_snapshot_at(result@[r].key.id.0 as int).recipient
+                && routing::visible(user, self.extended_snapshot_at(result@[r].key.id.0 as int), updates_only) by {
+                let i = choose|i: int| #![auto] 0 <= i < snapshot.len()
+                    && result@[r] == snapshot@[i].recipient && routing::visible(user, snapshot@[i], updates_only);
+                assert(result@[r].key.id.0 == i);
+            }
+        }
+        result
+    }
+
+    /// Complete current ready peers; capabilities alone never imply readiness.
+    pub fn discover(&self, user: UserId) -> (result: Vec<Recipient>)
+        requires self.well_formed(),
+        ensures result@.no_duplicates(),
+            forall|r: int| #![trigger result@[r]] 0 <= r < result.len() ==>
+                result@[r].key.id.0 < self.connections_spec().len()
+                && result@[r] == self.extended_snapshot_at(result@[r].key.id.0 as int).recipient
+                && routing::visible(user, self.extended_snapshot_at(result@[r].key.id.0 as int), false),
+            forall|i: int| 0 <= i < self.connections_spec().len()
+                && routing::visible(user, self.extended_snapshot_at(i), false)
+                ==> result@.contains(self.extended_snapshot_at(i).recipient),
+    { self.discovery(user, false) }
+
+    /// Tokens authorizing control-update destinations, not clipboard recipients.
+    /// The adapter binds each token to immutable snapshot bytes and its revision.
+    pub fn recipient_updates(&self, user: UserId) -> (result: Vec<Recipient>)
+        requires self.well_formed(),
+        ensures result@.no_duplicates(),
+            forall|r: int| #![trigger result@[r]] 0 <= r < result.len() ==>
+                self.update_current(result@[r])
+                && self.connections_spec()[result@[r].key.id.0 as int].user == user,
+            forall|i: int| 0 <= i < self.connections_spec().len()
+                && routing::visible(user, self.extended_snapshot_at(i), true)
+                ==> result@.contains(self.extended_snapshot_at(i).recipient),
+    { self.discovery(user, true) }
+
+    pub fn recipient_update_is_current(&self, recipient: &Recipient) -> (result: bool)
+        requires self.well_formed(),
+        ensures result == self.update_current(*recipient),
+    {
+        if self.key_status(recipient.key) != Status::Applied { return false; }
+        let c = self.connections[recipient.key.id.0];
+        c.login.0 == recipient.login.0 && c.capabilities.recipient_updates
+            && c.capabilities.binary == recipient.binary && self.has_subscription(recipient.key)
+    }
+
+    /// Explicit targets preserve exact connection generations. Duplicate targets
+    /// cannot duplicate effects; target membership never bypasses current policy.
+    pub fn publish_targeted(&self, sender: ConnectionKey, message: MessageId,
+        content_size: Option<u64>, targets: &[ConnectionKey], kind: DeliveryKind) -> (effects: Vec<Effect>)
+        requires self.well_formed(),
+        ensures
+            forall|a: int, b: int| #![trigger effects@[a], effects@[b]] 0 <= a < b < effects.len() ==>
+                match (effects@[a], effects@[b]) {
+                    (Effect::Deliver(x), Effect::Deliver(y)) => x.target.id != y.target.id,
+                    _ => false,
+                },
+            forall|i: int| #![trigger effects@[i]] 0 <= i < effects.len() ==> match effects@[i] {
+                Effect::Deliver(d) => self.deliverable(d) && d.sender == sender
+                    && d.message == message && d.content_size == content_size && d.kind == kind
+                    && kind != DeliveryKind::LegacyJson && targets@.contains(d.target),
+                _ => false,
+            },
+            self.live(sender) ==> forall|i: int| 0 <= i < self.connections_spec().len()
+                && routing::eligible(self.extended_policy(sender, content_size, kind), self.extended_snapshot_at(i))
+                && targets@.contains(self.extended_snapshot_at(i).recipient.key)
+                ==> exists|j: int| #![trigger effects@[j]] 0 <= j < effects.len() && match effects@[j] {
+                    Effect::Deliver(d) => d.target.id.0 == i, _ => false,
+                },
+            !self.live(sender) ==> effects.len() == 0,
+    {
+        let mut effects = Vec::new();
+        if self.key_status(sender) != Status::Applied { return effects; }
+        let origin = self.connections[sender.id.0];
+        let policy = Policy { sender, user: origin.user, sender_live: true,
+            sender_binary: origin.capabilities.binary, no_self_echo: origin.no_self_echo,
+            content_size, kind };
+        let snapshot = self.extended_snapshot();
+        let selected = routing::select_targeted_recipients(&policy, snapshot.as_slice(), targets);
+        let mut i = 0;
+        while i < selected.len()
+            invariant self.well_formed(), i <= selected.len(), effects.len() == i,
+                self.live(sender), policy == self.extended_policy(sender, content_size, kind),
+                origin == self.connections@[sender.id.0 as int], snapshot.len() == self.connections.len(),
+                forall|j: int| #![trigger snapshot@[j]] 0 <= j < snapshot.len() ==> snapshot@[j] == self.extended_snapshot_at(j),
+                routing::sound_prefix(policy, snapshot@, targets@, selected@, snapshot.len() as nat),
+                routing::complete(policy, snapshot@, targets@, selected@), selected@.no_duplicates(),
+                forall|j: int| #![trigger effects@[j]] 0 <= j < effects.len() ==> match effects@[j] {
+                    Effect::Deliver(d) => self.deliverable(d) && d.sender == sender
+                        && d.message == message && d.content_size == content_size && d.kind == kind
+                        && kind != DeliveryKind::LegacyJson && targets@.contains(d.target)
+                        && d.target == selected@[j].key && d.target_login == selected@[j].login,
+                    _ => false,
+                },
+            decreases selected.len() - i,
+        {
+            let target = selected[i];
+            proof {
+                let witness = choose|j: int| #![auto] 0 <= j < snapshot.len()
+                    && target == snapshot@[j].recipient && routing::eligible(policy, snapshot@[j])
+                    && routing::requested(targets@, snapshot@[j].recipient.key);
+                assert(target.key.id.0 == witness);
+                assert(routing::eligible(policy, self.extended_snapshot_at(target.key.id.0 as int)));
+            }
+            let delivery = Delivery { sender, sender_login: origin.login, target: target.key,
+                target_login: target.login, message, content_size, kind };
+            proof { assert(self.deliverable(delivery)); } // TARGETED_PUBLISH_AUTHORIZED
+            effects.push(Effect::Deliver(delivery));
+            i += 1;
+        }
+        proof {
+            assert forall|k: int| 0 <= k < self.connections.len()
+                && routing::eligible(self.extended_policy(sender, content_size, kind), self.extended_snapshot_at(k))
+                && targets@.contains(self.extended_snapshot_at(k).recipient.key)
+                implies exists|j: int| #![trigger effects@[j]] 0 <= j < effects.len() && match effects@[j] {
+                    Effect::Deliver(d) => d.target.id.0 == k, _ => false,
+                } by {
+                assert(snapshot@[k] == self.extended_snapshot_at(k));
+                assert(selected@.contains(snapshot@[k].recipient));
+                let j = choose|j: int| 0 <= j < selected.len() && selected@[j] == snapshot@[k].recipient;
+                assert(match effects@[j] { Effect::Deliver(d) => d.target.id.0 == k, _ => false });
+            }
+            assert forall|a: int, b: int| #![trigger effects@[a], effects@[b]] 0 <= a < b < effects.len()
+                implies match (effects@[a], effects@[b]) {
+                    (Effect::Deliver(x), Effect::Deliver(y)) => x.target.id != y.target.id, _ => false,
+                } by {
+                let ja = choose|j: int| #![auto] 0 <= j < snapshot.len()
+                    && selected@[a] == snapshot@[j].recipient && routing::eligible(policy, snapshot@[j])
+                    && routing::requested(targets@, snapshot@[j].recipient.key);
+                let jb = choose|j: int| #![auto] 0 <= j < snapshot.len()
+                    && selected@[b] == snapshot@[j].recipient && routing::eligible(policy, snapshot@[j])
+                    && routing::requested(targets@, snapshot@[j].recipient.key);
+                assert(ja != jb);
+            }
+        }
+        effects
+    }
+
     /// The message handle is bound to immutable opaque bytes by the adapter.
     pub fn publish(&self, sender: ConnectionKey, message: MessageId, content_size: Option<u64>) -> (effects: Vec<Effect>)
         requires self.well_formed(),
@@ -508,7 +751,7 @@ impl Core {
                 },
             forall|i: int| #![trigger effects@[i]] 0 <= i < effects.len() ==> match effects@[i] {
                 Effect::Deliver(d) => self.deliverable(d) && d.sender == sender
-                    && d.message == message && d.content_size == content_size,
+                    && d.message == message && d.content_size == content_size && d.kind == DeliveryKind::LegacyJson,
                 _ => false,
             },
             self.live(sender) ==> forall|i: int| 0 <= i < self.connections_spec().len()
@@ -537,7 +780,7 @@ impl Core {
                 recipients::complete(policy, snapshot@, selected@), selected@.no_duplicates(),
                 forall|j: int| #![trigger effects@[j]] 0 <= j < effects.len() ==> match effects@[j] {
                     Effect::Deliver(d) => self.deliverable(d) && d.sender == sender
-                        && d.message == message && d.content_size == content_size
+                        && d.message == message && d.content_size == content_size && d.kind == DeliveryKind::LegacyJson
                         && d.target.id.0 == selected@[j],
                     _ => false,
                 },
@@ -555,7 +798,7 @@ impl Core {
             let target = self.connections[id];
             let delivery = Delivery { sender, sender_login: origin.login,
                 target: ConnectionKey { id: ConnectionId(id), generation: target.generation },
-                target_login: target.login, message, content_size };
+                target_login: target.login, message, content_size, kind: DeliveryKind::LegacyJson };
             proof { assert(self.deliverable(delivery)); } // PUBLISH_AUTHORIZED
             effects.push(Effect::Deliver(delivery));
             i += 1;
@@ -586,6 +829,13 @@ impl Core {
         let sender = self.connections[delivery.sender.id.0];
         let target = self.connections[delivery.target.id.0];
         if sender.login.0 != delivery.sender_login.0 || target.login.0 != delivery.target_login.0 { return false; }
+        if delivery.kind != DeliveryKind::LegacyJson {
+            let policy = Policy { sender: delivery.sender, user: sender.user, sender_live: true,
+                sender_binary: sender.capabilities.binary, no_self_echo: sender.no_self_echo,
+                content_size: delivery.content_size, kind: delivery.kind };
+            let snapshot = self.extended_snapshot_one(delivery.target.id.0);
+            return routing::is_eligible(&policy, &snapshot);
+        }
         let same = delivery.sender.id.0 == delivery.target.id.0;
         let limit_ok = match (delivery.content_size, target.receive_limit) {
             (Some(size), Some(limit)) => size <= limit,
