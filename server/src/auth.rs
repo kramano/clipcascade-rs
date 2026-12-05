@@ -14,7 +14,8 @@ use std::{
 };
 
 use crate::delivery::{
-    Authorization, Network, OpenedSocket, Socket, SocketHandle, SocketId, Ticket,
+    Authorization, Network, OpenedSocket, Socket, SocketHandle, SocketId, TargetedPublication,
+    Ticket,
 };
 use bytes::Bytes;
 
@@ -23,7 +24,7 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use axum_login::{AuthUser, AuthnBackend};
-use clipcascade_server::state::{AuthEventId, Core, UserId};
+use clipcascade_server::state::{AuthEventId, Capabilities, Core, UserId};
 use sha3::{Digest, Sha3_512};
 use sqlx::{ConnectOptions, Row, SqlitePool, sqlite::SqliteConnectOptions};
 use tokio::{
@@ -291,10 +292,12 @@ enum Command {
         reply: Reply<Mutation>,
     },
     SocketOpen(usize, Reply<Option<OpenedSocket>>),
-    SocketConnect(SocketId, bool, Option<u64>, Reply<bool>),
+    SocketConnect(SocketId, bool, Option<u64>, Capabilities, Reply<bool>),
     SocketSubscribe(SocketId, String, Reply<bool>),
     SocketUnsubscribe(SocketId, String, Reply<bool>),
     SocketPublish(SocketId, Bytes, Option<u64>, Reply<bool>),
+    SocketTargeted(SocketId, TargetedPublication, Reply<bool>),
+    Recipients(usize, Reply<Option<serde_json::Value>>),
     SocketControl(SocketId, Bytes, bool, Reply<bool>),
     SocketDisconnect(SocketId, Option<Reply<()>>),
     SocketAdmit(SocketId, Authorization, Reply<Option<Ticket>>),
@@ -517,17 +520,58 @@ impl Backend {
             .map(|opened| Socket::new(opened, self.clone())))
     }
 
+    #[cfg(test)]
     pub async fn connect_socket(
         &self,
         socket: &SocketHandle,
         no_self_echo: bool,
         receive_limit: Option<u64>,
     ) -> Result<bool, Error> {
+        self.connect_socket_with_capabilities(
+            socket,
+            no_self_echo,
+            receive_limit,
+            Capabilities {
+                binary: false,
+                recipient_updates: false,
+            },
+        )
+        .await
+    }
+
+    pub async fn connect_socket_with_capabilities(
+        &self,
+        socket: &SocketHandle,
+        no_self_echo: bool,
+        receive_limit: Option<u64>,
+        capabilities: Capabilities,
+    ) -> Result<bool, Error> {
         self.check_socket(socket)?;
         self.request(|reply| {
-            Command::SocketConnect(socket.id(), no_self_echo, receive_limit, reply)
+            Command::SocketConnect(
+                socket.id(),
+                no_self_echo,
+                receive_limit,
+                capabilities,
+                reply,
+            )
         })
         .await
+    }
+
+    pub async fn recipients(&self, login: usize) -> Result<Option<serde_json::Value>, Error> {
+        self.request(|reply| Command::Recipients(login, reply))
+            .await
+    }
+
+    pub async fn publish_targeted_socket(
+        &self,
+        socket: &SocketHandle,
+        publication: TargetedPublication,
+    ) -> Result<bool, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketTargeted(socket.id(), publication, reply))
+            .await
     }
 
     pub async fn subscribe_socket(&self, socket: &SocketHandle, id: String) -> Result<bool, Error> {
@@ -654,14 +698,26 @@ fn hash_password(password: &str) -> Result<String, Error> {
 }
 
 async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<Command>) {
+    let mut updates = tokio::time::interval_at(
+        Instant::now() + Duration::from_secs(20),
+        Duration::from_secs(20),
+    );
+    updates.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut sweep = tokio::time::interval(Duration::from_secs(60));
     sweep.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         let command = tokio::select! {
             command = rx.recv() => match command { Some(command) => command, None => break },
+            _ = updates.tick() => {
+                registry.expire(Instant::now());
+                registry.network.reap(&mut registry.core);
+                registry.network.refresh_updates(&mut registry.core);
+                continue;
+            }
             _ = sweep.tick() => {
                 registry.expire(Instant::now());
                 registry.network.reap(&mut registry.core);
+                registry.network.flush_updates(&mut registry.core);
                 continue;
             }
         };
@@ -726,12 +782,16 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                     registry.network.disconnect(&mut registry.core, id);
                 }
             }
-            Command::SocketConnect(id, no_self_echo, limit, reply) => {
+            Command::SocketConnect(id, no_self_echo, limit, capabilities, reply) => {
                 let current = socket_current(&mut registry, id);
                 let accepted = current
-                    && registry
-                        .network
-                        .connect(&mut registry.core, id, no_self_echo, limit);
+                    && registry.network.connect_with_capabilities(
+                        &mut registry.core,
+                        id,
+                        no_self_echo,
+                        limit,
+                        capabilities,
+                    );
                 let _ = reply.send(Ok(accepted));
             }
             Command::SocketSubscribe(id, external, reply) => {
@@ -749,10 +809,28 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 let _ = reply.send(Ok(accepted));
             }
             Command::SocketPublish(id, body, size, reply) => {
+                registry.expire(Instant::now());
                 let current = socket_current(&mut registry, id);
                 let accepted =
                     current && registry.network.publish(&mut registry.core, id, body, size);
                 let _ = reply.send(Ok(accepted));
+            }
+            Command::SocketTargeted(id, publication, reply) => {
+                registry.expire(Instant::now());
+                let current = socket_current(&mut registry, id);
+                let accepted = current
+                    && registry
+                        .network
+                        .publish_targeted(&mut registry.core, id, publication);
+                let _ = reply.send(Ok(accepted));
+            }
+            Command::Recipients(login, reply) => {
+                registry.expire(Instant::now());
+                let account = registry
+                    .current_account(login, Instant::now())
+                    .map(|a| a.id);
+                let snapshot = account.map(|id| registry.network.discover(&registry.core, id));
+                let _ = reply.send(Ok(snapshot));
             }
             Command::SocketControl(id, bytes, close_after, reply) => {
                 let current = socket_current(&mut registry, id);
@@ -772,14 +850,26 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 // Check both endpoints without renewing an expired sender simply
                 // because one of its old messages reached a recipient writer.
                 registry.expire(Instant::now());
+                registry.network.flush_updates(&mut registry.core);
                 let current = socket_current(&mut registry, id);
                 let ticket = current
                     .then(|| {
                         let target = registry.network.login(id)?;
                         let mut expires_at = *registry.deadlines.get(&target)?;
-                        if let Authorization::Delivery { delivery, .. } = authorization {
-                            expires_at =
-                                expires_at.min(*registry.deadlines.get(&delivery.sender_login.0)?);
+                        match authorization {
+                            Authorization::Delivery { delivery, .. } => {
+                                expires_at = expires_at
+                                    .min(*registry.deadlines.get(&delivery.sender_login.0)?);
+                            }
+                            Authorization::Recipients { account, .. } => {
+                                // A snapshot is current only while every listed
+                                // peer remains authorized, not just its observer.
+                                for peer in registry.core.discover(UserId(account)) {
+                                    expires_at =
+                                        expires_at.min(*registry.deadlines.get(&peer.login.0)?);
+                                }
+                            }
+                            Authorization::Control => {}
                         }
                         registry
                             .network
@@ -800,6 +890,7 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 return;
             }
         }
+        registry.network.flush_updates(&mut registry.core);
     }
     registry.network.close_all(&mut registry.core);
     pool.close().await;
