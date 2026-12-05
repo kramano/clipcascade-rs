@@ -83,7 +83,7 @@ pub open spec fn complete(
 /// eligibility precondition is imposed on the snapshot.
 pub fn select_legacy_recipients(
     publish: &LegacyPublish,
-    connections: &Vec<ConnectionSnapshot>,
+    connections: &[ConnectionSnapshot],
 ) -> (result: Vec<ConnectionId>)
     ensures
         sound(*publish, connections@, result@),

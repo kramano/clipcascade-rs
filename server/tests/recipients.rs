@@ -26,12 +26,12 @@ fn connected(id: u64) -> ConnectionSnapshot {
 
 #[test]
 fn empty_snapshot_has_no_recipients() {
-    assert!(select_legacy_recipients(&publish(), &vec![]).is_empty());
+    assert!(select_legacy_recipients(&publish(), &[]).is_empty());
 }
 
 #[test]
 fn several_connections_for_one_user_preserve_snapshot_order() {
-    let connections = vec![connected(42), connected(10), connected(11)];
+    let connections = [connected(42), connected(10), connected(11)];
     assert_eq!(
         select_legacy_recipients(&publish(), &connections),
         [42, 10, 11]
@@ -40,7 +40,7 @@ fn several_connections_for_one_user_preserve_snapshot_order() {
 
 #[test]
 fn foreign_revoked_and_unsubscribed_connections_are_excluded() {
-    let connections = vec![
+    let connections = [
         ConnectionSnapshot {
             user_id: 8,
             ..connected(20)
@@ -61,7 +61,7 @@ fn foreign_revoked_and_unsubscribed_connections_are_excluded() {
         },
     ];
     assert_eq!(select_legacy_recipients(&publish(), &connections), [23]);
-    assert!(select_legacy_recipients(&publish(), &connections[..3].to_vec()).is_empty());
+    assert!(select_legacy_recipients(&publish(), &connections[..3]).is_empty());
 }
 
 #[test]
@@ -70,12 +70,12 @@ fn invalid_sender_login_rejects_the_entire_publish() {
         sender_login_valid: false,
         ..publish()
     };
-    assert!(select_legacy_recipients(&message, &vec![connected(10), connected(11)]).is_empty());
+    assert!(select_legacy_recipients(&message, &[connected(10), connected(11)]).is_empty());
 }
 
 #[test]
 fn echo_opt_out_only_removes_the_sender_and_absent_sender_is_not_invented() {
-    let connections = vec![connected(11), connected(10), connected(12)];
+    let connections = [connected(11), connected(10), connected(12)];
     let no_echo = LegacyPublish {
         no_self_echo: true,
         ..publish()
@@ -85,17 +85,14 @@ fn echo_opt_out_only_removes_the_sender_and_absent_sender_is_not_invented() {
         [11, 10, 12]
     );
     assert_eq!(select_legacy_recipients(&no_echo, &connections), [11, 12]);
-    assert_eq!(
-        select_legacy_recipients(&publish(), &vec![connected(11)]),
-        [11]
-    );
+    assert_eq!(select_legacy_recipients(&publish(), &[connected(11)]), [11]);
 }
 
 #[test]
 fn limit_is_inclusive_and_legacy_sender_echo_is_exempt() {
     // Matches the independently asserted Java black-box example: size four,
     // sender limit one, other receiver limits three and four.
-    let connections = vec![
+    let connections = [
         ConnectionSnapshot {
             receive_limit: Some(1),
             ..connected(10)
@@ -139,7 +136,7 @@ fn sender_limit_exemption_does_not_bypass_login_or_subscription() {
         },
     ] {
         assert_eq!(
-            select_legacy_recipients(&publish(), &vec![sender, connected(11)]),
+            select_legacy_recipients(&publish(), &[sender, connected(11)]),
             [11]
         );
     }
@@ -151,7 +148,7 @@ fn unknown_size_and_absent_limit_do_not_filter() {
         content_size: None,
         ..publish()
     };
-    let connections = vec![
+    let connections = [
         ConnectionSnapshot {
             receive_limit: Some(0),
             ..connected(11)
@@ -171,7 +168,7 @@ fn unknown_size_and_absent_limit_do_not_filter() {
 
 #[test]
 fn zero_wire_maximum_and_machine_maximum_have_exact_boundaries() {
-    let zero_limit = vec![ConnectionSnapshot {
+    let zero_limit = [ConnectionSnapshot {
         receive_limit: Some(0),
         ..connected(11)
     }];
@@ -193,7 +190,7 @@ fn zero_wire_maximum_and_machine_maximum_have_exact_boundaries() {
             content_size: Some(size),
             ..publish()
         };
-        let connections = vec![
+        let connections = [
             ConnectionSnapshot {
                 receive_limit: Some(size - 1),
                 ..connected(11)
@@ -288,7 +285,7 @@ proptest! {
         no_echo in any::<bool>(),
     ) {
         let message = LegacyPublish { content_size: size, no_self_echo: no_echo, ..publish() };
-        let connections = vec![
+        let connections = [
             ConnectionSnapshot { receive_limit: limit, ..connected(10) },
             connected(11),
         ];
@@ -302,7 +299,7 @@ proptest! {
     ) {
         let message = LegacyPublish { sender_id: 0, content_size: None, ..publish() };
         let expected: Vec<_> = (1..=limits.len() as u64).collect();
-        let connections = limits.into_iter().enumerate().map(|(index, limit)| {
+        let connections: Vec<_> = limits.into_iter().enumerate().map(|(index, limit)| {
             ConnectionSnapshot { receive_limit: limit, ..connected(index as u64 + 1) }
         }).collect();
         prop_assert_eq!(select_legacy_recipients(&message, &connections), expected);
@@ -323,7 +320,7 @@ proptest! {
             content_size: size,
             ..publish()
         };
-        let connections = entries.into_iter().enumerate().map(|(index, (user, valid, ready, limit))| {
+        let connections: Vec<_> = entries.into_iter().enumerate().map(|(index, (user, valid, ready, limit))| {
             ConnectionSnapshot {
                 user_id: user,
                 login_valid: valid,

@@ -37,7 +37,7 @@
 ```rust
 select_legacy_recipients(
     publish: &LegacyPublish,
-    connections: &Vec<ConnectionSnapshot>,
+    connections: &[ConnectionSnapshot],
 ) -> Vec<ConnectionId>
 ```
 

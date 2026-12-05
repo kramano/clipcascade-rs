@@ -27,7 +27,7 @@ fn mutation_really_changes_delivery() {
         user_id: 10, sender_id: 1, sender_login_valid: true,
         no_self_echo: false, content_size: None,
     };
-    let connections = vec![ConnectionSnapshot {
+    let connections = [ConnectionSnapshot {
         id: 2, user_id: USER, login_valid: true,
         subscribed: true, receive_limit: None,
     }];
