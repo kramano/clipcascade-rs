@@ -5,7 +5,7 @@
 //! while holding the same short, synchronous gate used by Sink::start_send. No
 //! mutex is held across poll_ready, flush, SQLite, or another await.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     pin::Pin,
     sync::{Arc, Mutex},
     time::Duration,
@@ -14,7 +14,8 @@ use std::{
 use axum::extract::ws::Message;
 use bytes::Bytes;
 use clipcascade_server::state::{
-    ConnectionKey, Core, Delivery, Effect, Generation, LoginId, MessageId, Status, SubscriptionId,
+    Capabilities, ConnectionKey, Core, Delivery, DeliveryKind, Effect, Generation, LoginId,
+    MessageId, Recipient, Status, SubscriptionId, UserId,
 };
 use futures_util::{Sink, SinkExt};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
@@ -41,6 +42,7 @@ pub struct SocketHandle(Arc<Lease>);
 
 struct Lease {
     id: SocketId,
+    epoch: Arc<str>,
     backend: Backend,
     close: watch::Sender<bool>,
 }
@@ -54,7 +56,7 @@ impl Drop for Lease {
 
 impl SocketHandle {
     pub fn session_id(&self) -> String {
-        format!("socket-{}", self.0.id.0)
+        format!("{}-{}", self.0.epoch, self.0.id.0)
     }
 
     pub(crate) fn id(&self) -> SocketId {
@@ -77,6 +79,7 @@ impl Socket {
         Self {
             handle: SocketHandle(Arc::new(Lease {
                 id: opened.id,
+                epoch: opened.epoch,
                 backend,
                 close: opened.close,
             })),
@@ -92,6 +95,7 @@ impl Socket {
 
 pub(crate) struct OpenedSocket {
     pub id: SocketId,
+    epoch: Arc<str>,
     receiver: mpsc::Receiver<Queued>,
     closed: watch::Receiver<bool>,
     close: watch::Sender<bool>,
@@ -103,7 +107,15 @@ pub enum Outbound {
         body: Bytes,
         subscription: Arc<str>,
         message_id: u64,
+        binary: bool,
     },
+}
+
+pub(crate) struct TargetedPublication {
+    pub body: Bytes,
+    pub content_size: Option<u64>,
+    pub targets: Vec<String>,
+    pub kind: DeliveryKind,
 }
 
 pub struct Queued {
@@ -120,6 +132,12 @@ pub(crate) enum Authorization {
     Delivery {
         delivery: Delivery,
         subscription: SubscriptionId,
+    },
+    Recipients {
+        recipient: Recipient,
+        subscription: SubscriptionId,
+        revision: u64,
+        account: u64,
     },
 }
 
@@ -194,6 +212,10 @@ pub(crate) struct Network {
     next_subscription: u64,
     next_message: u64,
     accepting: bool,
+    epoch: Arc<str>,
+    updates_revision: u64,
+    snapshot_revisions: HashMap<u64, u64>,
+    dirty_accounts: HashSet<u64>,
 }
 
 impl Default for Network {
@@ -207,6 +229,10 @@ impl Default for Network {
             next_subscription: 0,
             next_message: 0,
             accepting: true,
+            epoch: Arc::from(tower_sessions::session::Id::default().to_string()),
+            updates_revision: 0,
+            snapshot_revisions: HashMap::new(),
+            dirty_accounts: HashSet::new(),
         }
     }
 }
@@ -254,6 +280,7 @@ impl Network {
         );
         Some(OpenedSocket {
             id: SocketId(id),
+            epoch: self.epoch.clone(),
             receiver,
             closed,
             close,
@@ -267,12 +294,33 @@ impl Network {
             .map(|socket| socket.login)
     }
 
+    #[cfg(test)]
     pub(crate) fn connect(
         &mut self,
         core: &mut Core,
         id: SocketId,
         no_self_echo: bool,
         limit: Option<u64>,
+    ) -> bool {
+        self.connect_with_capabilities(
+            core,
+            id,
+            no_self_echo,
+            limit,
+            Capabilities {
+                binary: false,
+                recipient_updates: false,
+            },
+        )
+    }
+
+    pub(crate) fn connect_with_capabilities(
+        &mut self,
+        core: &mut Core,
+        id: SocketId,
+        no_self_echo: bool,
+        limit: Option<u64>,
+        capabilities: Capabilities,
     ) -> bool {
         let Some(socket) = self.sockets.get_mut(&id.0) else {
             return false;
@@ -286,7 +334,13 @@ impl Network {
             generation: Generation(0),
         };
         if core
-            .connect(LoginId(socket.login), key, no_self_echo, limit)
+            .connect_with_capabilities(
+                LoginId(socket.login),
+                key,
+                no_self_echo,
+                limit,
+                capabilities,
+            )
             .status
             != Status::Applied
         {
@@ -326,6 +380,7 @@ impl Network {
         socket
             .subscriptions
             .insert(Arc::from(external), SubscriptionId(next));
+        self.dirty_accounts.insert(socket.account);
         gate.advance();
         true
     }
@@ -345,6 +400,7 @@ impl Network {
         };
         let mut gate = self.gate.lock().expect("admission gate poisoned");
         core.unsubscribe(key, subscription);
+        self.dirty_accounts.insert(socket.account);
         gate.advance();
         true
     }
@@ -358,6 +414,7 @@ impl Network {
             core.disconnect(key);
         }
         socket.close.send_replace(true);
+        self.dirty_accounts.insert(socket.account);
         gate.advance();
         drop(gate);
         drop(socket);
@@ -378,6 +435,9 @@ impl Network {
     pub(crate) fn revoke_login(&mut self, core: &mut Core, login: usize) {
         let mut gate = self.gate.lock().expect("admission gate poisoned");
         core.revoke_login(LoginId(login));
+        if let Some(login) = core.logins().get(login) {
+            self.dirty_accounts.insert(login.user.0);
+        }
         gate.advance();
         for socket in self.sockets.values().filter(|socket| socket.login == login) {
             socket.close.send_replace(true);
@@ -386,7 +446,8 @@ impl Network {
 
     pub(crate) fn revoke_user(&mut self, core: &mut Core, user: u64) {
         let mut gate = self.gate.lock().expect("admission gate poisoned");
-        core.revoke_user(clipcascade_server::state::UserId(user));
+        core.revoke_user(UserId(user));
+        self.dirty_accounts.insert(user);
         gate.advance();
         for socket in self
             .sockets
@@ -499,9 +560,71 @@ impl Network {
             return false;
         };
         self.next_message = next;
-        // The body travels with the exact effect. There is no reusable MessageId
-        // lookup and no cleanup operation that can replace a pending body.
         let effects = core.publish(sender, MessageId(next), content_size);
+        self.deliver(core, body, effects, next, false);
+        true
+    }
+
+    pub(crate) fn publish_targeted(
+        &mut self,
+        core: &mut Core,
+        id: SocketId,
+        publication: TargetedPublication,
+    ) -> bool {
+        let Some(sender) = self
+            .sockets
+            .get(&id.0)
+            .filter(|socket| !*socket.close.borrow())
+            .and_then(|socket| socket.key)
+        else {
+            return false;
+        };
+        let Some(next) = self.next_message.checked_add(1) else {
+            return false;
+        };
+        self.next_message = next;
+        // Resolving a wire identity grants no authority. Core applies all policy,
+        // including owner/capability/readiness, to the captured exact keys.
+        let targets: Vec<_> = publication
+            .targets
+            .iter()
+            .filter_map(|target| {
+                let number = target
+                    .strip_prefix(self.epoch.as_ref())?
+                    .strip_prefix('-')?;
+                if number.starts_with('0') {
+                    return None;
+                }
+                let number: u64 = number.parse().ok()?;
+                self.sockets.get(&number).and_then(|socket| socket.key)
+            })
+            .collect();
+        let effects = core.publish_targeted(
+            sender,
+            MessageId(next),
+            publication.content_size,
+            &targets,
+            publication.kind,
+        );
+        self.deliver(
+            core,
+            publication.body,
+            effects,
+            next,
+            publication.kind == DeliveryKind::Ccb1,
+        );
+        true
+    }
+
+    fn deliver(
+        &mut self,
+        core: &mut Core,
+        body: Bytes,
+        effects: Vec<Effect>,
+        message_id: u64,
+        binary: bool,
+    ) {
+        // Payload lives with the exact effect, never behind a reusable ID lookup.
         for effect in effects {
             let Effect::Deliver(delivery) = effect else {
                 continue;
@@ -525,7 +648,8 @@ impl Network {
                     Outbound::Clipboard {
                         body: body.clone(),
                         subscription,
-                        message_id: next,
+                        message_id,
+                        binary,
                     },
                     Authorization::Delivery {
                         delivery,
@@ -537,7 +661,98 @@ impl Network {
                 }
             }
         }
-        true
+    }
+
+    pub(crate) fn discover(&self, core: &Core, account: u64) -> serde_json::Value {
+        let recipients: Vec<_> = core.discover(UserId(account)).iter().filter_map(|recipient| {
+            self.sockets.iter().find(|(_, socket)| socket.key == Some(recipient.key))
+                .map(|(&id, _)| serde_json::json!({"id": format!("{}-{id}", self.epoch), "binary": recipient.binary}))
+        }).collect();
+        serde_json::json!({"format": "ccb1", "recipients": recipients})
+    }
+
+    pub(crate) fn refresh_updates(&mut self, core: &mut Core) {
+        self.dirty_accounts.extend(self.users.keys().copied());
+        self.flush_updates(core);
+    }
+
+    /// Called after each owner transition, before another command can obtain an
+    /// admission ticket. Overflow may close a peer; drain the resulting dirty
+    /// account again to publish a corrected snapshot, without recursive calls.
+    pub(crate) fn flush_updates(&mut self, core: &mut Core) {
+        if !self.accepting {
+            self.dirty_accounts.clear();
+            return;
+        }
+        while let Some(account) = self.dirty_accounts.iter().next().copied() {
+            self.dirty_accounts.remove(&account);
+            let recipients = core.recipient_updates(UserId(account));
+            if recipients.is_empty() {
+                self.snapshot_revisions.remove(&account);
+                continue;
+            }
+            let Some(revision) = self
+                .updates_revision
+                .checked_add(1)
+                .filter(|v| *v < (1u64 << 53))
+            else {
+                // JS clients require safe-integer revisions; never wrap or replay.
+                self.close_all(core);
+                self.dirty_accounts.clear();
+                return;
+            };
+            self.updates_revision = revision;
+            self.snapshot_revisions.insert(account, revision);
+            self.gate.lock().expect("admission gate poisoned").advance();
+            let mut snapshot = self.discover(core, account);
+            snapshot["_cc_control"] = "relay-recipients".into();
+            snapshot["version"] = 1.into();
+            snapshot["epoch"] = self.epoch.as_ref().into();
+            snapshot["revision"] = revision.into();
+            let body: Bytes = serde_json::to_vec(&snapshot)
+                .expect("fixed snapshot JSON")
+                .into();
+            let Some(message_id) = self.next_message.checked_add(1) else {
+                self.close_all(core);
+                return;
+            };
+            self.next_message = message_id;
+            for recipient in recipients {
+                let Some((&id, socket)) = self
+                    .sockets
+                    .iter()
+                    .find(|(_, socket)| socket.key == Some(recipient.key))
+                else {
+                    continue;
+                };
+                let subscriptions: Vec<_> = socket
+                    .subscriptions
+                    .iter()
+                    .map(|(external, &internal)| (external.clone(), internal))
+                    .collect();
+                for (subscription, internal) in subscriptions {
+                    if !self.enqueue(
+                        core,
+                        SocketId(id),
+                        Outbound::Clipboard {
+                            body: body.clone(),
+                            subscription,
+                            message_id,
+                            binary: false,
+                        },
+                        Authorization::Recipients {
+                            recipient,
+                            subscription: internal,
+                            revision,
+                            account,
+                        },
+                        false,
+                    ) {
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) fn admit(
@@ -558,6 +773,21 @@ impl Network {
         }
         let valid = match authorization {
             Authorization::Control => true,
+            Authorization::Recipients {
+                recipient,
+                subscription,
+                revision,
+                account,
+            } => {
+                socket.key == Some(recipient.key)
+                    && socket.account == account
+                    && self.snapshot_revisions.get(&account) == Some(&revision)
+                    && socket
+                        .subscriptions
+                        .values()
+                        .any(|&active| active == subscription)
+                    && core.recipient_update_is_current(&recipient)
+            }
             Authorization::Delivery {
                 delivery,
                 subscription,
@@ -1163,11 +1393,13 @@ mod tests {
                 body: a,
                 subscription: sa,
                 message_id: ma,
+                binary: false,
             },
             Outbound::Clipboard {
                 body: b,
                 subscription: sb,
                 message_id: mb,
+                binary: false,
             },
         ) = (a.outbound, b.outbound)
         else {
@@ -1530,4 +1762,6 @@ mod tests {
         fast_writer.await.unwrap();
         backend.shutdown().await.unwrap();
     }
+
+    include!("delivery_extended_tests.rs");
 }

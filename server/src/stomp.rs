@@ -6,6 +6,8 @@
 use bytes::{Buf, Bytes, BytesMut};
 
 const MAX_HEADER_LINE: usize = 8 * 1024;
+const TARGET_HEADER: &[u8] = b"x-clipcascade-recipients:";
+const MAX_TARGET_LINE: usize = TARGET_HEADER.len() + 32768 + 2; // value + CRLF
 const MAX_HEADERS: usize = 128;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -151,7 +153,14 @@ impl Decoder {
             let byte = self.buffer[self.scanned];
             self.scanned += 1;
             if self.scanned - self.line_start > MAX_HEADER_LINE {
-                return Err(Error("STOMP header line limit exceeded"));
+                // The addressed P2S contract permits a 32 KiB target list. Keep
+                // the old bound for every other header, and preserve the total
+                // frame bound even for this specific, fully buffered prefix.
+                let targeted = self.command.is_some()
+                    && self.buffer[self.line_start..self.scanned].starts_with(TARGET_HEADER);
+                if !targeted || self.scanned - self.line_start > MAX_TARGET_LINE {
+                    return Err(Error("STOMP header line limit exceeded"));
+                }
             }
             if byte == 0 {
                 return Err(Error("NUL in STOMP command or header"));
@@ -728,6 +737,36 @@ mod tests {
                 }
                 prop_assert!(decoder.buffer.len() <= 256);
             }
+        }
+    }
+    #[test]
+    fn only_recipient_header_has_the_contract_32k_value_budget() {
+        for newline in ["\n", "\r\n"] {
+            let raw = format!(
+                "SEND{newline}x-clipcascade-recipients:{}{newline}{newline}\0",
+                "a".repeat(32768)
+            );
+            let mut decoder = Decoder::new(65536);
+            decoder.set_version(Version::V12);
+            // Split inside the prefix and at the former limit.
+            let mut frames = 0;
+            for chunk in raw.as_bytes().chunks(7) {
+                decoder.push(chunk).unwrap();
+                if let Some(Item::Frame(frame)) = decoder.decode_next().unwrap() {
+                    frames += 1;
+                    assert_eq!(
+                        frame.header("x-clipcascade-recipients").unwrap().len(),
+                        32768
+                    );
+                }
+            }
+            assert_eq!(frames, 1);
+        }
+        for (name, length) in [("ordinary", 8192), ("x-clipcascade-recipients", 32770)] {
+            let raw = format!("SEND\n{name}:{}\n\n\0", "a".repeat(length));
+            let mut decoder = Decoder::new(65536);
+            decoder.push(raw.as_bytes()).unwrap();
+            assert!(decoder.decode_next().is_err());
         }
     }
 }

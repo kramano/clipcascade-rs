@@ -57,7 +57,7 @@ def in_function(source, name, old, new):
 MUTATIONS = [
     {
         "name": "revoked-connect",
-        "function": "connect",
+        "function": "connect_with_capabilities",
         "old": "if !self.logins[login.0].valid { return Transition { status: Status::Revoked, effects }; }",
         "new": "// deliberately permit a revoked login to connect",
         "obligation": "assert(self.live(key));",

@@ -60,6 +60,7 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .route("/max-message-size", get(max_message_size))
         .route("/csrf-token", get(csrf_token))
         .route("/clipsocket", get(clipsocket))
+        .route("/clipbinary/recipients", get(recipients))
         .route("/admin/register-user", post(register_user))
         .route("/admin/delete-user", delete(delete_user))
         .route("/update-password", put(update_password))
@@ -76,6 +77,17 @@ pub fn router(backend: Backend, config: &Config) -> Router {
             max_mib: config.max_message_size_mib,
             allowed_origins: config.allowed_origins.clone(),
         })
+}
+
+async fn recipients(auth: AuthSession) -> Response {
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    match auth.backend().recipients(user.login_id).await {
+        Ok(Some(snapshot)) => Json(snapshot).into_response(),
+        Ok(None) => redirect("/login"),
+        Err(_) => internal_error(),
+    }
 }
 
 async fn clipsocket(

@@ -13,12 +13,14 @@ use axum::{
     http::{HeaderMap, header},
 };
 use bytes::Bytes;
+use clipcascade_server::state::{Capabilities, DeliveryKind};
 use futures_util::{Stream, StreamExt};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
     auth::Backend,
-    delivery::{self, Outbound, Socket, SocketHandle},
+    ccb1,
+    delivery::{self, Outbound, Socket, SocketHandle, TargetedPublication},
     legacy,
     stomp::{self, Decoder, Frame, Item, Version},
 };
@@ -85,6 +87,7 @@ fn encode_outbound(outbound: &Outbound, version: Version) -> Option<Message> {
             body,
             subscription,
             message_id,
+            binary,
         } => {
             let message_id = message_id.to_string();
             stomp::encode(
@@ -93,7 +96,14 @@ fn encode_outbound(outbound: &Outbound, version: Version) -> Option<Message> {
                     ("destination", "/user/queue/cliptext"),
                     ("subscription", subscription),
                     ("message-id", &message_id),
-                    ("content-type", "application/json"),
+                    (
+                        "content-type",
+                        if *binary {
+                            "application/octet-stream"
+                        } else {
+                            "application/json"
+                        },
+                    ),
                 ],
                 body,
                 version,
@@ -101,9 +111,11 @@ fn encode_outbound(outbound: &Outbound, version: Version) -> Option<Message> {
             .ok()?
         }
     };
-    // Legacy clients expect a text WebSocket frame. JSON escapes embedded NUL;
-    // framing supports arbitrary bytes, but this endpoint publishes JSON only.
-    Some(Message::Text(Utf8Bytes::try_from(bytes).ok()?))
+    if matches!(outbound, Outbound::Clipboard { binary: true, .. }) {
+        Some(Message::Binary(bytes))
+    } else {
+        Some(Message::Text(Utf8Bytes::try_from(bytes).ok()?))
+    }
 }
 
 async fn revoked(closed: &mut watch::Receiver<bool>) {
@@ -199,10 +211,15 @@ where
                         Ordering::Relaxed,
                     );
                     let admitted = backend
-                        .connect_socket(
+                        .connect_socket_with_capabilities(
                             handle,
                             frame.header("x-clipcascade-no-self-echo") == Some("true"),
                             legacy::receive_limit(frame.header("x-clipcascade-receive-limit")),
+                            Capabilities {
+                                binary: frame.header("x-clipcascade-binary") == Some("ccb1"),
+                                recipient_updates: frame.header("x-clipcascade-recipient-updates")
+                                    == Some("1"),
+                            },
                         )
                         .await
                         .unwrap_or(false);
@@ -293,19 +310,60 @@ async fn command(
                 .unwrap_or(false)
         }
         "SEND" => {
-            if destination != Some("/app/cliptext")
-                || frame.header("transaction").is_some()
-                || frame.header("x-clipcascade-recipients").is_some()
-            {
+            if frame.header("transaction").is_some() {
                 return Action::Error;
             }
-            let Ok(publication) = legacy::decode(&frame.body) else {
-                return Action::Error;
+            let targets = match requested_recipients(frame.header("x-clipcascade-recipients")) {
+                Ok(targets) => targets,
+                Err(()) => return Action::Error,
             };
-            backend
-                .publish_socket(handle, publication.body, publication.content_size)
-                .await
-                .unwrap_or(false)
+            match destination {
+                Some("/app/cliptext") => {
+                    let Ok(publication) = legacy::decode(&frame.body) else {
+                        return Action::Error;
+                    };
+                    if let Some(targets) = targets {
+                        backend
+                            .publish_targeted_socket(
+                                handle,
+                                TargetedPublication {
+                                    body: publication.body,
+                                    content_size: publication.content_size,
+                                    targets,
+                                    kind: DeliveryKind::TargetedJson,
+                                },
+                            )
+                            .await
+                            .unwrap_or(false)
+                    } else {
+                        backend
+                            .publish_socket(handle, publication.body, publication.content_size)
+                            .await
+                            .unwrap_or(false)
+                    }
+                }
+                Some("/app/clipbinary") => {
+                    let Some(targets) = targets else {
+                        return Action::Error;
+                    };
+                    let Ok(size) = ccb1::decode(&frame.body) else {
+                        return Action::Error;
+                    };
+                    backend
+                        .publish_targeted_socket(
+                            handle,
+                            TargetedPublication {
+                                body: frame.body.clone(),
+                                content_size: Some(size),
+                                targets,
+                                kind: DeliveryKind::Ccb1,
+                            },
+                        )
+                        .await
+                        .unwrap_or(false)
+                }
+                _ => return Action::Error,
+            }
         }
         "DISCONNECT" if destination.is_none() && frame.body.is_empty() => {
             return if let Some(receipt) = frame.header("receipt") {
@@ -346,6 +404,31 @@ async fn command(
         return Action::Close;
     }
     Action::Continue
+}
+
+/// Bounded syntax only. Resolving IDs and checking sender authority happen in
+/// the owner/Core, so an old discovery response cannot grant delivery rights.
+fn requested_recipients(value: Option<&str>) -> Result<Option<Vec<String>>, ()> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if value.len() > 32768 {
+        return Err(());
+    }
+    let mut recipients = Vec::new();
+    for id in value.split(',') {
+        if recipients.len() == 256
+            || id.is_empty()
+            || id.len() > 128
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        {
+            return Err(());
+        }
+        recipients.push(id.to_owned());
+    }
+    Ok(Some(recipients))
 }
 
 fn valid_subscription(id: &str, version: Version) -> bool {
@@ -571,5 +654,59 @@ mod tests {
         for input in ["", "0", "+1,0", "0,-1", "0,0,0", "1, 2", "0,4294967296"] {
             assert_eq!(heartbeat_request(Some(input)), Err(()));
         }
+    }
+    #[test]
+    fn target_syntax_is_bounded_and_does_not_conflate_absent_with_empty() {
+        assert_eq!(requested_recipients(None), Ok(None));
+        assert_eq!(
+            requested_recipients(Some("a,a,b-_2")),
+            Ok(Some(vec!["a".into(), "a".into(), "b-_2".into()]))
+        );
+        for value in ["", ",", "a,", ",a", "a, b", "../a", "é", "a\0b"] {
+            assert_eq!(requested_recipients(Some(value)), Err(()));
+        }
+        assert!(requested_recipients(Some(&"a".repeat(128))).is_ok());
+        assert!(requested_recipients(Some(&"a".repeat(129))).is_err());
+        assert!(requested_recipients(Some(&vec!["a"; 256].join(","))).is_ok());
+        assert!(requested_recipients(Some(&vec!["a"; 257].join(","))).is_err());
+        assert!(requested_recipients(Some(&vec!["a".repeat(128); 256].join(","))).is_err());
+    }
+
+    #[test]
+    fn ccb1_outbound_is_binary_stomp_with_exact_body_length_for_every_version() {
+        let body = Bytes::from_static(b"CCB1\0\0\0\x02{}\0\xff\x80");
+        for version in [Version::V10, Version::V11, Version::V12] {
+            let encoded = encode_outbound(
+                &Outbound::Clipboard {
+                    body: body.clone(),
+                    subscription: Arc::from("target"),
+                    message_id: 42,
+                    binary: true,
+                },
+                version,
+            )
+            .unwrap();
+            let Message::Binary(bytes) = encoded else {
+                panic!("CCB1 must use a binary WebSocket message");
+            };
+            let boundary = bytes.windows(2).position(|w| w == b"\n\n").unwrap() + 2;
+            assert_eq!(&bytes[boundary..bytes.len() - 1], body.as_ref());
+            assert_eq!(bytes.last(), Some(&0));
+            let headers = std::str::from_utf8(&bytes[..boundary]).unwrap();
+            assert!(headers.contains("content-type:application/octet-stream\n"));
+            assert!(headers.contains(&format!("content-length:{}\n", body.len())));
+        }
+        assert!(matches!(
+            encode_outbound(
+                &Outbound::Clipboard {
+                    body: Bytes::from_static(b"{}"),
+                    subscription: Arc::from("legacy"),
+                    message_id: 1,
+                    binary: false,
+                },
+                Version::V12
+            ),
+            Some(Message::Text(_))
+        ));
     }
 }

@@ -7,11 +7,15 @@ runtime/property-based тесты сравнивают переходы с не�
 Работает HTTP-сервер с SQLite-пользователями, библиотечными сессиями в памяти,
 login/CSRF, ролями, минимальными admin-операциями и отзывом HTTP-входов через Core.
 Сохранены общий внешний контракт и изолированные стенды Java/Rust.
-**Реализованы HTTP- и legacy JSON WebSocket/STOMP-поднаборы `p2s-memory-sessions`.**
+**Реализованы HTTP, legacy/targeted JSON и CCB1 WebSocket/STOMP в `p2s-memory-sessions`.**
 [Сетевой контракт](docs/legacy-websocket.md), [бюджеты и отзыв](docs/legacy-delivery-internals.md),
 [эксперимент с кодеками](docs/stomp-codec-evaluation.md),
 [фактические проверки](docs/legacy-websocket-results.md).
-CCB1, targeted JSON, capabilities/recipient updates и P2P остаются вне этапа.
+Capabilities, discovery и recipient updates работают через тот же Core и bounded writer.
+[Контракт расширений](docs/p2s-extensions.md), [проверки сети](docs/p2s-network-results.md),
+[доказательства](docs/p2s-verification.md), [полный отчёт этапа](docs/p2s-validation.md).
+[Независимое review и повторные проверки](docs/p2s-review.md).
+P2P, persistent sessions и production readiness остаются вне этапа.
 Endpoints, конфигурация, версии и конкурентные границы —
 [HTTP/auth](docs/http-auth.md). Независимое review, исправления и повторные проверки —
 [отчёт review](docs/http-auth-review.md). Ошибки Java не считаются требованиями:
@@ -35,6 +39,8 @@ server/
   src/stomp.rs              bounded byte codec STOMP 1.0/1.1/1.2
   src/websocket.rs          авторизованный протокольный адаптер
   src/legacy.rs             JSON envelope и wire-нормализация
+  src/ccb1.rs               bounded CCB1 envelope; payload остаётся opaque bytes
+  src/routing.rs            адресная политика и discovery, реальные тела с Verus
   src/delivery.rs           writer-очереди, budgets и transport admission
   migrations/               SQLite-схема пользователей и credential version
   assets/                   браузерный login и js-sha3 с MIT attribution
@@ -42,6 +48,7 @@ server/
   src/state.rs               состояние, переходы, эффекты и спецификации Verus
   tests/recipients.rs        runtime- и property-based проверки selector
   tests/state.rs             сценарии и независимая модель последовательностей
+  tests/extensions.rs        независимая модель capabilities/snapshots/targets
 tests/
   contract/                 общий HTTP, legacy STOMP и расширенный P2S контракт
   regressions/              negotiation и правила старых версий STOMP при дефектах Java
@@ -56,12 +63,13 @@ tools/
   fetch_reference.py        получение и проверка JAR
   reference.py              чтение manifest и проверка SHA-256
   run_reference.py          временный Java-стенд и запуск общих проверок
-  run_rust.py               временный Rust-стенд и выбор http/legacy/regressions
+  run_rust.py               временный Rust-стенд и выбор http/legacy/extended/all/regressions
   check_http_lifecycle.py   bootstrap, HTTP drain и shutdown активных/pre-CONNECT сокетов
   check_login_asset.cjs     независимые SHA3-векторы браузерного asset
   verify_verus.py           установка закреплённого Verus и проверка библиотеки
   check_verus_mutations.py  две изолированные негативные проверки selector
   check_state_mutations.py  пять изолированных негативных проверок состояния
+  check_extended_mutations.py  негативные проверки новых свойств
   verus-toolchain.json       версии, targets и SHA-256 инструментов
 docs/
   structure.md              границы компонентов и будущие области crate
@@ -120,6 +128,7 @@ node tools/check_login_asset.cjs
 python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
+python3 tools/check_extended_mutations.py
 ```
 
 `--install` получает официальный архив Verus с проверкой SHA-256 и нужный Rust;
@@ -152,8 +161,9 @@ SHA-256. Если файл уже есть, команда проверяет е
 
 Runner повторно проверяет checksum, запускает Java на `127.0.0.1` со свободным
 портом и отдельной временной БД, ждёт `/health`, затем выполняет полный текущий
-контракт и проверки клиента. Для HTTP-этапа используйте `--http-only`:
-он выбирает 51 HTTP cases и исключает 11 WebSocket cases без автоматических skip.
+контракт и проверки клиента. Для HTTP-поднабора используйте `--http-only`:
+он явно выбирает HTTP cases из `tests/contract`, без WebSocket и harness,
+без автоматических skip.
 При необходимости путь к тому же закреплённому JAR задаётся через `--jar PATH`.
 Процесс останавливается в `finally`, временные данные удаляются. Каждый запуск
 сохраняет `java-server.log`, `java.xml` и `java-reference.json` в новом каталоге
@@ -180,13 +190,14 @@ bootstrap-пароль в файле `0600` внутри приватного в
 Ненулевое завершение сервера и принудительный kill приводят к ошибке runner.
 Временные секреты/БД удаляются, отчёты сохраняются в `reports/rust-http-*`.
 
-Сетевой поднабор и две регрессии negotiation:
+Полный сетевой контракт, выбор поднабора и отдельные регрессии дефектов Java:
 
 ```sh
-.venv/bin/python tools/run_reference.py --suite legacy
-.venv/bin/python tools/run_rust.py --suite legacy
+.venv/bin/python tools/run_reference.py --suite all
+.venv/bin/python tools/run_rust.py --suite all
+# --suite http|legacy|extended выбирает соответствующий поднабор.
 .venv/bin/python tools/run_rust.py --suite regressions
-# Java --suite regressions воспроизводит шесть случаев протокольных дефектов.
+# Java --suite regressions намеренно воспроизводит дефекты reference; это отдельный failing-набор.
 ```
 
 Для самостоятельного запуска задайте `CLIPCASCADE_BIND`,
@@ -234,19 +245,17 @@ Fixtures создают пользователей `contract_*` и удаляю�
 
 Общие тесты развиваются на Python + pytest + Hypothesis с независимой моделью
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
-Внешний набор содержит 51 HTTP, 58 legacy WebSocket и 11 расширенных
-WebSocket cases; 56 harness-проверок и 6 отдельных регрессий Java negotiation/старых версий.
-HTTP и legacy subsets запускаются независимо на двух реализациях. Сохранены
-9 конкретных Rust-сценариев selector и 4 property-based проверки по 512 случаев, а также
-6 сценариев переходов и 256 генерируемых последовательностей команд. Внешние Hypothesis
-проверки, fuzzing и JSON replay ещё не реализованы.
+Набор включает прежние HTTP/legacy/расширенные WebSocket cases и новые проверки
+capabilities, адресации, recipient updates, CCB1 framing/limits. Фактические
+количества и команды после независимого review — в [отчёте](docs/p2s-review.md).
+Внутренние proptest проверяют независимые модели последовательностей и произвольные
+CCB1 bytes. Внешние Hypothesis проверки, cargo-fuzz и JSON replay ещё не реализованы.
 
-В Verus доказаны soundness, completeness и отсутствие дубликатов при уникальных
-входных ID для реального выбора получателей legacy JSON. Проверены начальное
-состояние, сохранение инвариантов переходами, построение снимка, устаревшие
-поколения и актуальность эффектов после отзыва. HTTP/auth связан с этим ядром;
-авторизованный STOMP/legacy JSON также реализован вне proof target. Kani, TLA+/TLC и Loom остаются вариантами
-по необходимости. Подробности — в [документе верификации](docs/verification.md).
+Verus проверяет реальные legacy/extended selectors, discovery, переходы Core и
+актуальность эффектов. Новые свойства и негативные мутации описаны в
+[p2s-verification.md](docs/p2s-verification.md). HTTP/auth, STOMP/CCB1-парсинг,
+очереди и writer остаются за границей доказательства; их проверяют сеть и управляемые
+interleaving tests. Kani, TLA+/TLC и Loom не запускались.
 
 Для HTTP подключены Tokio 1.54.1, Axum 0.8.9, tower-sessions 0.15.0,
 axum-login 0.19.0, SQLx 0.9.1/SQLite и Argon2 0.6.0. Сессии в памяти используют
@@ -260,8 +269,8 @@ MokaStore 0.16.0 с библиотечной expiry; CSRF 0.1.4 дополнен
 
 ## Проверенный результат подготовки
 
-Актуальные результаты законченного сетевого этапа —
-[legacy-websocket-results.md](docs/legacy-websocket-results.md). Ниже сохранена история.
+Актуальные результаты законченного сетевого этапа после review —
+[p2s-review.md](docs/p2s-review.md). Ниже сохранена история.
 
 Независимое review 5 декабря: **51/51 HTTP** на Java и Rust, **39 Rust-тестов**,
 **19 harness**, **5 lifecycle**, **3 SHA3**, Verus **66/0** и **7/7** мутаций.

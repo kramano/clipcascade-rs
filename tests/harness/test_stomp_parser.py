@@ -49,3 +49,9 @@ def test_legacy_versions_preserve_literal_carriage_returns(version):
 def test_reject_invalid_length_or_terminator(wire):
     with pytest.raises(ValueError):
         StompParser().feed(wire)
+
+
+def test_encoder_preserves_ordered_duplicate_headers():
+    assert encode_frame("CONNECT", [("x-clipcascade-binary", "ccb1"),
+                                     ("x-clipcascade-binary", "unknown")]) == (
+        b"CONNECT\nx-clipcascade-binary:ccb1\nx-clipcascade-binary:unknown\n\n\x00")

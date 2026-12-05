@@ -17,7 +17,7 @@ TOOLS = Path(__file__).resolve().parents[2] / "tools"
 
 @pytest.mark.parametrize("runner_name", ["run_reference", "run_rust"])
 @pytest.mark.parametrize("outcome", ["passed", "pytest-failed", "skipped", "crashed", "forced-kill"])
-@pytest.mark.parametrize("suite", ["http", "legacy", "all", "regressions"])
+@pytest.mark.parametrize("suite", ["http", "legacy", "extended", "all", "regressions"])
 def test_runner_result_and_teardown(monkeypatch, tmp_path, runner_name, outcome, suite):
     monkeypatch.syspath_prepend(str(TOOLS))
     runner = importlib.import_module(runner_name)

@@ -23,7 +23,7 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
                            help="Alias for --suite http")
-    selection.add_argument("--suite", choices=("http", "legacy", "all", "regressions"), default="http",
+    selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions"), default="http",
                            help="all: shared contract + harness, including CCB1/updates; "
                                 "regressions: correct behavior that pinned Java fails")
     args = parser.parse_args()
@@ -104,7 +104,7 @@ def main():
                     [sys.executable, "-m", "pytest", *selection,
                      "--base-url", base, "--profile", "p2s-memory-sessions",
                      "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
-                    cwd=ROOT, env=test_env, timeout=300)
+                    cwd=ROOT, env=test_env, timeout=600 if args.suite == "all" else 300)
                 metadata["pytest_exit_code"] = result.returncode
                 if result.returncode == 0:
                     metadata["test_report"] = verify_test_report(reports / "rust.xml")
