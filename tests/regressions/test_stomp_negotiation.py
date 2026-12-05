@@ -8,6 +8,7 @@ import json
 import time
 from urllib.parse import urlsplit, urlunsplit
 
+import pytest
 import websocket
 
 from tests.support.client import StompParser, encode_frame
@@ -19,14 +20,15 @@ def test_missing_accept_version_defaults_to_10(accounts, legacy_sockets):
     assert json.loads(client.message().body)["payload"] == "legacy CONNECT"
 
 
-def test_unsupported_version_is_rejected(accounts):
+@pytest.mark.parametrize("command", ["CONNECT", "STOMP"])
+def test_unsupported_version_is_rejected(accounts, command):
     owner = accounts.create()
     parts = urlsplit(owner.client.base_url)
     url = urlunsplit(("ws", parts.netloc, "/clipsocket", "", ""))
     ws = websocket.create_connection(url, cookie=owner.client.websocket_cookie(), timeout=5,
                                       subprotocols=["v12.stomp"], http_no_proxy=[parts.hostname])
     try:
-        ws.send_binary(encode_frame("CONNECT", {"accept-version": "9.9", "host": parts.hostname}))
+        ws.send_binary(encode_frame(command, {"accept-version": "9.9", "host": parts.hostname}))
         parser = StompParser()
         deadline = time.monotonic() + 5
         frames = []

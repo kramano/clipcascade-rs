@@ -171,22 +171,27 @@ impl Decoder {
                 self.command = Some(line.to_owned());
             } else if line.is_empty() {
                 self.body_start = Some(self.scanned);
-                // STOMP (unlike CONNECT) uses header escaping. Its negotiated
-                // version is known only after all offered headers have arrived.
-                if self.version.is_none() && self.command.as_deref() == Some("STOMP") {
+                // Initial header validation depends on the negotiated version:
+                // STOMP uses escapes, and old versions allow literal CR inside
+                // headers. CONNECT remains unescaped in every version.
+                if self.version.is_none()
+                    && matches!(self.command.as_deref(), Some("CONNECT" | "STOMP"))
+                {
                     let version = negotiate(
                         self.headers
                             .iter()
                             .find(|(key, _)| key == "accept-version")
                             .map(|(_, value)| value.as_str()),
-                    )?;
-                    let escape = escaped("STOMP", version);
-                    if escape {
-                        for (key, value) in &mut self.headers {
-                            for part in [key, value] {
-                                if part.contains(['\\', ':']) {
-                                    *part = decode_header(part, true, version)?;
-                                }
+                    )
+                    // The adapter owns negotiation and must be able to return
+                    // ERROR with the supported versions for either command.
+                    // Until then, unsupported offers use 1.2 header syntax.
+                    .unwrap_or(Version::V12);
+                    let escape = escaped(self.command.as_deref().unwrap(), version);
+                    for (key, value) in &mut self.headers {
+                        for part in [key, value] {
+                            if part.contains(['\\', ':', '\r']) {
+                                *part = decode_header(part, escape, version)?;
                             }
                         }
                     }
@@ -217,13 +222,18 @@ impl Decoder {
                 if key.is_empty() {
                     return Err(Error("empty STOMP header name"));
                 }
-                let escape = !(self.version.is_none() && self.command.as_deref() == Some("STOMP"))
-                    && escaped(
-                        self.command.as_deref().unwrap(),
-                        self.version.unwrap_or(Version::V12),
-                    );
-                let key = decode_header(key, escape, self.version.unwrap_or(Version::V12))?;
-                let value = decode_header(value, escape, self.version.unwrap_or(Version::V12))?;
+                let pending_handshake = self.version.is_none()
+                    && matches!(self.command.as_deref(), Some("CONNECT" | "STOMP"));
+                let (key, value) = if pending_handshake {
+                    (key.to_owned(), value.to_owned())
+                } else {
+                    let version = self.version.unwrap_or(Version::V12);
+                    let escape = escaped(self.command.as_deref().unwrap(), version);
+                    (
+                        decode_header(key, escape, version)?,
+                        decode_header(value, escape, version)?,
+                    )
+                };
                 self.headers.push((key, value));
             }
             self.line_start = self.scanned;
@@ -249,7 +259,7 @@ impl Decoder {
             };
             if let Some(end) = end {
                 let command = self.command.take().unwrap();
-                if end > start && !matches!(command.as_str(), "SEND" | "MESSAGE" | "ERROR") {
+                if end > start && !allows_body(&command, self.version.unwrap_or(Version::V12)) {
                     return Err(Error("body forbidden for STOMP command"));
                 }
                 // Copy only the body so a small frame never retains a large
@@ -314,8 +324,18 @@ fn escaped(command: &str, version: Version) -> bool {
     version != Version::V10 && command != "CONNECT" && command != "CONNECTED"
 }
 
+fn allows_body(command: &str, version: Version) -> bool {
+    matches!(command, "SEND" | "MESSAGE" | "ERROR")
+        // STOMP 1.0 explicitly says the SUBSCRIBE body is ignored. The adapter
+        // ignores it after framing; 1.1/1.2 forbid a body on this command.
+        || (version == Version::V10 && command == "SUBSCRIBE")
+}
+
 fn decode_header(value: &str, escape: bool, version: Version) -> Result<String, Error> {
-    if value.contains(['\r', '\0']) || (escape && value.contains(':')) {
+    if value.contains('\0')
+        || (version == Version::V12 && value.contains('\r'))
+        || (escape && value.contains(':'))
+    {
         return Err(Error("unescaped STOMP header delimiter"));
     }
     if !escape || !value.contains('\\') {
@@ -350,7 +370,7 @@ pub fn encode(
     if !valid_command(command) {
         return Err(Error("invalid STOMP command"));
     }
-    if !body.is_empty() && !matches!(command, "SEND" | "MESSAGE" | "ERROR") {
+    if !body.is_empty() && !allows_body(command, version) {
         return Err(Error("body forbidden for STOMP command"));
     }
     let mut output = Vec::new();
@@ -382,6 +402,13 @@ fn encode_header(
     key: bool,
     version: Version,
 ) -> Result<(), Error> {
+    // With the legacy CRLF extension, a final raw CR in a value is ambiguous
+    // with the line ending. Reject it rather than silently change the value.
+    if version != Version::V12 && !key && value.ends_with('\r') {
+        return Err(Error(
+            "trailing CR is ambiguous with STOMP header line ending",
+        ));
+    }
     for byte in value.bytes() {
         match byte {
             0 => return Err(Error("NUL in STOMP header")),
@@ -389,6 +416,7 @@ fn encode_header(
             b'\n' if escape => output.extend_from_slice(b"\\n"),
             b':' if escape => output.extend_from_slice(b"\\c"),
             b'\\' if escape => output.extend_from_slice(b"\\\\"),
+            b'\r' if version != Version::V12 => output.push(byte),
             b'\r' | b'\n' => return Err(Error("header cannot be represented in STOMP version")),
             b':' if key => return Err(Error("colon in unescaped STOMP header name")),
             byte => output.push(byte),
@@ -477,6 +505,38 @@ mod tests {
     }
 
     #[test]
+    fn literal_carriage_return_follows_version_and_crlf_extension() {
+        for version in [Version::V10, Version::V11] {
+            let frame = one(b"SEND\nx\ry:a\rb\n\n\0", version);
+            assert_eq!(frame.header("x\ry"), Some("a\rb"));
+            let bytes = encode("MESSAGE", &[("x\ry", "a\rb")], &[], version).unwrap();
+            assert!(bytes.windows(8).any(|w| w == b"x\ry:a\rb\n"));
+            assert_eq!(one(&bytes, version).header("x\ry"), Some("a\rb"));
+            // The explicit CRLF extension takes precedence at a line ending.
+            assert_eq!(one(b"SEND\nx:a\r\n\n\0", version).header("x"), Some("a"));
+            assert!(encode("MESSAGE", &[("x", "a\r")], &[], version).is_err());
+        }
+        assert!(collect(b"SEND\nx:a\rb\n\n\0", Version::V12, &[], 4096).is_err());
+        assert!(collect(b"SEND\nx:a\\r\n\n\0", Version::V11, &[], 4096).is_err());
+        assert_eq!(
+            one(b"SEND\nx:a\\r\n\n\0", Version::V12).header("x"),
+            Some("a\r")
+        );
+    }
+
+    #[test]
+    fn only_10_subscribe_may_carry_an_ignored_body() {
+        let wire = b"SUBSCRIBE\ndestination:/user/queue/cliptext\ncontent-length:3\n\na\0b\0";
+        assert_eq!(one(wire, Version::V10).body.as_ref(), b"a\0b");
+        assert!(encode("SUBSCRIBE", &[], b"ignored", Version::V10).is_ok());
+        for version in [Version::V11, Version::V12] {
+            assert!(collect(wire, version, &[1; 128], 4096).is_err());
+            assert!(encode("SUBSCRIBE", &[], b"ignored", version).is_err());
+        }
+        assert!(collect(b"UNSUBSCRIBE\n\nx\0", Version::V10, &[], 4096).is_err());
+    }
+
+    #[test]
     fn independent_unicode_binary_crlf_and_case_fixture() {
         let wire = b"\n\r\nSEND\r\ndestination:a\r\ncontent-length:6\r\n\r\n\xc3\xa9\xf0\x9f\x99\x82\0SEND\nContent-Length:999\n\n\xff\0";
         for version in [Version::V10, Version::V11, Version::V12] {
@@ -559,6 +619,40 @@ mod tests {
             .push(b"STOMP\nx:a\\r\naccept-version:1.1\nhost:localhost\n\n\0")
             .unwrap();
         assert!(decoder.decode_next().is_err());
+    }
+
+    #[test]
+    fn initial_connect_and_stomp_validate_raw_cr_after_version_is_known() {
+        for command in ["CONNECT", "STOMP"] {
+            for version in ["1.0", "1.1", "1.2"] {
+                let wire =
+                    format!("{command}\nx:a\rb\naccept-version:{version}\nhost:localhost\n\n\0");
+                let mut decoder = Decoder::new(512);
+                decoder.push(wire.as_bytes()).unwrap();
+                if version == "1.2" {
+                    assert!(decoder.decode_next().is_err());
+                } else {
+                    let Some(Item::Frame(frame)) = decoder.decode_next().unwrap() else {
+                        panic!()
+                    };
+                    assert_eq!(frame.header("x"), Some("a\rb"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unsupported_offer_reaches_adapter_for_version_error_response() {
+        for command in ["CONNECT", "STOMP"] {
+            let wire = format!("{command}\naccept-version:9.9\nhost:localhost\n\n\0");
+            let mut decoder = Decoder::new(512);
+            decoder.push(wire.as_bytes()).unwrap();
+            let Some(Item::Frame(frame)) = decoder.decode_next().unwrap() else {
+                panic!()
+            };
+            assert_eq!(frame.header("accept-version"), Some("9.9"));
+            assert!(negotiate(frame.header("accept-version")).is_err());
+        }
     }
 
     #[test]

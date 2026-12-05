@@ -255,7 +255,7 @@ async fn command(
     let success = match frame.command.as_str() {
         "SUBSCRIBE" => {
             if destination != Some("/user/queue/cliptext")
-                || !frame.body.is_empty()
+                || (version != Version::V10 && !frame.body.is_empty())
                 || !matches!(frame.header("ack"), None | Some("auto"))
             {
                 return Action::Error;
@@ -353,7 +353,9 @@ fn valid_subscription(id: &str, version: Version) -> bool {
         && id.len() <= 256
         && !id.contains('\0')
         && (version != Version::V10 || !id.contains('\n'))
-        && (version == Version::V12 || !id.contains('\r'))
+        // With the accepted CRLF extension, a final raw CR would be consumed
+        // as part of the line ending. Interior CR is literal in STOMP 1.0/1.1.
+        && (version == Version::V12 || !id.ends_with('\r'))
 }
 
 fn heartbeat_request(header: Option<&str>) -> Result<u64, ()> {
@@ -490,6 +492,33 @@ mod tests {
         };
         let (drain, (), ()) = tokio::join!(reader, writer, driver);
         assert!(drain);
+        backend.disconnect_socket(&handle).await.unwrap();
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn only_stomp_10_ignores_a_subscribe_body() {
+        let (backend, socket) = authenticated_socket().await;
+        let (handle, _queue, _closed) = socket.into_parts();
+        assert!(backend.connect_socket(&handle, false, None).await.unwrap());
+        let frame = Frame {
+            command: "SUBSCRIBE".into(),
+            headers: vec![
+                ("destination".into(), "/user/queue/cliptext".into()),
+                ("id".into(), "old-client".into()),
+            ],
+            body: Bytes::from_static(b"ignored\0\xff"),
+        };
+        assert!(matches!(
+            command(&backend, &handle, &frame, Version::V10).await,
+            Action::Continue
+        ));
+        for version in [Version::V11, Version::V12] {
+            assert!(matches!(
+                command(&backend, &handle, &frame, version).await,
+                Action::Error
+            ));
+        }
         backend.disconnect_socket(&handle).await.unwrap();
         backend.shutdown().await.unwrap();
     }

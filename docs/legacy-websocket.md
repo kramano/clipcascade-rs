@@ -29,7 +29,7 @@ Socket traffic (включая server heartbeat) не продлевает ср�
 Только HTTP-доступ продлевает согласованные session/registry сроки.
 Истёкший вход не допускает новую запись: deadline повторно проверяется
 самим ticket при `start_send`. Полностью idle transport может закрыться
-с задержкой до60 секунд до периодического sweep; это не разрешает доставку.
+на следующем 60-секундном sweep при условии прогресса owner; это не разрешает доставку.
 
 WebSocket subprotocol выбирается из `v12.stomp`, `v11.stomp`, `v10.stomp`;
 отсутствие subprotocol не запрещено. Версия STOMP отдельно согласовывается по
@@ -46,6 +46,9 @@ WebSocket subprotocol выбирается из `v12.stomp`, `v11.stomp`, `v10.s
 принимается в 1.0/1.1 как расширение совместимости; escaping зависит от версии.
 В 1.0 escapes буквальные, в 1.1 определены `\\`, `\n`, `\c`, в 1.2 также `\r`;
 CONNECT/CONNECTED сохраняют буквальные заголовки. Ошибочный escape отклоняется.
+В 1.0/1.1 внутренний literal CR в заголовке сохраняется. Принятое расширение
+CRLF неоднозначно с CR на конце значения: такой последний CR трактуется как
+часть перевода строки; encoder отклоняет значения с завершающим CR в этих версиях.
 Бинарный framing не означает поддержку CCB1 или бинарного clipboard delivery.
 
 | Команда | Поддержка |
@@ -60,6 +63,7 @@ CONNECT/CONNECTED сохраняют буквальные заголовки. О
 | ACK/NACK, BEGIN/COMMIT/ABORT | Не поддерживаются; ERROR и закрытие |
 
 SUBSCRIBE без ID в 1.0 использует identity destination; в 1.1/1.2 ID обязателен.
+Тело SUBSCRIBE в 1.0 игнорируется, в 1.1/1.2 запрещено.
 Повтор активного ID идемпотентен. Разрешённые destinations сравниваются до любой
 маршрутизации; клиент не может подписаться или публиковать в raw queue,
 `/user/{name}/…`, `/topic/…` или чужую очередь. Недопустимая команда вызывает
@@ -115,7 +119,7 @@ default 2 MiB. Он применяется отдельно к WebSocket message
 subscription ID ≤256 bytes, до 64 активных подписок. HTTP body limit остаётся
 64 KiB. Один writer имеет 10-секундный deadline всей записи, включая ready,
 admission и flush. Это явно отличается от Java progress-based stall timeout.
-Увеличение wire limit не увеличивает выходящий бюджет4MiB на соединение:
+Увеличение wire limit не увеличивает выходящий бюджет 4 MiB на соединение:
 одиночный envelope, превышающий его с framing, также закрывает адресата.
 Buffers кодека/JSON/WebSocket и история Core не входят в queue byte budget;
 общие Bytes уменьшают копии, но не делают весь путь zero-copy.
@@ -150,6 +154,8 @@ JUnit без skips и clean shutdown, удаляют временные credenti
 
 Фактические результаты и известные расхождения записаны отдельно в
 [legacy-websocket-results.md](legacy-websocket-results.md).
+Исправления и повторные независимые проверки — в
+[legacy-websocket-review.md](legacy-websocket-review.md).
 
 Вне этапа: CCB1 delivery, capabilities/recipient updates, targeted JSON, P2P,
 persistent sessions, полный admin API, signup/CAPTCHA, миграция старой БД,

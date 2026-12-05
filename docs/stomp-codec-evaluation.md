@@ -101,10 +101,19 @@ Negotiation не выполняется ни одним frame codec: оба пр
 `accept-version` как 1.0, LF и CRLF, version-aware escapes, first-header,
 несколько/частичные кадры, `content-length` и NUL/non-UTF-8 bodies, heartbeats.
 CRLF принимается также при 1.0/1.1 как явное расширение совместимости; escape
-`\r` остаётся допустим только в 1.2. Это framing и поддержанный сервером
+`\r` остаётся допустим только в 1.2. Буквальный CR внутри header в 1.0/1.1
+сохраняется согласно их grammar. Единственная неоднозначность расширения — CR
+непосредственно перед LF: decoder считает его частью CRLF, а encoder отклоняет
+заканчивающееся CR значение старой версии, чтобы не терять символ молча.
+В 1.2 CR в значении передаётся escape-последовательностью. Это framing и поддержанный сервером
 поднабор команд, а не полный STOMP broker: ACK/transactions/receipts и heartbeat
 policy описывает сетевой адаптер. Проверка command spelling в codec не означает,
 что каждая распознанная команда разрешена приложением.
+
+STOMP 1.0 разрешает игнорируемое тело SUBSCRIBE; decoder сохраняет его как bytes,
+адаптер игнорирует. В 1.1/1.2 тело этой команды отклоняется. Первичные CONNECT и
+STOMP проверяют headers после определения версии; неподдержанное предложение
+передаётся адаптеру, чтобы ERROR обеих команд содержал список поддержанных версий.
 
 Бюджет pending wire buffer и одного полного frame задаётся `Decoder::new`.
 Header line ограничен 8192 bytes вместе с line ending, headers — 128.
@@ -132,7 +141,15 @@ Unit/property tests используют literal fixtures независимо �
 cargo test --bin clipcascade-server stomp:: --locked
 ```
 
-Результат: 9 tests passed, 0 failed (6 deterministic scenarios и 3 property tests
+Результат независимого review: 13 tests passed, 0 failed (10 deterministic scenarios и 3 property tests
 по 256 случаев). Итоговые workspace-команды, clippy и общие сетевые прогоны
 фиксируются в отчёте сетевого этапа. Тесты вызывают тот же исполняемый модуль,
 который использует WebSocket-адаптер.
+
+Review повторил весь pinned probe: 34 cases и 64 split assertions дали сохранённый
+результат; `cargo run`, отдельные fmt и clippy завершились с exit 0. Кандидатам
+не приписывается ответственность за negotiation: её отсутствие само по себе не
+причина отказа от codec. Подтверждённые проблемы касаются именно сохранения headers,
+границ и bytes. Границы headers/body старых версий и version-error для
+STOMP проверены отдельными literal fixtures собственного decoder, а не roundtrip
+двух его функций. Логи review находятся в локальном `reports/review-codec-*`.
