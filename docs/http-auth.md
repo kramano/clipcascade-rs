@@ -46,8 +46,10 @@ JS-assets, требуют аутентификации. Анонимный за�
 необычный Java-ответ `400 Forbidden`. Создание ADMIN через этот API запрещено
 с `400 Role must be user`, удаление администратора — с
 `400 admin user cannot be deleted`. Disabled-пользователь не может войти.
-Вход учитывает регистр username; создание дубликата не допускается без учёта
-регистра. Имя удалённого пользователя остаётся зарезервированным до перезапуска,
+Вход учитывает регистр username и удаляет с краёв символы Java `String.trim`
+(U+0000..U+0020); повторные form fields используют первое значение. Пропущенные
+credentials дают обычный отказ входа. Создание дубликата сравнивает uppercase
+имён, включая `Straße`/`STRASSE` и `σ`/`ς`, как Java IgnoreCase/UPPER. Имя удалённого пользователя остаётся зарезервированным до перезапуска,
 как в текущем Java-профиле. Это минимальная административная поверхность.
 
 ## Сессии и CSRF
@@ -207,7 +209,7 @@ python3 tools/check_state_mutations.py
   --profile p2s-memory-sessions --junitxml reports/http.xml
 ```
 
-5 декабря 2026 Java-эталон прошёл **40 HTTP cases**, 11 WebSocket-сценариев
+В исходном HTTP-этапе до независимого review, 5 декабря 2026, Java-эталон прошёл **40 HTTP cases**, 11 WebSocket-сценариев
 исключены явным выбором marker; отчёт `reports/java-80zudbfu/java.xml` (60.23 s),
 включая уточнённые assertions для browser-session cookie.
 Rust также прошёл **40 HTTP cases**, 11 deselected, с чистым shutdown:
@@ -239,3 +241,12 @@ Java-источники: закреплённые `config/SecurityConfiguration.
 `reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/`.
 Идентичность source и JAR закреплена отдельно в `reference/java/manifest.json`;
 воспроизводимая сборка JAR из этого source commit не установлена.
+
+## Независимое review
+
+После исправлений Java и Rust повторно прошли по **51 HTTP case**, Rust —
+**39 тестов** (20 core, 12 auth, 7 Router), harness — **19**. Новые проверки
+включают отмену принятой mutation, конкурентные login/logout и ошибки runner.
+История findings, точные команды, отчёты и ограничения —
+[http-auth-review.md](http-auth-review.md). Runners проверяют JUnit без skips,
+ошибки/forced kill дочернего сервера и не наследуют `PYTEST_ADDOPTS`.

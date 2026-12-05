@@ -7,11 +7,11 @@
 
 | Уровень | Инструменты | Что проверяем | Статус |
 | --- | --- | --- | --- |
-| Внешний контракт | Python + pytest | Наблюдаемое поведение HTTP/WebSocket на Java и Rust | 40 HTTP cases прошли на Java и Rust 5 декабря; отчёты в http-auth.md; 11 WebSocket cases не входят в HTTP subset |
-| Тестовый клиент | pytest | Независимый HTTP/STOMP-драйвер | 4 проверки парсера прошли |
+| Внешний контракт | Python + pytest | Наблюдаемое поведение HTTP/WebSocket на Java и Rust | 51 HTTP case прошёл на Java и Rust после review; отчёты в http-auth-review.md; 11 WebSocket cases не входят в HTTP subset |
+| Клиент и runners | pytest | Независимый HTTP/STOMP-драйвер, полнота результата и cleanup | 4 проверки парсера и 15 регрессий runners прошли |
 | Внешние property-based тесты | Hypothesis + pytest | Данные, последовательности действий, независимая модель протокола | Выбрано, ещё не реализовано |
 | Внутренние property-based тесты | Rust + proptest | Выбор получателей и переходы состояния legacy P2S | Selector: 9 сценариев + 4 property по 512 случаев; состояние: 6 сценариев + 1 property по 256 последовательностей; отдельные прогоны прошли |
-| HTTP/auth интеграция | Rust unit tests с SQLite/Core и Tower router | Порядок verify/admit/revoke, ошибки хранения, expiry и middleware composition | 10 auth и 5 HTTP/router прошли; вместе с 20 core — 35 тестов |
+| HTTP/auth интеграция | Rust unit tests с SQLite/Core и Tower router | Порядок verify/admit/revoke, ошибки хранения, expiry и middleware composition | 12 auth и 7 HTTP/router прошли; вместе с 20 core — 39 тестов |
 | Фаззинг Rust | cargo-fuzz | Обработка произвольных байтов, ошибки парсинга, отсутствие panic | Выбрано, ещё не реализовано |
 | Формальная верификация | Verus; Kani, TLA+/TLC и Loom по необходимости | Выбор получателей и инварианты переходов состояния ядра | Вся библиотека: 66 verified, 0 errors, включая Default; 2 selector и 5 state мутаций обнаружены |
 

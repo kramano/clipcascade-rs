@@ -9,7 +9,8 @@ login/CSRF, ролями, минимальными admin-операциями и
 Сохранены общий внешний контракт и изолированные стенды Java/Rust.
 **Реализован HTTP-поднабор `p2s-memory-sessions`; WebSocket/STOMP и relay ещё нет.**
 Endpoints, конфигурация, версии и конкурентные границы —
-[HTTP/auth](docs/http-auth.md).
+[HTTP/auth](docs/http-auth.md). Независимое review, исправления и повторные проверки —
+[отчёт review](docs/http-auth-review.md).
 
 ## Карта проекта
 
@@ -32,9 +33,9 @@ server/
   tests/recipients.rs        runtime- и property-based проверки selector
   tests/state.rs             сценарии и независимая модель последовательностей
 tests/
-  contract/                 40 HTTP cases и 11 WebSocket cases; общий клиент
+  contract/                 51 HTTP cases и 11 WebSocket cases; общий клиент
   support/                  независимый HTTP/STOMP-клиент и fixtures
-  harness/                  проверки самого клиента (4 проверки)
+  harness/                  4 проверки клиента и 15 регрессий runners
   conftest.py               регистрация общего pytest-плагина
 reference/java/
   manifest.json             upstream, source commit, release, URL и SHA-256 JAR
@@ -141,7 +142,7 @@ SHA-256. Если файл уже есть, команда проверяет е
 Runner повторно проверяет checksum, запускает Java на `127.0.0.1` со свободным
 портом и отдельной временной БД, ждёт `/health`, затем выполняет полный текущий
 контракт и проверки клиента. Для HTTP-этапа используйте `--http-only`:
-он выбирает 40 HTTP cases и исключает 11 WebSocket cases без автоматических skip.
+он выбирает 51 HTTP cases и исключает 11 WebSocket cases без автоматических skip.
 При необходимости путь к тому же закреплённому JAR задаётся через `--jar PATH`.
 Процесс останавливается в `finally`, временные данные удаляются. Каждый запуск
 сохраняет `java-server.log`, `java.xml` и `java-reference.json` в новом каталоге
@@ -213,8 +214,8 @@ Fixtures создают пользователей `contract_*` и удаляю�
 
 Общие тесты развиваются на Python + pytest + Hypothesis с независимой моделью
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
-Внешний набор теперь содержит 40 HTTP cases, 11 WebSocket cases и 4 проверки
-клиента; HTTP subset запускается отдельно на двух реализациях. Сохранены
+Внешний набор теперь содержит 51 HTTP cases, 11 WebSocket cases и 19 проверок
+клиента/runners; HTTP subset запускается отдельно на двух реализациях. Сохранены
 9 конкретных Rust-сценариев selector и 4 property-based проверки по 512 случаев, а также
 6 сценариев переходов и 256 генерируемых последовательностей команд. Внешние Hypothesis
 проверки, fuzzing и JSON replay ещё не реализованы.
@@ -237,7 +238,11 @@ MokaStore 0.16.0 с библиотечной expiry; CSRF 0.1.4 дополнен
 
 ## Проверенный результат подготовки
 
-5 декабря 2026: расширенный общий HTTP subset прошёл на Java — **40 passed,
+Независимое review 5 декабря: **51/51 HTTP** на Java и Rust, **39 Rust-тестов**,
+**19 harness**, **5 lifecycle**, **3 SHA3**, Verus **66/0** и **7/7** мутаций.
+Исправления и воспроизведение — [отчёт review](docs/http-auth-review.md).
+
+Первоначальный HTTP-этап, 5 декабря 2026 (до независимого review): общий HTTP subset прошёл на Java — **40 passed,
 11 deselected**, `reports/java-80zudbfu/`, включая browser-session cookie.
 Отдельный Rust-прогон дал те же
 **40 passed, 11 deselected**, `reports/rust-http-7qalfe4j/`, с чистым завершением

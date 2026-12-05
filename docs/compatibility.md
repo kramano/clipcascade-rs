@@ -35,7 +35,7 @@ pytest отклоняет. Адаптеры настраивают соотве�
 не импортируют сервер, не читают его БД и не имеют ветвлений Java/Rust.
 Различия запуска принадлежат инструментам/адаптерам в `tools/`. Эти же HTTP-сценарии
 запускаются по URL Rust-сервера без изменения assertions. Marker `http` выбирает
-40 HTTP cases; 11 WebSocket-сценариев остаются вне этого этапа и не выдаются
+51 HTTP cases; 11 WebSocket-сценариев остаются вне этого этапа и не выдаются
 за пройденные на Rust.
 
 Использовать только одноразовые тестовые серверы. Fixtures создают собственные
@@ -80,11 +80,14 @@ pytest отклоняет. Адаптеры настраивают соотве�
 Оба runner запускают `tests/contract -m http`. Новый набор проверяет HTML/CSRF,
 rotation cookie, header/form transports, logout, отзыв всех HTTP-входов, права,
 создание/удаление пользователей, disabled/case-sensitive login и отсутствие
-побочного эффекта при отказе. Java: **40 passed, 11 deselected**, отчёт
+побочного эффекта при отказе. Исходный прогон до review: Java: **40 passed, 11 deselected**, отчёт
 `reports/java-80zudbfu/java.xml` от 5 декабря, включая browser-session cookie.
 Rust: **40 passed, 11 deselected**,
 `reports/rust-http-7qalfe4j/rust.xml`, чистый shutdown. Остальные проверки
-и границы описаны в [http-auth.md](http-auth.md).
+и границы описаны в [http-auth.md](http-auth.md). После независимого review
+добавлены 11 общих случаев: form semantics, null credentials и Unicode names.
+Повторно Java и Rust прошли **51/51**, без skips; результаты и исправления —
+[в отчёте review](http-auth-review.md).
 
 ## Границы первого набора
 
