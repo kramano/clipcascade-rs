@@ -364,7 +364,7 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         Self {
-            core: Core::new(),
+            core: Core::default(),
             model: Model::default(),
             deliveries: vec![],
         }
@@ -615,21 +615,16 @@ fn logout_all_does_not_resurrect_old_auth_events_and_allows_new_authentication()
 fn stale_effects_recheck_both_endpoints_and_current_readiness() {
     let mut h = populated();
     h.run(Command::Publish((0, 0), 1, Some(4)));
-    let saved = h
-        .deliveries
-        .iter()
-        .find(|d| d.target.id.0 == 2)
-        .unwrap()
-        .clone();
+    let saved = *h.deliveries.iter().find(|d| d.target.id.0 == 2).unwrap();
     assert!(h.core.delivery_is_current(&saved));
     h.run(Command::Unsubscribe((2, 0), 1));
     assert!(!h.core.delivery_is_current(&saved));
     h.run(Command::Subscribe((2, 0), 2));
     assert!(h.core.delivery_is_current(&saved)); // Deliberate readiness semantics.
-    let mut forged = saved.clone();
+    let mut forged = saved;
     forged.target_login = LoginId(0);
     assert!(!h.core.delivery_is_current(&forged));
-    forged = saved.clone();
+    forged = saved;
     forged.sender_login = LoginId(1);
     assert!(!h.core.delivery_is_current(&forged));
     h.run(Command::Disconnect((0, 0)));

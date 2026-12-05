@@ -89,6 +89,15 @@ pub struct Core {
     subscriptions: Vec<Subscription>,
 }
 
+impl Default for Core {
+    fn default() -> (state: Self)
+        ensures state.well_formed(), state.logins_spec().len() == 0,
+            state.connections_spec().len() == 0, state.subscriptions_spec().len() == 0,
+    {
+        Self::new()
+    }
+}
+
 impl Core {
     pub closed spec fn logins_spec(&self) -> Seq<Login> { self.logins@ }
     pub closed spec fn connections_spec(&self) -> Seq<Connection> { self.connections@ }

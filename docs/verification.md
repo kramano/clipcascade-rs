@@ -31,7 +31,7 @@ HTTP/STOMP-сервера пока нет. Kani, TLA+/TLC и Loom не запу�
 
 Команды, семантика повторов, типы, auth-граница и Java-источники описаны в
 [legacy-state-core.md](legacy-state-core.md). `Core` имеет закрытые таблицы и
-публичные представления только для чтения. Начальное состояние создаёт `new`;
+публичные представления только для чтения. Начальное состояние создают `new` и `default`;
 все семь изменяющих методов требуют и сохраняют `well_formed`.
 Обычный безопасный Rust не позволяет внешнему коду сконструировать произвольные
 таблицы в обход этих методов.
@@ -49,7 +49,7 @@ HTTP/STOMP-сервера пока нет. Kani, TLA+/TLC и Loom не запу�
 
 | Исполняемая функция | Доказанное постусловие помимо сохранения инварианта |
 | --- | --- |
-| `new` | Пустые таблицы удовлетворяют инварианту |
+| `new`, `default` | Пустые таблицы удовлетворяют инварианту; `Default` вызывает проверенный `new` |
 | `register_login` | При Applied добавлена точная запись нового действующего входа; старые записи не меняются; возвращённый ID связан с данным user/event; replay не восстанавливает отозванный вход |
 | `connect` | Applied создаёт live key нужного login; владелец существующего слота неизменен, поколения не убывают; старое/равное поколение не меняет состояние; неуспешный результат не меняет состояние |
 | `subscribe` | Applied даёт готовую подписку; не-live key и неуспешный результат не меняют состояние |
@@ -128,6 +128,7 @@ cargo check --workspace --locked
 cargo build --workspace --locked
 cargo test --workspace --locked
 cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
 python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
@@ -185,6 +186,23 @@ witness (exit 0) и отказ Verus **64 verified, 1 error** (exit 1):
 оба runtime witnesses exit 0, оба ожидаемых proof failures exit 1.
 Java submodule и общие black-box сценарии не изменены. Новый black-box прогон
 не выполнялся: сетевого Rust-сервера нет, тесты чистого ядра его не заменяют.
+
+### Исправления после независимого ревью
+
+После слияния `d724804` устранены все четыре предупреждения Clippy:
+добавлен `Default` для `Core`, три вызова `clone()` у `Copy`-типа `Delivery`
+заменены копированием. `Default` находится внутри `verus!`, вызывает `new`
+и доказывает тот же инвариант и пустоту всех таблиц. Независимые state-тесты
+теперь создают ядро через `Core::default()`.
+
+Повторный прогон 4 декабря 2026: Cargo check/build/fmt и **20 тестов** прошли;
+`cargo clippy --workspace --all-targets --locked -- -D warnings` завершился
+с exit 0 без предупреждений. Clippy включён в компоненты закреплённого toolchain.
+Verus: **66 verified, 0 errors**; дополнительное проверенное тело — `default`.
+Все **7/7** негативных мутаций снова обнаружены с runtime witness и нужным
+proof failure. Отчёты: `reports/state-mutations-_13qs2ls/summary.json` и
+`reports/verus-mutations-y5s6qnd8/summary.json`. Новые baselines — 66/0;
+предыдущие числа и отчёты выше относятся к исходному этапу до исправления.
 
 ## По необходимости: модель жизненного цикла сессий в TLA+/TLC
 
