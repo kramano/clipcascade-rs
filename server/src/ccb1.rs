@@ -3,8 +3,12 @@
 //! Parsing examines only the bounded UTF-8 JSON header. The caller retains and
 //! forwards the original STOMP body unchanged, including the opaque payload.
 //! The enclosing STOMP decoder independently enforces the transport byte limit.
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, Visitor},
+};
 use serde_json::value::RawValue;
 
 const PREFIX_BYTES: usize = 8;
@@ -14,6 +18,38 @@ const MAX_CONTENT_SIZE: u64 = (1 << 53) - 1;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("{0}")]
 pub struct Error(&'static str);
+
+struct Fields<'a>(BTreeMap<String, &'a RawValue>);
+
+impl<'de> Deserialize<'de> for Fields<'de> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct FieldsVisitor;
+
+        impl<'de> Visitor<'de> for FieldsVisitor {
+            type Value = Fields<'de>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON object")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+                let mut fields = BTreeMap::new();
+                while let Some((key, value)) = map.next_entry::<&RawValue, &RawValue>()? {
+                    // RawValue validates JSON syntax and UTF-8 for every key and
+                    // value. JSON permits escaped lone surrogates in unknown
+                    // names; those cannot equal any recognized ASCII field.
+                    // Original bytes, including these extra fields, are relayed.
+                    if let Ok(key) = serde_json::from_str::<String>(key.get()) {
+                        fields.insert(key, value);
+                    }
+                }
+                Ok(Fields(fields))
+            }
+        }
+
+        deserializer.deserialize_map(FieldsVisitor)
+    }
+}
 
 /// Validate the outer envelope and extract the advertised original-content size.
 ///
@@ -25,7 +61,7 @@ pub fn decode(body: &[u8]) -> Result<u64, Error> {
     // RawValue preserves integral-vs-floating number syntax and prevents client
     // objects from impersonating serde_json's arbitrary-precision Number token.
     // Maps also match Jackson's last-value semantics for duplicate JSON keys.
-    let header: BTreeMap<String, &RawValue> =
+    let Fields(header): Fields<'_> =
         serde_json::from_slice(header).map_err(|_| Error("Invalid CCB1 JSON header"))?;
     let kind = header
         .get("type")
@@ -38,7 +74,7 @@ pub fn decode(body: &[u8]) -> Result<u64, Error> {
     {
         return Err(Error("Invalid CCB1 envelope"));
     }
-    let metadata: BTreeMap<String, &RawValue> = header
+    let Fields(metadata): Fields<'_> = header
         .get("metadata")
         .and_then(|value| serde_json::from_str(value.get()).ok())
         .ok_or(Error("Invalid CCB1 metadata"))?;
@@ -270,6 +306,79 @@ mod tests {
         let body = frame(header, b"\0\xff\x80");
         assert_eq!(decode(&body), Ok(3));
         assert_eq!(split(&body).unwrap(), (&header[..], &b"\0\xff\x80"[..]));
+    }
+
+    #[test]
+    fn escaped_surrogate_keys_in_extra_fields_remain_opaque() {
+        // JSON.stringify in the stock mobile codec emits these ASCII escapes.
+        // Both stock decoders accept them; they are not invalid UTF-8 bytes.
+        for key in [r"\ud800", r"\udc00"] {
+            for metadata in [false, true] {
+                let extra = format!(r#", "{key}":{{"extra":[1,true]}}"#);
+                let header = if metadata {
+                    format!(
+                        r#"{{"type":"text","encrypted":false,"metadata":{{"contentSizeBytes":4{extra}}}}}"#
+                    )
+                } else {
+                    format!(
+                        r#"{{"type":"text","encrypted":false,"metadata":{{"contentSizeBytes":4}}{extra}}}"#
+                    )
+                };
+                let body = frame(header.as_bytes(), b"\0\xff\x80\0");
+                assert_eq!(decode(&body), Ok(4), "{header}");
+                assert_eq!(
+                    split(&body).unwrap(),
+                    (header.as_bytes(), &b"\0\xff\x80\0"[..])
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn raw_keys_keep_aliases_duplicate_semantics_and_required_field_validation() {
+        let header = br#"{"type":"unknown","ty\u0070e":"image","encrypted":true,"\u0065ncrypted":false,"metadata":{},"met\u0061data":{"contentSizeBytes":-1,"contentSize\u0042ytes":3,"isFragmented":true,"is\u0046ragmented":false,"\ud800":null}}"#;
+        assert_eq!(decode(&frame(header, b"\0\xff")), Ok(3));
+        for (field, invalid) in [
+            (r#""ty\u0070e":"image""#, r#""ty\u0070e":"unknown""#),
+            (r#""\u0065ncrypted":false"#, r#""\u0065ncrypted":null"#),
+            (
+                r#""contentSize\u0042ytes":3"#,
+                r#""contentSize\u0042ytes":3.0"#,
+            ),
+            (
+                r#""is\u0046ragmented":false"#,
+                r#""is\u0046ragmented":true"#,
+            ),
+        ] {
+            let invalid = std::str::from_utf8(header).unwrap().replace(field, invalid);
+            assert!(
+                decode(&frame(invalid.as_bytes(), b"")).is_err(),
+                "{invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn raw_unknown_keys_and_values_still_require_utf8_and_valid_json() {
+        for extra in [
+            &b",\"\xff\":0"[..],
+            b",\"unknown\":\"\xff\"",
+            b",\"unknown\":{\"nested\":[\"\xff\"]}",
+            br#", "\q":0"#,
+            br#", "unknown": [1,]"#,
+        ] {
+            for metadata in [false, true] {
+                let mut header =
+                    br#"{"type":"text","encrypted":false,"metadata":{"contentSizeBytes":0"#
+                        .to_vec();
+                if !metadata {
+                    header.push(b'}');
+                }
+                header.extend_from_slice(extra);
+                header.extend_from_slice(if metadata { b"}}" } else { b"}" });
+                assert!(decode(&frame(&header, b"")).is_err(), "{header:?}");
+            }
+        }
     }
 
     proptest! {

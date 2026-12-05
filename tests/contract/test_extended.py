@@ -491,3 +491,19 @@ def test_target_header_byte_limit_separate_from_count_limit(accounts, connection
         target.assert_quiet()
     target.assert_quiet()
     assert_no_clipboard_or_closed(sender)
+
+
+@pytest.mark.parametrize("key", ["\ud800", "\udc00"], ids=["high-surrogate", "low-surrogate"])
+@pytest.mark.parametrize("location", ["root", "metadata"])
+def test_ccb1_extra_surrogate_keys_preserve_original_bytes(accounts, connections, key, location):
+    _, sender, target, _, target_id = ready_pair(accounts, connections)
+    header = {"type": "text", "encrypted": False, "metadata": {"contentSizeBytes": 4}}
+    fields = header if location == "root" else header["metadata"]
+    fields[key] = {"extra": [1, True]}
+    # Well-formed JSON.stringify also emits lone surrogates as ASCII escapes.
+    raw = json.dumps(header, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+    body = b"CCB1" + struct.pack(">I", len(raw)) + raw + b"\x00\xff\x80\x00"
+    send_binary(sender, body, target_id)
+    assert target.message().body == body
+    target.assert_quiet()
+    sender.assert_quiet()
