@@ -192,11 +192,12 @@ def main():
             checkout = Path(location)
             for file in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
                 shutil.copy2(ROOT / file, checkout / file)
-            (checkout / "server").mkdir()
-            shutil.copy2(ROOT / "server/Cargo.toml", checkout / "server/Cargo.toml")
-            shutil.copytree(ROOT / "server/src", checkout / "server/src")
+            # Build the real package with all compile-time resources, including
+            # migrations/assets used by its HTTP binary; do not substitute a core.
+            shutil.copytree(ROOT / "server", checkout / "server",
+                            ignore=shutil.ignore_patterns("target", "__pycache__"))
             (checkout / "server/src/state.rs").write_text(mutant)
-            (checkout / "server/tests").mkdir()
+            (checkout / "server/tests").mkdir(exist_ok=True)
             (checkout / "server/tests/state_mutation_witness.rs").write_text(
                 PRELUDE + mutation["witness"] + "}\n")
             runtime, runtime_info = run(

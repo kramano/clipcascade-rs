@@ -17,6 +17,8 @@ from reference import ROOT, artifact_path, load_reference, verify_artifact
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, help="Override local path; the pinned checksum is still required")
+    parser.add_argument("--http-only", action="store_true",
+                        help="Run only the shared HTTP contract (no WebSocket or harness tests)")
     args = parser.parse_args()
     root = ROOT
     reference = load_reference()
@@ -42,7 +44,7 @@ def main():
                 "repository": reference["repository"], "provenance_note": reference["note"],
                 "base_url": base, "java": subprocess.check_output(["java", "-version"],
                 stderr=subprocess.STDOUT, text=True, env=env).strip(),
-                "profile": "p2s-memory-sessions",
+                "profile": "p2s-memory-sessions", "suite": "http" if args.http_only else "all",
                 "settings": {key: value for key, value in env.items()
                              if key.startswith("CC_") and key != "CC_TEST_ADMIN_PASSWORD"}}
     (reports / "java-reference.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -66,7 +68,9 @@ def main():
                         if time.monotonic() >= deadline:
                             raise TimeoutError(f"Java startup timed out; see {reports / 'java-server.log'}")
                         time.sleep(0.25)
-                result = subprocess.run([sys.executable, "-m", "pytest", "tests/contract", "tests/harness",
+                selection = ["tests/contract", "-m", "http"] if args.http_only else [
+                    "tests/contract", "tests/harness"]
+                result = subprocess.run([sys.executable, "-m", "pytest", *selection,
                                        "--base-url", base, "--profile", "p2s-memory-sessions",
                                        "--junitxml", str(reports / "java.xml"), "-q"],
                                       cwd=root, env=env, timeout=300)

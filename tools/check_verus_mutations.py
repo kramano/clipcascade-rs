@@ -80,12 +80,13 @@ def main():
             checkout = Path(location)
             for file in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
                 shutil.copy2(ROOT / file, checkout / file)
-            (checkout / "server").mkdir()
-            shutil.copy2(ROOT / "server/Cargo.toml", checkout / "server/Cargo.toml")
-            shutil.copytree(ROOT / "server/src", checkout / "server/src")
+            # The runtime witness builds the real package, including its binary.
+            # Keep compile-time resources (SQL migrations, HTML, etc.) alongside it.
+            shutil.copytree(ROOT / "server", checkout / "server",
+                            ignore=shutil.ignore_patterns("target", "__pycache__"))
             source = checkout / "server/src/recipients.rs"
             source.write_text(original.replace(old, new))
-            (checkout / "server/tests").mkdir()
+            (checkout / "server/tests").mkdir(exist_ok=True)
             (checkout / "server/tests/mutation_witness.rs").write_text(
                 WITNESS.replace("USER", user).replace("EXPECTED", expected))
             runtime, runtime_info = run(

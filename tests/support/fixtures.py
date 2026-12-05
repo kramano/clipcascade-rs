@@ -53,18 +53,26 @@ def accounts(admin, base_url):
         clients.append(client)
         return client.login(username, password)
 
-    def create():
+    def create(*, enabled=True):
         name = "contract_" + secrets.token_hex(8)
         password = secrets.token_urlsafe(24)
         response = admin.request("POST", "/admin/register-user", json={
-            "username": name, "password": digest(password), "role": "USER", "enabled": True,
+            "username": name, "password": digest(password), "role": "USER", "enabled": enabled,
         })
         assert response.status_code == 200, response.text
         names.append(name)
-        return SimpleNamespace(username=name, password=password, client=login(name, password))
+        return SimpleNamespace(username=name, password=password,
+                               client=login(name, password) if enabled else None)
+
+    def delete(account):
+        response = admin.request("DELETE", "/admin/delete-user", json={"username": account.username})
+        assert response.status_code == 200, response.text
+        assert response.text == "User deleted successfully"
+        names.remove(account.username)
+        return response
 
     try:
-        yield SimpleNamespace(create=create, login=login)
+        yield SimpleNamespace(create=create, login=login, delete=delete)
     finally:
         errors = []
         for name in reversed(names):

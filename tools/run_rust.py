@@ -1,0 +1,128 @@
+"""Build Rust, run the shared HTTP contract on a disposable server, then stop it."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+import requests
+
+from reference import ROOT
+
+
+def interrupted(signum, _frame):
+    # Preserve finally-based teardown when an enclosing job terminates the runner.
+    raise SystemExit(128 + signum)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--http-only", action="store_const", const="http", default="http",
+                        dest="suite", help="Run the HTTP subset (default; WebSocket is not implemented)")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, interrupted)
+    # Build before creating credentials. Cargo output and metadata never receive them.
+    subprocess.run(["cargo", "build", "--workspace", "--locked"], cwd=ROOT, check=True)
+    cargo = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"],
+        cwd=ROOT, text=True))
+    binary = Path(cargo["target_directory"]) / "debug" / "clipcascade-server"
+    reports_root = ROOT / "reports"
+    reports_root.mkdir(exist_ok=True)
+    reports = Path(tempfile.mkdtemp(prefix="rust-http-", dir=reports_root))
+    print(f"Reports: {reports}", flush=True)
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    clean_env = {key: value for key, value in os.environ.items()
+                 if not key.startswith(("CLIPCASCADE_", "CC_TEST_"))}
+    metadata = {
+        "binary": binary.name,
+        "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(),
+        "source_commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "working_tree_dirty": bool(subprocess.check_output(
+            ["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+        "rustc": subprocess.check_output(["rustc", "--version"], cwd=ROOT, text=True).strip(),
+        "profile": "p2s-memory-sessions", "suite": args.suite, "base_url": base,
+        "settings": {"bind": f"127.0.0.1:{port}", "max_message_size_mib": 1,
+                     "cookie_secure": False, "bootstrap_username": "admin"},
+    }
+    metadata_path = reports / "rust-server.json"
+    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
+    # TemporaryDirectory is private. Neither the database nor the password survives teardown.
+    with tempfile.TemporaryDirectory(prefix="clipcascade-rust-") as runtime:
+        runtime_path = Path(runtime)
+        password = secrets.token_urlsafe(32)
+        password_file = runtime_path / "bootstrap-password"
+        with os.fdopen(os.open(password_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as secret:
+            secret.write(password)
+        server_env = dict(clean_env)
+        server_env.update(
+            CLIPCASCADE_BIND=f"127.0.0.1:{port}",
+            CLIPCASCADE_DATABASE_URL=f"sqlite://{runtime_path / 'server.sqlite'}",
+            CLIPCASCADE_BOOTSTRAP_USERNAME="admin",
+            CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE=str(password_file),
+            CLIPCASCADE_MAX_MESSAGE_SIZE_MIB="1",
+            CLIPCASCADE_COOKIE_SECURE="false",
+        )
+        test_env = dict(clean_env, CC_TEST_ADMIN_PASSWORD=password)
+        log_path = reports / "rust-server.log"
+        with log_path.open("w") as log:
+            process = subprocess.Popen([str(binary)], cwd=runtime,
+                                       env=server_env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                with requests.Session() as health:
+                    health.trust_env = False
+                    deadline = time.monotonic() + 90
+                    while True:
+                        if process.poll() is not None:
+                            raise RuntimeError(f"Rust server exited; see {log_path}")
+                        try:
+                            response = health.get(base + "/health", timeout=1)
+                            if response.status_code == 200 and response.text == "OK":
+                                break
+                        except requests.RequestException:
+                            pass
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(f"Rust startup timed out; see {log_path}")
+                        time.sleep(0.25)
+                result = subprocess.run(
+                    [sys.executable, "-m", "pytest", "tests/contract", "-m", "http",
+                     "--base-url", base, "--profile", "p2s-memory-sessions",
+                     "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
+                    cwd=ROOT, env=test_env, timeout=300)
+                metadata["pytest_exit_code"] = result.returncode
+            finally:
+                was_running = process.poll() is None
+                forced_kill = False
+                if was_running:
+                    process.terminate()
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    forced_kill = True
+                    process.kill()
+                    process.wait(timeout=15)
+                metadata["server_stopped"] = process.poll() is not None
+                metadata["server_exit_code"] = process.returncode
+                metadata["forced_kill"] = forced_kill
+                metadata["shutdown_clean"] = was_running and not forced_kill and process.returncode == 0
+                metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
+            if not metadata["shutdown_clean"]:
+                print(f"Rust server did not shut down cleanly; see {metadata_path}", file=sys.stderr)
+                return result.returncode or 1
+            return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

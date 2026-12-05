@@ -23,6 +23,7 @@ def json_message(socket):
     return json.loads(frame.body)
 
 
+@pytest.mark.http
 @pytest.mark.parametrize("path,body", [("/health", "OK"), ("/ping", "pong")])
 def test_public_liveness(base_url, path, body):
     client = HttpClient(base_url)
@@ -34,7 +35,9 @@ def test_public_liveness(base_url, path, body):
         client.close()
 
 
-@pytest.mark.parametrize("path", ["/whoami", "/validate-session", "/csrf-token", "/server-mode"])
+@pytest.mark.http
+@pytest.mark.parametrize("path", ["/whoami", "/validate-session", "/csrf-token", "/server-mode",
+                                  "/stun-url", "/max-size", "/max-message-size", "/"])
 def test_anonymous_cannot_read_private_routes(base_url, path):
     client = HttpClient(base_url)
     try:
@@ -43,6 +46,7 @@ def test_anonymous_cannot_read_private_routes(base_url, path):
         client.close()
 
 
+@pytest.mark.http
 def test_login_identity_and_metadata(accounts):
     account = accounts.create()
     http = account.client
@@ -51,10 +55,11 @@ def test_login_identity_and_metadata(accounts):
     assert http.request("GET", "/server-mode").json() == {"mode": "P2S"}
     assert http.request("GET", "/stun-url").json() == {"url": ""}
     size = http.request("GET", "/max-size").json()["maxsize"]
-    assert isinstance(size, int) and size > 0
+    assert isinstance(size, int) and size == 1048576
     assert http.request("GET", "/max-message-size").json()["maxmessagesize"] == int(size / 1048576 * 100) / 100
 
 
+@pytest.mark.http
 def test_wrong_password_does_not_authenticate(accounts, base_url):
     account = accounts.create()
     client = HttpClient(base_url)
@@ -65,6 +70,7 @@ def test_wrong_password_does_not_authenticate(accounts, base_url):
         client.close()
 
 
+@pytest.mark.http
 @pytest.mark.parametrize("invalid_token", [None, "invalid"])
 def test_csrf_required_without_changing_password(accounts, invalid_token):
     account = accounts.create()
@@ -73,9 +79,11 @@ def test_csrf_required_without_changing_password(accounts, invalid_token):
                                       json={"newPassword": digest("must-not-be-installed")})
     assert response.status_code == 403
     # Prove the forbidden mutation had no effect.
+    assert account.client.request("GET", "/validate-session").text == "OK"
     accounts.login(account.username, account.password)
 
 
+@pytest.mark.http
 def test_user_cannot_change_another_account(accounts):
     actor, victim = accounts.create(), accounts.create()
     response = actor.client.request("PUT", "/admin/update-user-password", json={
@@ -84,6 +92,8 @@ def test_user_cannot_change_another_account(accounts):
     # Existing API returns 400 for this role check, rather than 403.
     assert response.status_code == 400
     assert response.text == "Forbidden"
+    assert actor.client.request("GET", "/validate-session").text == "OK"
+    assert victim.client.request("GET", "/validate-session").text == "OK"
     accounts.login(victim.username, victim.password)
 
 
