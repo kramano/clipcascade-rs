@@ -1,5 +1,9 @@
 # HTTP, аутентификация и сессии
 
+Следующий этап добавил [авторизованный legacy WebSocket/STOMP](legacy-websocket.md),
+включая отзыв pre-CONNECT/открытых сокетов и bounded writer. Исторические
+результаты HTTP ниже сохранены; текущий прогон — в [сетевом отчёте](legacy-websocket-results.md).
+
 HTTP-этап реализован в бинарнике `clipcascade-server`: Axum/Tokio, SQLite,
 аутентификация через `axum-login`, сессии tower-sessions с `MokaStore` и связь
 успешных входов с настоящим `Core`. `server/src/lib.rs` по-прежнему содержит
@@ -8,7 +12,8 @@ HTTP-этап реализован в бинарнике `clipcascade-server`: A
 
 Первый профиль — **HTTP-поднабор `p2s-memory-sessions`**. Ответ
 `/server-mode = {"mode":"P2S"}` сохраняет клиентский контракт режима; он не
-означает наличие WebSocket/STOMP, broker, relay, CCB1 или recipient updates.
+означает наличие CCB1 или recipient updates. Legacy WebSocket реализован
+отдельным адаптером, указанным выше.
 Пользователи сохраняются в SQLite, HTTP-сессии после рестарта не сохраняются.
 
 ## Маршруты и наблюдаемые ответы
@@ -104,8 +109,8 @@ principal заново проходит через registry и действит�
 Logout отзывает только свой LoginId; смена пароля и удаление — все входы account.
 Любая команда допуска, расположенная после барьера отзыва, отвергает старый
 вход. Уже допущенный запрос может закончить формирование/отправку ответа позже:
-отзыв не возвращает переданные клиенту bytes. Сокетов и writer в этом этапе нет;
-их закрытие или атомарность доставки относительно отзыва не заявляются.
+отзыв не возвращает переданные клиенту bytes. Сетевой writer теперь согласует `start_send` с отзывом через revision gate;
+[граница допуска](legacy-delivery-internals.md).
 
 У сессии и registry действует inactivity TTL. Registry проверяет deadline при
 доступе и периодически отзывает истёкшие входы. MokaStore освобождает истёкшие
@@ -124,7 +129,7 @@ session records по библиотечной expiry. Перезапуск ун�
 | `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE` | Файл сырого пароля для пустой БД; пароль не передаётся аргументом процесса |
 | `CLIPCASCADE_COOKIE_SECURE` | `false`; установить `true` при HTTPS |
 | `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; допустимы `1..=315576000` |
-| `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`, положительное целое; сейчас публикуется через metadata endpoints |
+| `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`, metadata и 2× wire overhead с транспортным hard cap 16 MiB |
 
 Bootstrap требуется только при пустой таблице пользователей. В существующей
 БД он не сбрасывает пароль администратора. Файл должен быть обычным, UTF-8,
@@ -162,6 +167,9 @@ HTTP drain, а не верхняя граница всего process exit: ло�
 завершение зависшего request body после 10-секундного drain. Последний сценарий
 ждёт наблюдаемый `100 Continue` перед сигналом, а не предполагает готовность
 по случайному sleep. Логи проверяются на отсутствие сырого пароля и wire digest.
+
+`CLIPCASCADE_ALLOWED_ORIGINS` задаёт `*` (default) либо список точных origins
+через запятую для WebSocket handshake.
 
 ## Версии и воспроизводимые проверки
 

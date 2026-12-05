@@ -1,4 +1,4 @@
-"""Exercise bootstrap failures and real-process HTTP shutdown without saving secrets."""
+"""Exercise bootstrap failures and real-process HTTP/WebSocket shutdown."""
 from contextlib import closing
 import hashlib
 import json
@@ -13,12 +13,13 @@ import subprocess
 import sys
 import tempfile
 import time
+import websocket
 
 from reference import ROOT
 from runner_support import interrupted
 
 sys.path.insert(0, str(ROOT))
-from tests.support.client import HttpClient
+from tests.support.client import HttpClient, StompClient
 
 
 DRAIN_SECONDS = 10
@@ -142,6 +143,35 @@ def main():
         finally:
             stop(process)
 
+        directory = root / "active-websocket-shutdown"
+        directory.mkdir()
+        env, _ = command_environment(directory, password)
+        process, port, startup = start(binary, directory, env)
+        try:
+            with closing(HttpClient(f"http://127.0.0.1:{port}")) as client:
+                client.login("admin", password)
+                with closing(StompClient(client)) as connected:
+                    # CONNECTED is the readiness event; keep a second upgraded
+                    # connection waiting for CONNECT throughout shutdown.
+                    with closing(websocket.create_connection(
+                            f"ws://127.0.0.1:{port}/clipsocket",
+                            cookie=client.websocket_cookie(), timeout=5,
+                            http_no_proxy=["127.0.0.1"])) as pending:
+                        process.terminate()
+                        for transport in [connected.ws, pending]:
+                            try:
+                                opcode, _ = transport.recv_data()
+                                check(opcode == websocket.ABNF.OPCODE_CLOSE,
+                                      "Socket produced data after shutdown instead of closing")
+                            except (websocket.WebSocketConnectionClosedException, ConnectionResetError):
+                                pass
+                        remaining, _ = process.communicate(timeout=5)
+                        check(process.returncode == 0, "SIGTERM with active sockets was not clean")
+                        assert_no_credentials(startup + remaining, password)
+                        passed.append("SIGTERM closes connected and pre-CONNECT sockets without a client handshake")
+        finally:
+            stop(process)
+
         directory = root / "stalled-body"
         directory.mkdir()
         env, _ = command_environment(directory, password)
@@ -171,7 +201,7 @@ def main():
             stop(process)
     for result in passed:
         print(f"PASS: {result}")
-    print(f"HTTP lifecycle: {len(passed)} passed")
+    print(f"HTTP/WebSocket lifecycle: {len(passed)} passed")
     return 0
 
 

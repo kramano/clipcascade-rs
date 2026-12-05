@@ -10,6 +10,7 @@ pub struct Config {
     pub cookie_secure: bool,
     pub session_ttl: Duration,
     pub max_message_size_mib: u32,
+    pub allowed_origins: String,
 }
 
 impl Config {
@@ -39,6 +40,7 @@ impl Config {
                 .map_err(|_| "CLIPCASCADE_COOKIE_SECURE must be true or false")?,
             session_ttl: Duration::from_secs(ttl),
             max_message_size_mib,
+            allowed_origins: value("CLIPCASCADE_ALLOWED_ORIGINS", "*")?,
         })
     }
 

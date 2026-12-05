@@ -31,6 +31,7 @@ fn config() -> Config {
         cookie_secure: false,
         session_ttl: Duration::from_secs(3600),
         max_message_size_mib: 1,
+        allowed_origins: "*".into(),
     }
 }
 

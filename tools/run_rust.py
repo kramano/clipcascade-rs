@@ -1,4 +1,4 @@
-"""Build Rust, run the shared HTTP contract on a disposable server, then stop it."""
+"""Build Rust, run the selected contract on a disposable server, then stop it."""
 import argparse
 import hashlib
 import json
@@ -20,8 +20,12 @@ from runner_support import interrupted, stop_server, verify_test_report
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--http-only", action="store_const", const="http", default="http",
-                        dest="suite", help="Run the HTTP subset (default; WebSocket is not implemented)")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
+                           help="Alias for --suite http")
+    selection.add_argument("--suite", choices=("http", "legacy", "all", "regressions"), default="http",
+                           help="all: shared contract + harness, including CCB1/updates; "
+                                "regressions: correct behavior that pinned Java fails")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupted)
     # Build before creating credentials. Cargo output and metadata never receive them.
@@ -32,7 +36,7 @@ def main():
     binary = Path(cargo["target_directory"]) / "debug" / "clipcascade-server"
     reports_root = ROOT / "reports"
     reports_root.mkdir(exist_ok=True)
-    reports = Path(tempfile.mkdtemp(prefix="rust-http-", dir=reports_root))
+    reports = Path(tempfile.mkdtemp(prefix=f"rust-{args.suite}-", dir=reports_root))
     print(f"Reports: {reports}", flush=True)
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
@@ -92,8 +96,12 @@ def main():
                         if time.monotonic() >= deadline:
                             raise TimeoutError(f"Rust startup timed out; see {log_path}")
                         time.sleep(0.25)
+                selection = ["tests/contract", "-m", args.suite] if args.suite != "all" else [
+                    "tests/contract", "tests/harness"]
+                if args.suite == "regressions":
+                    selection = ["tests/regressions"]
                 result = subprocess.run(
-                    [sys.executable, "-m", "pytest", "tests/contract", "-m", "http",
+                    [sys.executable, "-m", "pytest", *selection,
                      "--base-url", base, "--profile", "p2s-memory-sessions",
                      "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
                     cwd=ROOT, env=test_env, timeout=300)

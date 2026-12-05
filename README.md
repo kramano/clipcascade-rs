@@ -7,7 +7,11 @@ runtime/property-based тесты сравнивают переходы с не�
 Работает HTTP-сервер с SQLite-пользователями, библиотечными сессиями в памяти,
 login/CSRF, ролями, минимальными admin-операциями и отзывом HTTP-входов через Core.
 Сохранены общий внешний контракт и изолированные стенды Java/Rust.
-**Реализован HTTP-поднабор `p2s-memory-sessions`; WebSocket/STOMP и relay ещё нет.**
+**Реализованы HTTP- и legacy JSON WebSocket/STOMP-поднаборы `p2s-memory-sessions`.**
+[Сетевой контракт](docs/legacy-websocket.md), [бюджеты и отзыв](docs/legacy-delivery-internals.md),
+[эксперимент с кодеками](docs/stomp-codec-evaluation.md),
+[фактические проверки](docs/legacy-websocket-results.md).
+CCB1, targeted JSON, capabilities/recipient updates и P2P остаются вне этапа.
 Endpoints, конфигурация, версии и конкурентные границы —
 [HTTP/auth](docs/http-auth.md). Независимое review, исправления и повторные проверки —
 [отчёт review](docs/http-auth-review.md). Ошибки Java не считаются требованиями:
@@ -28,6 +32,10 @@ server/
   src/config.rs             env-конфигурация и приватный bootstrap-файл
   src/auth.rs               SQLite/Argon2, роли, сессии и owner-задача Core
   src/http.rs               HTTP, HTML, CSRF/form и библиотечные middleware
+  src/stomp.rs              bounded byte codec STOMP 1.0/1.1/1.2
+  src/websocket.rs          авторизованный протокольный адаптер
+  src/legacy.rs             JSON envelope и wire-нормализация
+  src/delivery.rs           writer-очереди, budgets и transport admission
   migrations/               SQLite-схема пользователей и credential version
   assets/                   браузерный login и js-sha3 с MIT attribution
   src/recipients.rs          выбор получателей и спецификации Verus
@@ -35,9 +43,10 @@ server/
   tests/recipients.rs        runtime- и property-based проверки selector
   tests/state.rs             сценарии и независимая модель последовательностей
 tests/
-  contract/                 51 HTTP cases и 11 WebSocket cases; общий клиент
+  contract/                 общий HTTP, legacy STOMP и расширенный P2S контракт
+  regressions/              правильная negotiation при двух дефектах Java
   support/                  независимый HTTP/STOMP-клиент и fixtures
-  harness/                  4 проверки клиента и 15 регрессий runners
+  harness/                  независимые проверки клиента, выбора subsets и runners
   conftest.py               регистрация общего pytest-плагина
 reference/java/
   manifest.json             upstream, source commit, release, URL и SHA-256 JAR
@@ -47,8 +56,8 @@ tools/
   fetch_reference.py        получение и проверка JAR
   reference.py              чтение manifest и проверка SHA-256
   run_reference.py          временный Java-стенд и запуск общих проверок
-  run_rust.py               временный Rust-стенд и общий HTTP-поднабор
-  check_http_lifecycle.py   bootstrap errors, реальный login и SIGTERM/drain
+  run_rust.py               временный Rust-стенд и выбор http/legacy/regressions
+  check_http_lifecycle.py   bootstrap, HTTP drain и shutdown активных/pre-CONNECT сокетов
   check_login_asset.cjs     независимые SHA3-векторы браузерного asset
   verify_verus.py           установка закреплённого Verus и проверка библиотеки
   check_verus_mutations.py  две изолированные негативные проверки selector
@@ -171,6 +180,15 @@ bootstrap-пароль в файле `0600` внутри приватного в
 Ненулевое завершение сервера и принудительный kill приводят к ошибке runner.
 Временные секреты/БД удаляются, отчёты сохраняются в `reports/rust-http-*`.
 
+Сетевой поднабор и две регрессии negotiation:
+
+```sh
+.venv/bin/python tools/run_reference.py --suite legacy
+.venv/bin/python tools/run_rust.py --suite legacy
+.venv/bin/python tools/run_rust.py --suite regressions
+# Java --suite regressions воспроизводит два известных протокольных дефекта.
+```
+
 Для самостоятельного запуска задайте `CLIPCASCADE_BIND`,
 `CLIPCASCADE_DATABASE_URL` и, для пустой БД, `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE`.
 Файл содержит точные UTF-8 bytes сырого пароля, включая whitespace; runner
@@ -216,8 +234,9 @@ Fixtures создают пользователей `contract_*` и удаляю�
 
 Общие тесты развиваются на Python + pytest + Hypothesis с независимой моделью
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
-Внешний набор теперь содержит 51 HTTP cases, 11 WebSocket cases и 19 проверок
-клиента/runners; HTTP subset запускается отдельно на двух реализациях. Сохранены
+Внешний набор содержит 51 HTTP, 58 legacy WebSocket и 11 расширенных
+WebSocket cases; 53 harness-проверки и 2 отдельные регрессии Java negotiation.
+HTTP и legacy subsets запускаются независимо на двух реализациях. Сохранены
 9 конкретных Rust-сценариев selector и 4 property-based проверки по 512 случаев, а также
 6 сценариев переходов и 256 генерируемых последовательностей команд. Внешние Hypothesis
 проверки, fuzzing и JSON replay ещё не реализованы.
@@ -226,19 +245,23 @@ Fixtures создают пользователей `contract_*` и удаляю�
 входных ID для реального выбора получателей legacy JSON. Проверены начальное
 состояние, сохранение инвариантов переходами, построение снимка, устаревшие
 поколения и актуальность эффектов после отзыва. HTTP/auth связан с этим ядром;
-следующий отдельный этап — STOMP. Kani, TLA+/TLC и Loom остаются вариантами
+авторизованный STOMP/legacy JSON также реализован вне proof target. Kani, TLA+/TLC и Loom остаются вариантами
 по необходимости. Подробности — в [документе верификации](docs/verification.md).
 
 Для HTTP подключены Tokio 1.54.1, Axum 0.8.9, tower-sessions 0.15.0,
 axum-login 0.19.0, SQLx 0.9.1/SQLite и Argon2 0.6.0. Сессии в памяти используют
 MokaStore 0.16.0 с библиотечной expiry; CSRF 0.1.4 дополнен form/header-адаптером.
-Готовый STOMP-кодек выбирается позже после проверки 1.0/1.1/1.2 и бинарных кадров.
+Два готовых STOMP-кодека проверены исполняемым экспериментом; конкретные
+дефекты обосновывают собственный bounded version-aware framing adapter.
 Собственными остаются правила ClipCascade, wire-адаптация и координация отзыва.
 Ядро не выполняет I/O. Auth-владелец ждёт только локальную SQLite, hash-работа
-с лимитом concurrency выполняется отдельно. Сетевые очереди/writer, бюджеты
-памяти и освобождение истории Core ещё предстоят; экономия RAM/CPU не заявляется.
+с лимитом concurrency выполняется отдельно. Сетевые writer/очереди ограничены count/bytes; освобождение
+истории Core и общий RSS budget остаются отдельными задачами; экономия RAM/CPU не заявляется.
 
 ## Проверенный результат подготовки
+
+Актуальные результаты законченного сетевого этапа —
+[legacy-websocket-results.md](docs/legacy-websocket-results.md). Ниже сохранена история.
 
 Независимое review 5 декабря: **51/51 HTTP** на Java и Rust, **39 Rust-тестов**,
 **19 harness**, **5 lifecycle**, **3 SHA3**, Verus **66/0** и **7/7** мутаций.

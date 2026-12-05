@@ -97,18 +97,19 @@ def escape(value):
     return str(value).replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n").replace(":", "\\c")
 
 
-def encode_frame(command, headers=None, body=b""):
+def encode_frame(command, headers=None, body=b"", *, version="1.2", newline="\n"):
     headers = dict(headers or {})
     if body or command == "SEND":
         headers["content-length"] = str(len(body))
-    render = str if command in ("CONNECT", "CONNECTED") else escape
+    render = str if version == "1.0" or command in ("CONNECT", "CONNECTED") else escape
     lines = [command] + [f"{render(k)}:{render(v)}" for k, v in headers.items()]
-    return ("\n".join(lines) + "\n\n").encode() + body + b"\0"
+    return (newline.join(lines) + newline * 2).encode() + body + b"\0"
 
 
 class StompParser:
-    def __init__(self):
+    def __init__(self, version="1.2"):
         self.buffer = b""
+        self.version = version
 
     def feed(self, chunk):
         self.buffer += chunk
@@ -131,7 +132,7 @@ class StompParser:
             headers = {}
             for line in lines[1:]:
                 key, value = line.split(":", 1)
-                if command not in ("CONNECT", "CONNECTED"):
+                if self.version != "1.0" and command not in ("CONNECT", "CONNECTED"):
                     key, value = unescape(key), unescape(value)
                 headers.setdefault(key, value)
             if "content-length" in headers:
@@ -152,28 +153,36 @@ class StompParser:
 
 
 class StompClient:
-    def __init__(self, http, capabilities=None):
+    def __init__(self, http, capabilities=None, *, version="1.2", accept_version=None,
+                 connect_command="CONNECT", subprotocols=None, probe_tokens=None,
+                 omit_accept_version=False):
         parts = urlsplit(http.base_url)
         url = urlunsplit(("wss" if parts.scheme == "https" else "ws", parts.netloc,
                          parts.path + "/clipsocket", "", ""))
+        protocols = subprotocols if subprotocols is not None else [f"v{version.replace('.', '')}.stomp"]
         self.ws = websocket.create_connection(url, cookie=http.websocket_cookie(),
-                                             timeout=5, subprotocols=["v12.stomp"],
+                                             timeout=5, subprotocols=protocols,
                                              http_no_proxy=[parts.hostname])
-        self.parser = StompParser()
+        self.version = version
+        self.parser = StompParser(version)
         self.pending = deque()
         self.snapshots = []
+        self.probe_tokens = probe_tokens if probe_tokens is not None else set()
         try:
-            self.send("CONNECT", {"accept-version": "1.2", "host": parts.hostname,
-                                  "heart-beat": "0,0", **(capabilities or {})})
+            connect_headers = {"host": parts.hostname, "heart-beat": "0,0", **(capabilities or {})}
+            if not omit_accept_version:
+                connect_headers["accept-version"] = accept_version or version
+            self.send(connect_command, connect_headers)
             connected = self.receive()
             assert connected.command == "CONNECTED", connected.command
-            assert connected.headers["version"] == "1.2"
+            assert connected.headers.get("version", "1.0") == version
+            self.connected = connected
         except BaseException:
             self.close()
             raise
 
     def send(self, command, headers=None, body=b""):
-        self.ws.send_binary(encode_frame(command, headers, body))
+        self.ws.send_binary(encode_frame(command, headers, body, version=self.version))
 
     def receive(self, timeout=5):
         deadline = time.monotonic() + timeout
@@ -215,7 +224,29 @@ class StompClient:
                 if isinstance(value, dict) and value.get("_cc_control") == "relay-recipients":
                     self.snapshots.append(value)
                     continue
+                if self.is_probe(value):
+                    continue
             return frame
+
+    def is_probe(self, value):
+        if not isinstance(value, dict):
+            return False
+        token = value.get("payload")
+        return isinstance(token, str) and token in self.probe_tokens and value.get(
+            "metadata") == {"contractReadiness": token}
+
+    def send_probe(self, token):
+        self.send_json({"payload": token, "metadata": {"contractReadiness": token}})
+
+    def await_probe(self, token, timeout=5):
+        deadline = time.monotonic() + timeout
+        while True:
+            frame = self.receive(max(0, deadline - time.monotonic()))
+            assert frame.command == "MESSAGE", frame.command
+            value = json.loads(frame.body)
+            assert self.is_probe(value), "Unexpected data during subscription readiness"
+            if value["payload"] == token:
+                return
 
     def send_json(self, payload, headers=None):
         self.send("SEND", {"destination": "/app/cliptext", "content-type": "application/json",

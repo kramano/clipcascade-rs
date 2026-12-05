@@ -99,3 +99,47 @@ def sockets(accounts):
             client.subscribe(updates=not legacy)
             return client
         yield connect
+
+
+@pytest.fixture
+def legacy_sockets(accounts):
+    """Legacy readiness is observed traffic, without capability/update support.
+
+    The ordinary echo confirms SUBSCRIBE processing. An opt-out connection uses
+    a witness: its subsequent SEND is observed there, then the witness replies.
+    Exact random probe tokens are shared so setup traffic cannot pollute tests.
+    No elapsed sleep is treated as evidence of subscription readiness.
+    """
+    probes = set()
+    with ExitStack() as stack:
+        def new(http, headers=None, **kwargs):
+            client = StompClient(http, headers, probe_tokens=probes, **kwargs)
+            stack.callback(client.close)
+            return client
+
+        def token():
+            value = "contract-ready-" + secrets.token_hex(20)
+            probes.add(value)
+            return value
+
+        def connect(http, headers=None, **kwargs):
+            client = new(http, headers, **kwargs)
+            client.subscribe(updates=False)
+            probe = token()
+            if (headers or {}).get("x-clipcascade-no-self-echo") != "true":
+                client.send_probe(probe)
+                client.await_probe(probe)
+            else:
+                witness = new(http)
+                witness.subscribe(updates=False)
+                witness.send_probe(probe)
+                witness.await_probe(probe)
+                forward = token()
+                client.send_probe(forward)
+                witness.await_probe(forward)
+                reply = token()
+                witness.send_probe(reply)
+                client.await_probe(reply)
+                witness.close()
+            return client
+        yield connect

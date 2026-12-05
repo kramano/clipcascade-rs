@@ -19,8 +19,12 @@ from runner_support import interrupted, stop_server, verify_test_report
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, help="Override local path; the pinned checksum is still required")
-    parser.add_argument("--http-only", action="store_true",
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
                         help="Run only the shared HTTP contract (no WebSocket or harness tests)")
+    selection.add_argument("--suite", choices=("http", "legacy", "all", "regressions"), default="all",
+                           help="all: shared contract + harness, including CCB1/updates; "
+                                "regressions: correct behavior that pinned Java fails")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupted)
     root = ROOT
@@ -47,7 +51,7 @@ def main():
                 "repository": reference["repository"], "provenance_note": reference["note"],
                 "base_url": base, "java": subprocess.check_output(["java", "-version"],
                 stderr=subprocess.STDOUT, text=True, env=env).strip(),
-                "profile": "p2s-memory-sessions", "suite": "http" if args.http_only else "all",
+                "profile": "p2s-memory-sessions", "suite": args.suite,
                 "settings": {key: value for key, value in env.items()
                              if key.startswith("CC_") and key != "CC_TEST_ADMIN_PASSWORD"}}
     (reports / "java-reference.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -71,8 +75,10 @@ def main():
                         if time.monotonic() >= deadline:
                             raise TimeoutError(f"Java startup timed out; see {reports / 'java-server.log'}")
                         time.sleep(0.25)
-                selection = ["tests/contract", "-m", "http"] if args.http_only else [
+                selection = ["tests/contract", "-m", args.suite] if args.suite != "all" else [
                     "tests/contract", "tests/harness"]
+                if args.suite == "regressions":
+                    selection = ["tests/regressions"]
                 result = subprocess.run([sys.executable, "-m", "pytest", *selection,
                                        "--base-url", base, "--profile", "p2s-memory-sessions",
                                        "--junitxml", str(reports / "java.xml"), "-q"],

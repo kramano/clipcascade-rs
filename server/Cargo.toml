@@ -9,11 +9,13 @@ publish = false
 vstd = "=0.0.0-2026-11-29-0413"
 argon2 = "=0.6.0"
 hex = "=0.4.3"
-axum = "=0.8.9"
+axum = { version = "=0.8.9", features = ["ws"] }
+bytes = "1"
+futures-util = { version = "0.3", features = ["sink"] }
 axum-login = { version = "=0.19.0", default-features = false }
 axum-tower-sessions-csrf = { version = "=0.1.4", default-features = false }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["arbitrary_precision", "raw_value"] }
 serde_urlencoded = "0.7"
 sha3 = "=0.12.0"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
@@ -24,6 +26,7 @@ tower-sessions = "=0.15.0"
 tower-sessions-moka-store = "=0.16.0"
 
 [dev-dependencies]
+tokio = { version = "=1.54.1", features = ["test-util"] }
 proptest = "=1.12.0"
 tempfile = "3"
 tower = { version = "=0.5.3", features = ["util"] }

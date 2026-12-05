@@ -14,7 +14,7 @@
 `server/src/state.rs` владеет историей входов, соединений и подписок, выполняет
 синхронные переходы, строит снимок для selector и возвращает `Deliver`/`Close`.
 Чистая проверка актуальности эффекта относится к текущему состоянию ядра;
-его исполнение принадлежит будущему адаптеру.
+его исполнение принадлежит `delivery.rs` с отдельной границей допуска записи.
 
 Исполняемый код и спецификации Verus находятся в тех же файлах; отдельной
 доказанной копии алгоритма нет. Runtime/property-based тесты располагаются
@@ -33,8 +33,13 @@
 | `http` | HTTP-маршруты, HTML, CSRF/form-адаптер, библиотечные сессии, реализовано |
 | `server/migrations/` | SQLite-схема пользователей и credential version, исполняется SQLx |
 | `server/assets/` | браузерная форма: js-sha3 и небольшой login adapter |
-| `stomp` | framing, протокол и destinations, ещё не реализовано |
-| `relay` | сетевые writer/доставка, capabilities, CCB1, ещё не реализовано |
+| `stomp` | bounded byte framing/encoding и версии 1.0/1.1/1.2 |
+| `websocket` | handshake, команды legacy STOMP, heartbeat и destinations |
+| `legacy` | JSON envelope и нормализация внешних размеров |
+| `delivery` | ограниченные writer-очереди, effects, admission gate и cleanup |
+
+CCB1/capabilities/recipient updates ещё не реализованы. Новые бинарные модули
+не входят в Verus proof target; [сетевой контракт](legacy-websocket.md).
 
 Пустые модули и фиктивные тесты не создаются. Rust unit-тесты размещаются рядом
 с кодом; внутренние интеграционные тесты — в `server/tests/`. HTTP/auth-сценарии
@@ -51,7 +56,9 @@ upstream и внутренние Rust-тесты не попадают в Python
 `tools/` содержит управление эталоном и стендом. В сценариях нет адаптации
 под Java или Rust. `run_reference.py --http-only` и `run_rust.py --http-only`
 поднимают одноразовые экземпляры и выбирают один `tests/contract -m http`;
-полный Java-набор остаётся доступен без флага. Тот же HTTP-контракт можно
+`--suite legacy` выбирает общий сетевой legacy-поднабор, `--suite all`
+сохраняет расширенный Java-набор. `--suite regressions` отдельно воспроизводит
+два дефекта Java negotiation и проверяет правильное поведение Rust. Тот же HTTP-контракт можно
 вызывать по URL через pytest. WebSocket-тесты этим subset не запускаются.
 
 `tools/verify_verus.py` устанавливает закреплённый Verus и проверяет библиотечный

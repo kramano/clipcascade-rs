@@ -13,12 +13,17 @@ use std::{
     time::Duration,
 };
 
+use crate::delivery::{
+    Authorization, Network, OpenedSocket, Socket, SocketHandle, SocketId, Ticket,
+};
+use bytes::Bytes;
+
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use axum_login::{AuthUser, AuthnBackend};
-use clipcascade_server::state::{AuthEventId, Core, LoginId, UserId};
+use clipcascade_server::state::{AuthEventId, Core, UserId};
 use sha3::{Digest, Sha3_512};
 use sqlx::{ConnectOptions, Row, SqlitePool, sqlite::SqliteConnectOptions};
 use tokio::{
@@ -39,6 +44,8 @@ pub enum Error {
     Password,
     #[error("authentication service is closed")]
     Closed,
+    #[error("socket belongs to another server instance")]
+    ForeignSocket,
     #[error("authentication identity space exhausted")]
     Exhausted,
     #[error("empty database requires valid bootstrap credentials")]
@@ -131,6 +138,7 @@ struct VerifiedAccount(Account);
 
 struct Registry {
     core: Core,
+    network: Network,
     accounts: HashMap<u64, Account>,
     // Java's deleted user info also prevents reuse during the running instance.
     reserved_names: HashSet<String>,
@@ -143,6 +151,7 @@ impl Registry {
     fn new(accounts: HashMap<u64, Account>, ttl: Duration) -> Self {
         Self {
             core: Core::default(),
+            network: Network::default(),
             reserved_names: accounts
                 .values()
                 .map(|a| a.username.to_uppercase())
@@ -175,6 +184,25 @@ impl Registry {
         Ok(self.current_user(id.0, now))
     }
 
+    /// WebSocket traffic cannot renew the HTTP store's inactivity deadline.
+    /// It checks the existing Core login without cloning a user or touching TTL.
+    fn login_is_current(&mut self, id: usize, now: Instant) -> bool {
+        let Some(deadline) = self.deadlines.get(&id) else {
+            return false;
+        };
+        if *deadline <= now {
+            self.revoke(id);
+            return false;
+        }
+        self.core.logins().get(id).is_some_and(|login| {
+            login.valid
+                && self
+                    .accounts
+                    .get(&login.user.0)
+                    .is_some_and(|account| account.enabled)
+        })
+    }
+
     fn current_user(&mut self, id: usize, now: Instant) -> Option<User> {
         let deadline = self.deadlines.get_mut(&id)?;
         if *deadline <= now {
@@ -200,12 +228,12 @@ impl Registry {
     }
 
     fn revoke(&mut self, id: usize) {
-        self.core.revoke_login(LoginId(id));
+        self.network.revoke_login(&mut self.core, id);
         self.deadlines.remove(&id);
     }
 
     fn revoke_account(&mut self, id: u64) {
-        self.core.revoke_user(UserId(id));
+        self.network.revoke_user(&mut self.core, id);
         self.deadlines
             .retain(|login, _| self.core.logins().get(*login).is_some_and(|row| row.valid));
     }
@@ -257,6 +285,15 @@ enum Command {
         password_hash: String,
         reply: Reply<Mutation>,
     },
+    SocketOpen(usize, Reply<Option<OpenedSocket>>),
+    SocketConnect(SocketId, bool, Option<u64>, Reply<bool>),
+    SocketSubscribe(SocketId, String, Reply<bool>),
+    SocketUnsubscribe(SocketId, String, Reply<bool>),
+    SocketPublish(SocketId, Bytes, Option<u64>, Reply<bool>),
+    SocketControl(SocketId, Bytes, bool, Reply<bool>),
+    SocketDisconnect(SocketId, Option<Reply<()>>),
+    SocketAdmit(SocketId, Authorization, Reply<Option<Ticket>>),
+    CloseSockets(Reply<()>),
     Stop(Reply<()>),
 }
 
@@ -333,6 +370,18 @@ impl Backend {
             tx,
             hash_slots: Arc::new(Semaphore::new(HASH_CONCURRENCY)),
         })
+    }
+
+    pub(crate) fn same_owner(&self, other: &Backend) -> bool {
+        self.tx.same_channel(&other.tx)
+    }
+
+    fn check_socket(&self, socket: &SocketHandle) -> Result<(), Error> {
+        if socket.belongs_to(self) {
+            Ok(())
+        } else {
+            Err(Error::ForeignSocket)
+        }
     }
 
     async fn request<T>(&self, command: impl FnOnce(Reply<T>) -> Command) -> Result<T, Error> {
@@ -455,6 +504,99 @@ impl Backend {
         self.request(|reply| Command::Revoke(login, reply)).await
     }
 
+    /// Reserve before upgrading so revocation closes sockets still awaiting CONNECT.
+    pub async fn open_socket(&self, login: usize) -> Result<Option<Socket>, Error> {
+        Ok(self
+            .request(|reply| Command::SocketOpen(login, reply))
+            .await?
+            .map(|opened| Socket::new(opened, self.clone())))
+    }
+
+    pub async fn connect_socket(
+        &self,
+        socket: &SocketHandle,
+        no_self_echo: bool,
+        receive_limit: Option<u64>,
+    ) -> Result<bool, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| {
+            Command::SocketConnect(socket.id(), no_self_echo, receive_limit, reply)
+        })
+        .await
+    }
+
+    pub async fn subscribe_socket(&self, socket: &SocketHandle, id: String) -> Result<bool, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketSubscribe(socket.id(), id, reply))
+            .await
+    }
+
+    pub async fn unsubscribe_socket(
+        &self,
+        socket: &SocketHandle,
+        id: String,
+    ) -> Result<bool, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketUnsubscribe(socket.id(), id, reply))
+            .await
+    }
+
+    pub async fn publish_socket(
+        &self,
+        socket: &SocketHandle,
+        body: Bytes,
+        size: Option<u64>,
+    ) -> Result<bool, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketPublish(socket.id(), body, size, reply))
+            .await
+    }
+
+    pub async fn queue_control(
+        &self,
+        socket: &SocketHandle,
+        bytes: Bytes,
+        close_after: bool,
+    ) -> Result<bool, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketControl(socket.id(), bytes, close_after, reply))
+            .await
+    }
+
+    pub async fn disconnect_socket(&self, socket: &SocketHandle) -> Result<(), Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketDisconnect(socket.id(), Some(reply)))
+            .await
+    }
+
+    pub(crate) fn disconnect_now(&self, id: SocketId) {
+        // The lease has already set its out-of-band close watch. If this bounded
+        // mailbox is full, owner reaping after the pending command observes it.
+        let _ = self.tx.try_send(Command::SocketDisconnect(id, None));
+    }
+
+    pub(crate) async fn admit_write(
+        &self,
+        socket: &SocketHandle,
+        authorization: Authorization,
+    ) -> Result<Option<Ticket>, Error> {
+        self.check_socket(socket)?;
+        self.request(|reply| Command::SocketAdmit(socket.id(), authorization, reply))
+            .await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn test_socket_absent(&self, id: SocketId) -> bool {
+        self.request(|reply| Command::SocketAdmit(id, Authorization::Control, reply))
+            .await
+            .unwrap()
+            .is_none()
+    }
+
+    pub async fn close_sockets(&self) -> Result<(), Error> {
+        self.request(Command::CloseSockets).await
+    }
+
     pub async fn shutdown(&self) -> Result<(), Error> {
         self.request(Command::Stop).await
     }
@@ -514,9 +656,11 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
             command = rx.recv() => match command { Some(command) => command, None => break },
             _ = sweep.tick() => {
                 registry.expire(Instant::now());
+                registry.network.reap(&mut registry.core);
                 continue;
             }
         };
+        registry.network.reap(&mut registry.core);
         match command {
             Command::Snapshot(username, reply) => {
                 let _ = reply.send(Ok(registry.account_named(&username).cloned()));
@@ -565,15 +709,101 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                     change_password(&pool, &mut registry, actor, target, password_hash).await,
                 );
             }
+            Command::SocketOpen(login, reply) => {
+                let opened = registry
+                    .current_user(login, Instant::now())
+                    .and_then(|user| registry.network.open(login, user.account_id));
+                let id = opened.as_ref().map(|socket| socket.id);
+                if reply.send(Ok(opened)).is_err()
+                    && let Some(id) = id
+                {
+                    registry.network.disconnect(&mut registry.core, id);
+                }
+            }
+            Command::SocketConnect(id, no_self_echo, limit, reply) => {
+                let current = socket_current(&mut registry, id);
+                let accepted = current
+                    && registry
+                        .network
+                        .connect(&mut registry.core, id, no_self_echo, limit);
+                let _ = reply.send(Ok(accepted));
+            }
+            Command::SocketSubscribe(id, external, reply) => {
+                let current = socket_current(&mut registry, id);
+                let accepted =
+                    current && registry.network.subscribe(&mut registry.core, id, external);
+                let _ = reply.send(Ok(accepted));
+            }
+            Command::SocketUnsubscribe(id, external, reply) => {
+                let current = socket_current(&mut registry, id);
+                let accepted = current
+                    && registry
+                        .network
+                        .unsubscribe(&mut registry.core, id, &external);
+                let _ = reply.send(Ok(accepted));
+            }
+            Command::SocketPublish(id, body, size, reply) => {
+                let current = socket_current(&mut registry, id);
+                let accepted =
+                    current && registry.network.publish(&mut registry.core, id, body, size);
+                let _ = reply.send(Ok(accepted));
+            }
+            Command::SocketControl(id, bytes, close_after, reply) => {
+                let current = socket_current(&mut registry, id);
+                let accepted = current
+                    && registry
+                        .network
+                        .control(&mut registry.core, id, bytes, close_after);
+                let _ = reply.send(Ok(accepted));
+            }
+            Command::SocketDisconnect(id, reply) => {
+                registry.network.disconnect(&mut registry.core, id);
+                if let Some(reply) = reply {
+                    let _ = reply.send(Ok(()));
+                }
+            }
+            Command::SocketAdmit(id, authorization, reply) => {
+                // Check both endpoints without renewing an expired sender simply
+                // because one of its old messages reached a recipient writer.
+                registry.expire(Instant::now());
+                let current = socket_current(&mut registry, id);
+                let ticket = current
+                    .then(|| {
+                        let target = registry.network.login(id)?;
+                        let mut expires_at = *registry.deadlines.get(&target)?;
+                        if let Authorization::Delivery { delivery, .. } = authorization {
+                            expires_at =
+                                expires_at.min(*registry.deadlines.get(&delivery.sender_login.0)?);
+                        }
+                        registry
+                            .network
+                            .admit(&registry.core, id, authorization, expires_at)
+                    })
+                    .flatten();
+                let _ = reply.send(Ok(ticket));
+            }
+            Command::CloseSockets(reply) => {
+                registry.network.close_all(&mut registry.core);
+                let _ = reply.send(Ok(()));
+            }
             Command::Stop(reply) => {
                 rx.close();
+                registry.network.close_all(&mut registry.core);
                 pool.close().await;
                 let _ = reply.send(Ok(()));
                 return;
             }
         }
     }
+    registry.network.close_all(&mut registry.core);
     pool.close().await;
+}
+
+fn socket_current(registry: &mut Registry, id: SocketId) -> bool {
+    registry
+        .network
+        .login(id)
+        .is_some_and(|login| registry.login_is_current(login, Instant::now()))
 }
 
 async fn create(

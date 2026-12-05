@@ -17,12 +17,14 @@ TOOLS = Path(__file__).resolve().parents[2] / "tools"
 
 @pytest.mark.parametrize("runner_name", ["run_reference", "run_rust"])
 @pytest.mark.parametrize("outcome", ["passed", "pytest-failed", "skipped", "crashed", "forced-kill"])
-def test_runner_result_and_teardown(monkeypatch, tmp_path, runner_name, outcome):
+@pytest.mark.parametrize("suite", ["http", "legacy", "all", "regressions"])
+def test_runner_result_and_teardown(monkeypatch, tmp_path, runner_name, outcome, suite):
     monkeypatch.syspath_prepend(str(TOOLS))
     runner = importlib.import_module(runner_name)
     support = importlib.import_module("runner_support")
     monkeypatch.setattr(runner, "ROOT", tmp_path)
-    monkeypatch.setattr(sys, "argv", [runner_name, "--http-only"])
+    arguments = ["--http-only"] if suite == "http" else ["--suite", suite]
+    monkeypatch.setattr(sys, "argv", [runner_name, *arguments])
     monkeypatch.setenv("PYTEST_ADDOPTS", "-k test_public_liveness")
     signals = {}
     monkeypatch.setattr(signal, "signal", lambda signum, handler: signals.update({signum: handler}))
@@ -78,7 +80,12 @@ def test_runner_result_and_teardown(monkeypatch, tmp_path, runner_name, outcome)
         if "pytest" not in command:
             return SimpleNamespace(returncode=0)
         assert "PYTEST_ADDOPTS" not in _kwargs["env"], "Inherited filter silently reduces the suite"
-        assert command[3:6] == ["tests/contract", "-m", "http"]
+        if suite == "all":
+            assert command[3:5] == ["tests/contract", "tests/harness"]
+        elif suite == "regressions":
+            assert command[3] == "tests/regressions"
+        else:
+            assert command[3:6] == ["tests/contract", "-m", suite]
         report = Path(command[command.index("--junitxml") + 1])
         status = "<skipped/>" if outcome == "skipped" else ""
         report.write_text(f"<testsuites><testsuite><testcase>{status}</testcase></testsuite></testsuites>")
@@ -120,6 +127,7 @@ def test_runner_result_and_teardown(monkeypatch, tmp_path, runner_name, outcome)
     assert not Path(launched["cwd"]).exists(), "Temporary database and credential directory survived"
     report = next((tmp_path / "reports").glob("*/*-*.json"))
     metadata = json.loads(report.read_text())
+    assert metadata["suite"] == suite
     assert metadata["server_stopped"]
     assert metadata["shutdown_clean"] == (outcome not in ("crashed", "forced-kill"))
 

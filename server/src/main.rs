@@ -1,8 +1,12 @@
 mod auth;
 mod config;
+mod delivery;
 mod http;
 #[cfg(test)]
 mod http_tests;
+mod legacy;
+mod stomp;
+mod websocket;
 
 use std::{future::IntoFuture, process::ExitCode, time::Duration};
 
@@ -50,6 +54,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         signal = shutdown_signal() => {
             signal?;
             grace_tx.send_replace(true);
+            // Seal upgrade registration and cancel all socket readers/writers
+            // before draining HTTP. In-flight handshakes cannot reopen a socket.
+            backend.close_sockets().await?;
             match tokio::time::timeout(HTTP_DRAIN_TIMEOUT, &mut server).await {
                 Ok(result) => result,
                 Err(_) => {

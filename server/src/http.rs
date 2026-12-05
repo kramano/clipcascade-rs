@@ -2,8 +2,10 @@
 use axum::{
     Form, Json, Router,
     body::{Body, to_bytes},
-    extract::{DefaultBodyLimit, Query, Request, State, rejection::JsonRejection},
-    http::{HeaderValue, Method, StatusCode, header},
+    extract::{
+        DefaultBodyLimit, Query, Request, State, rejection::JsonRejection, ws::WebSocketUpgrade,
+    },
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{delete, get, post, put},
@@ -26,6 +28,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 #[derive(Clone)]
 struct Settings {
     max_mib: u32,
+    allowed_origins: String,
 }
 
 pub fn router(backend: Backend, config: &Config) -> Router {
@@ -56,6 +59,7 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .route("/max-size", get(max_size))
         .route("/max-message-size", get(max_message_size))
         .route("/csrf-token", get(csrf_token))
+        .route("/clipsocket", get(clipsocket))
         .route("/admin/register-user", post(register_user))
         .route("/admin/delete-user", delete(delete_user))
         .route("/update-password", put(update_password))
@@ -70,7 +74,39 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .layer(middleware::from_fn(response_headers))
         .with_state(Settings {
             max_mib: config.max_message_size_mib,
+            allowed_origins: config.allowed_origins.clone(),
         })
+}
+
+async fn clipsocket(
+    auth: AuthSession,
+    State(settings): State<Settings>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if !crate::websocket::origin_allowed(&headers, &settings.allowed_origins) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    let backend = auth.backend().clone();
+    // Registration is serialized with revocation before handing ownership to
+    // Axum. A failed/cancelled upgrade drops the RAII socket registration.
+    let socket = match backend.open_socket(user.login_id).await {
+        Ok(Some(socket)) => socket,
+        Ok(None) => return StatusCode::FORBIDDEN.into_response(),
+        Err(_) => return internal_error(),
+    };
+    let limit = (u64::from(settings.max_mib) * 2 * 1024 * 1024)
+        .min(crate::websocket::MAX_FRAME_BYTES as u64) as usize;
+    ws.protocols(["v12.stomp", "v11.stomp", "v10.stomp"])
+        .read_buffer_size(16 * 1024)
+        .write_buffer_size(0)
+        .max_message_size(limit)
+        .max_frame_size(limit)
+        .max_write_buffer_size(limit + 64 * 1024)
+        .on_upgrade(move |transport| crate::websocket::serve(transport, backend, socket, limit))
 }
 
 fn redirect(location: &'static str) -> Response {
