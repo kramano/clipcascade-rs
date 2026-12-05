@@ -203,7 +203,7 @@ impl Registry {
         })
     }
 
-    fn current_user(&mut self, id: usize, now: Instant) -> Option<User> {
+    fn current_account(&mut self, id: usize, now: Instant) -> Option<&Account> {
         let deadline = self.deadlines.get_mut(&id)?;
         if *deadline <= now {
             self.revoke(id);
@@ -218,6 +218,11 @@ impl Registry {
             return None;
         }
         *deadline = now.checked_add(self.ttl)?;
+        Some(account)
+    }
+
+    fn current_user(&mut self, id: usize, now: Instant) -> Option<User> {
+        let account = self.current_account(id, now)?;
         Some(User {
             login_id: id,
             account_id: account.id,
@@ -710,9 +715,10 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 );
             }
             Command::SocketOpen(login, reply) => {
-                let opened = registry
-                    .current_user(login, Instant::now())
-                    .and_then(|user| registry.network.open(login, user.account_id));
+                let account = registry
+                    .current_account(login, Instant::now())
+                    .map(|account| account.id);
+                let opened = account.and_then(|account| registry.network.open(login, account));
                 let id = opened.as_ref().map(|socket| socket.id);
                 if reply.send(Ok(opened)).is_err()
                     && let Some(id) = id
