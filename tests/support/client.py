@@ -77,10 +77,12 @@ class Frame:
     body: bytes
 
 
-def unescape(value):
+def unescape(value, version="1.2"):
     output = []
     i = 0
-    replacements = {"n": "\n", "r": "\r", "c": ":", "\\": "\\"}
+    replacements = {"n": "\n", "c": ":", "\\": "\\"}
+    if version == "1.2":
+        replacements["r"] = "\r"
     while i < len(value):
         if value[i] == "\\":
             i += 1
@@ -93,15 +95,16 @@ def unescape(value):
     return "".join(output)
 
 
-def escape(value):
-    return str(value).replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n").replace(":", "\\c")
+def escape(value, version="1.2"):
+    value = str(value).replace("\\", "\\\\").replace("\n", "\\n").replace(":", "\\c")
+    return value.replace("\r", "\\r") if version == "1.2" else value
 
 
 def encode_frame(command, headers=None, body=b"", *, version="1.2", newline="\n"):
     headers = dict(headers or {})
     if body or command == "SEND":
         headers["content-length"] = str(len(body))
-    render = str if version == "1.0" or command in ("CONNECT", "CONNECTED") else escape
+    render = str if version == "1.0" or command in ("CONNECT", "CONNECTED") else lambda value: escape(value, version)
     lines = [command] + [f"{render(k)}:{render(v)}" for k, v in headers.items()]
     return (newline.join(lines) + newline * 2).encode() + body + b"\0"
 
@@ -116,14 +119,16 @@ class StompParser:
         frames = []
         while True:
             self.buffer = self.buffer.lstrip(b"\r\n")
-            # Header lines accept LF and CRLF; preserve body bytes untouched.
+            # 1.2 adds CRLF. In 1.0/1.1 a literal CR belongs to the header.
             offset = 0
             lines = []
             while True:
                 newline = self.buffer.find(b"\n", offset)
                 if newline < 0:
                     return frames
-                line = self.buffer[offset:newline].rstrip(b"\r")
+                line = self.buffer[offset:newline]
+                if self.version == "1.2" and line.endswith(b"\r"):
+                    line = line[:-1]
                 offset = newline + 1
                 if not line:
                     break
@@ -133,7 +138,7 @@ class StompParser:
             for line in lines[1:]:
                 key, value = line.split(":", 1)
                 if self.version != "1.0" and command not in ("CONNECT", "CONNECTED"):
-                    key, value = unescape(key), unescape(value)
+                    key, value = unescape(key, self.version), unescape(value, self.version)
                 headers.setdefault(key, value)
             if "content-length" in headers:
                 length = int(headers["content-length"])

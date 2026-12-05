@@ -32,6 +32,19 @@ def test_version_10_encoder_keeps_literal_backslashes():
         b"SEND\nx:a\\cb\ncontent-length:0\n\n\x00")
 
 
+def test_version_11_rejects_version_12_carriage_return_escape():
+    with pytest.raises(ValueError, match="Invalid STOMP escape"):
+        StompParser("1.1").feed(b"MESSAGE\nx:a\\rb\n\n\x00")
+    assert StompParser("1.2").feed(b"MESSAGE\nx:a\\rb\n\n\x00")[0].headers == {"x": "a\rb"}
+
+
+@pytest.mark.parametrize("version", ["1.0", "1.1"])
+def test_legacy_versions_preserve_literal_carriage_returns(version):
+    wire = b"MESSAGE\nx:a\rb\r\n\n\x00"
+    assert StompParser(version).feed(wire)[0].headers == {"x": "a\rb\r"}
+    assert encode_frame("MESSAGE", {"x": "a\rb\r"}, version=version) == wire
+
+
 @pytest.mark.parametrize("wire", [b"MESSAGE\ncontent-length:-1\n\nx\0", b"MESSAGE\ncontent-length:1\n\nxy"])
 def test_reject_invalid_length_or_terminator(wire):
     with pytest.raises(ValueError):
