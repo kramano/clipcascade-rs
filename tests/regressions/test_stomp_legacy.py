@@ -32,5 +32,3 @@ def test_version_10_subscribe_ignores_body(accounts, legacy_sockets):
                           b"ack:auto\ncontent-length:3\n\nx\x00y\x00")
     sender.send_json({"payload": "after ignored subscribe body"})
     assert json_message(sender)["payload"] == "after ignored subscribe body"
-
-

@@ -11,8 +11,9 @@
 [verification.md](verification.md). 5 декабря добавлен HTTP-сервер с аутентификацией,
 SQLite, сессиями в памяти и связью с Core. Его endpoints и границы —
 [http-auth.md](http-auth.md). Авторизованный WebSocket/STOMP legacy теперь реализован;
-[контракт и ограничения](legacy-websocket.md), [фактические проверки](legacy-websocket-results.md).
-внутренние доказательства не означают прохождение сетевого контракта.
+[контракт и ограничения](legacy-websocket.md), [исходные проверки](legacy-websocket-results.md),
+[независимое review и исправления](legacy-websocket-review.md).
+Внутренние доказательства не означают прохождение сетевого контракта.
 
 Ядро публикует legacy JSON только через авторитетное состояние, отзывает входы
 и возвращает `Deliver`/`Close` с идентичностью подключения. Его проверка
@@ -30,7 +31,7 @@ recipient updates и CCB1; Rust реализует HTTP и legacy JSON WebSocket
 Единственный поддерживаемый профиль пока задан как default; другие значения
 pytest отклоняет. Адаптеры настраивают соответствующие параметры при запуске.
 В Rust metadata задаёт базовый размер, WebSocket/STOMP wire limit учитывает
-2× overhead и отдельный hard cap16MiB; HTTP body limit64KiB сохранён.
+2× overhead и отдельный hard cap 16 MiB; HTTP body limit 64 KiB сохранён.
 
 Тесты получают URL и credentials, взаимодействуют только по HTTP/WebSocket,
 не импортируют сервер, не читают его БД и не имеют ветвлений Java/Rust.
@@ -38,7 +39,8 @@ pytest отклоняет. Адаптеры настраивают соотве�
 запускаются по URL Rust-сервера без изменения assertions. Marker `http` выбирает
 51 HTTP cases; 11 WebSocket-сценариев остаются вне этого этапа и не выдаются
 за пройденные на Rust. Новый marker `legacy` выбирает независимый legacy-набор
-без recipient updates; `regressions` — два намеренных исправления Java negotiation.
+без recipient updates; `regressions` — шесть проверок намеренных отличий от Java:
+negotiation и правила старых версий STOMP.
 
 Использовать только одноразовые тестовые серверы. Fixtures создают собственные
 аккаунты `contract_*`, закрывают сокеты и удаляют аккаунты в teardown. В Java
@@ -108,10 +110,13 @@ Rust: **40 passed, 11 deselected**,
 
 ## Границы первого набора
 
-Текущий legacy-набор проверяет явное согласование1.0/1.1/1.2, escapes,
+Текущий legacy-набор проверяет явное согласование 1.0/1.1/1.2, escapes,
 frame boundaries и outgoing heartbeat. Java молчит при отсутствии accept-version
 и при неподдержанной версии; отдельные regressions сохраняют правильные assertions
-(fallback1.0 и ERROR+close), без xfail/skip/веток по языку. Rust их проходит.
+(fallback 1.0 и ERROR+close для CONNECT/STOMP), без xfail/skip/веток по языку.
+Ещё три регрессии проверяют literal CR в headers 1.0/1.1 и игнорируемое тело
+SUBSCRIBE 1.0: Java их отклоняет, Rust сохраняет правильное поведение.
+Rust проходит все шесть регрессий; подробности — в отчёте review.
 
 Это начальный контракт, не полное покрытие API. Пока не проверяются P2P/WebRTC,
 персистентные сессии и рестарт, внешний брокер, CAPTCHA/регистрация, полная

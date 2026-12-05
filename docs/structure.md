@@ -58,7 +58,7 @@ upstream и внутренние Rust-тесты не попадают в Python
 поднимают одноразовые экземпляры и выбирают один `tests/contract -m http`;
 `--suite legacy` выбирает общий сетевой legacy-поднабор, `--suite all`
 сохраняет расширенный Java-набор. `--suite regressions` отдельно воспроизводит
-два дефекта Java negotiation и проверяет правильное поведение Rust. Тот же HTTP-контракт можно
+шесть случаев ошибок Java negotiation/старых версий STOMP и проверяет правильное поведение Rust. Тот же HTTP-контракт можно
 вызывать по URL через pytest. WebSocket-тесты этим subset не запускаются.
 
 `tools/verify_verus.py` устанавливает закреплённый Verus и проверяет библиотечный

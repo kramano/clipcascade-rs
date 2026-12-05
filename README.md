@@ -44,7 +44,7 @@ server/
   tests/state.rs             сценарии и независимая модель последовательностей
 tests/
   contract/                 общий HTTP, legacy STOMP и расширенный P2S контракт
-  regressions/              правильная negotiation при двух дефектах Java
+  regressions/              negotiation и правила старых версий STOMP при дефектах Java
   support/                  независимый HTTP/STOMP-клиент и fixtures
   harness/                  независимые проверки клиента, выбора subsets и runners
   conftest.py               регистрация общего pytest-плагина
@@ -186,7 +186,7 @@ bootstrap-пароль в файле `0600` внутри приватного в
 .venv/bin/python tools/run_reference.py --suite legacy
 .venv/bin/python tools/run_rust.py --suite legacy
 .venv/bin/python tools/run_rust.py --suite regressions
-# Java --suite regressions воспроизводит два известных протокольных дефекта.
+# Java --suite regressions воспроизводит шесть случаев протокольных дефектов.
 ```
 
 Для самостоятельного запуска задайте `CLIPCASCADE_BIND`,
@@ -235,7 +235,7 @@ Fixtures создают пользователей `contract_*` и удаляю�
 Общие тесты развиваются на Python + pytest + Hypothesis с независимой моделью
 протокола и воспроизводимыми сценариями. Внутри Rust выбраны proptest и cargo-fuzz.
 Внешний набор содержит 51 HTTP, 58 legacy WebSocket и 11 расширенных
-WebSocket cases; 53 harness-проверки и 2 отдельные регрессии Java negotiation.
+WebSocket cases; 56 harness-проверок и 6 отдельных регрессий Java negotiation/старых версий.
 HTTP и legacy subsets запускаются независимо на двух реализациях. Сохранены
 9 конкретных Rust-сценариев selector и 4 property-based проверки по 512 случаев, а также
 6 сценариев переходов и 256 генерируемых последовательностей команд. Внешние Hypothesis
