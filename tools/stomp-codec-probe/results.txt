@@ -1,0 +1,38 @@
+case | stomp-parser 0.8.0 | iridium-stomp 0.6.0 (max=1024)
+connect-1.0 | ERROR | CONNECT headers=[("login", "u"), ("passcode", "p")] body=[] remaining=0
+connect-1.1 | CONNECT versions=StompVersions([V1_0, V1_1]) login=None | CONNECT headers=[("accept-version", "1.0,1.1"), ("host", "localhost")] body=[] remaining=0
+connect-1.2 | CONNECT versions=StompVersions([V1_2]) login=None | STOMP headers=[("accept-version", "1.2"), ("host", "localhost")] body=[] remaining=0
+connect-unsupported-version | CONNECT versions=StompVersions([Unknown("9.9")]) login=None | CONNECT headers=[("accept-version", "9.9"), ("host", "localhost")] body=[] remaining=0
+connect-literal-backslash | CONNECT versions=StompVersions([V1_2]) login=Some("a\\n") | CONNECT headers=[("accept-version", "1.2"), ("host", "localhost"), ("login", "a\n")] body=[] remaining=0
+connect-literal-colon | ERROR | CONNECT headers=[("accept-version", "1.2"), ("host", "localhost"), ("login", "a:b")] body=[] remaining=0
+lf | SEND dest=Left("/app/cliptext") body=[97] | SEND headers=[("destination", "/app/cliptext")] body=[97] remaining=0
+crlf | SEND dest=Left("/app/cliptext") body=[97] | ERROR
+escapes-1.2 | SEND dest=Right("a:b\nc\rd\\") body=[120] | SEND headers=[("destination", "a:b\nc\rd\\")] body=[120] remaining=0
+undefined-r-escape-1.1 | SEND dest=Right("a\r") body=[120] | SEND headers=[("destination", "a\r")] body=[120] remaining=0
+literal-backslash-1.0 | ERROR | ERROR
+repeated-header-first-wins | SEND dest=Left("second") body=[120] | SEND headers=[("destination", "first"), ("destination", "second")] body=[120] remaining=0
+partial | ERROR | INCOMPLETE
+two-frames | SEND dest=Left("first") body=[97, 0, 83, 69, 78, 68, 10, 100, 101, 115, 116, 105, 110, 97, 116, 105, 111, 110, 58, 115, 101, 99, 111, 110, 100, 10, 10, 98] | SEND headers=[("destination", "first")] body=[97] remaining=27
+unicode-byte-length | SEND dest=Left("/app/cliptext") body=[195, 169, 240, 159, 153, 130] | SEND headers=[("destination", "/app/cliptext"), ("content-length", "6")] body=[195, 169, 240, 159, 153, 130] remaining=0
+length-too-short | SEND dest=Left("/app/cliptext") body=[97, 98, 99] | ERROR
+binary-nul | SEND dest=Left("/app/cliptext") body=[255, 0, 254] | SEND headers=[("destination", "/app/cliptext"), ("content-length", "3")] body=[255, 0, 254] remaining=0
+nul-without-length | SEND dest=Left("/app/cliptext") body=[97, 0, 98] | SEND headers=[("destination", "/app/cliptext")] body=[97] remaining=2
+heartbeat-lf | ERROR | HEARTBEAT remaining=0
+heartbeat-crlf | ERROR | HEARTBEAT remaining=0
+invalid-escape | ERROR | ERROR
+invalid-header-utf8 | ERROR | ERROR
+invalid-length | ERROR | ERROR
+overflow-length | ERROR | ERROR
+noncanonical-length | SEND dest=Left("a") body=[120] | SEND headers=[("destination", "a"), ("content-length", "+1")] body=[120] remaining=0
+case-sensitive-length | SEND dest=Left("a") body=[120] | INCOMPLETE
+empty-header-value | ERROR | SEND headers=[("destination", "a"), ("x", "")] body=[120] remaining=0
+missing-command | ERROR |  headers=[] body=[120] remaining=0
+disconnect-no-receipt | ERROR | DISCONNECT headers=[] body=[] remaining=0
+subscribe-1.0-no-id | ERROR | SUBSCRIBE headers=[("destination", "/user/queue/cliptext")] body=[] remaining=0
+repeated-length-first-wins | SEND dest=Left("a") body=[120] | SEND headers=[("destination", "a"), ("content-length", "1"), ("content-length", "3")] body=[120] remaining=0
+invalid-terminator | ERROR | ERROR
+bounded-complete | SEND dest=Left("a") body=[120, 120, 120, 120, 120, 120, 120, ... (5150 result chars) | ERROR
+bounded-input | ERROR | ERROR
+iridium arbitrary two-chunk splits: 64 passed
+iridium CONNECTED encoding (colon must stay literal): "CONNECTED\nserver:example\\c1\n\n\0"
+stomp-parser SEND encoding (colon escape and length required): [83, 69, 78, 68, 10, 100, 101, 115, 116, 105, 110, 97, 116, 105, 111, 110, 58, 97, 58, 98, 10, 10, 255, 0, 254, 0]
