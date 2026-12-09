@@ -18,7 +18,7 @@ use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::Cookie};
 use tower_sessions_moka_store::MokaStore;
 
 use crate::{
-    auth::{Backend, Credentials, Mutation, trim_login_username},
+    auth::{Backend, Credentials, LogoutResult, LogoutScope, Mutation, trim_login_username},
     config::Config,
 };
 
@@ -61,6 +61,9 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .route("/csrf-token", get(csrf_token))
         .route("/clipsocket", get(clipsocket))
         .route("/clipbinary/recipients", get(recipients))
+        .route("/logout-session", delete(logout_sessions))
+        .route("/admin/logout-user-session", delete(logout_user_sessions))
+        .route("/admin/logout-all-sessions", delete(logout_all_sessions))
         .route("/admin/register-user", post(register_user))
         .route("/admin/delete-user", delete(delete_user))
         .route("/update-password", put(update_password))
@@ -523,4 +526,42 @@ async fn admin_update_password(
         "Password updated successfully",
         "Invalid user or password",
     )
+}
+
+async fn logout_scope(auth: AuthSession, scope: LogoutScope) -> Response {
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    match auth.backend().logout_sessions(user.login_id, scope).await {
+        Ok(LogoutResult::LoggedOut(message)) => (StatusCode::OK, message).into_response(),
+        Ok(LogoutResult::Unauthorized) => redirect("/login"),
+        Ok(LogoutResult::Forbidden) => (StatusCode::FORBIDDEN, "Forbidden").into_response(),
+        Ok(LogoutResult::InvalidUsername) => {
+            (StatusCode::BAD_REQUEST, "Invalid username").into_response()
+        }
+        Ok(LogoutResult::NotFound) => (StatusCode::BAD_REQUEST, "User not found").into_response(),
+        Err(_) => internal_error(),
+    }
+}
+
+async fn logout_sessions(auth: AuthSession) -> Response {
+    logout_scope(auth, LogoutScope::CurrentUser).await
+}
+
+async fn logout_all_sessions(auth: AuthSession) -> Response {
+    logout_scope(auth, LogoutScope::All).await
+}
+
+async fn logout_user_sessions(
+    auth: AuthSession,
+    payload: Result<Json<Username>, JsonRejection>,
+) -> Response {
+    let Ok(Json(payload)) = payload else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    logout_scope(
+        auth,
+        LogoutScope::User(payload.username.unwrap_or_default()),
+    )
+    .await
 }
