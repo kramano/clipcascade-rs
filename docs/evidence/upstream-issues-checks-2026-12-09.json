@@ -1,0 +1,613 @@
+{
+  "review_date": "2026-12-09",
+  "rust_base": "0bf1503e801264490c90752c806a11d1f704218f",
+  "tracked_code_test_diff_from_base": "empty",
+  "internal_tests": {
+    "command": "CARGO_TARGET_DIR=/private/tmp/clipcascade-upstream-issues-review/target-review cargo test --workspace --locked --offline --bins",
+    "passed": 108,
+    "failed": 0,
+    "ignored": 0,
+    "seconds": 36.53,
+    "evidence": "terminal output; no raw log retained"
+  },
+  "network_suites": [
+    {
+      "local_evidence_directory": "/private/tmp/clipcascade-upstream-issues-review/reports/rust-extended-frc15tjh",
+      "metadata": {
+        "binary": "clipcascade-rs",
+        "binary_sha256": "91adf8158a8db90ef8dfcc64690e871008dc28dac4141f09e3b1a6dece9e5bae",
+        "cargo_lock_sha256": "c96762f65b9a9122e0da2b509fbcdea770047790bb86c5c0a62c222057caa36a",
+        "source_commit": "0bf1503e801264490c90752c806a11d1f704218f",
+        "working_tree_dirty": true,
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "profile": "p2s-memory-sessions",
+        "suite": "extended",
+        "property_budget": "local",
+        "test_runtime": {
+          "python": "3.9.6 (default, Apr 30 2025, 02:07:17) \n[Clang 17.0.0 (clang-1700.0.13.5)]",
+          "hypothesis": "6.141.1"
+        },
+        "base_url": "http://127.0.0.1:49272",
+        "settings": {
+          "bind": "127.0.0.1:49272",
+          "max_message_size_mib": 1,
+          "cookie_secure": false,
+          "bootstrap_username": "admin"
+        },
+        "pytest_exit_code": 0,
+        "test_report": {
+          "tests": 84,
+          "failure": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "server_stopped": true,
+        "server_exit_code": 0,
+        "forced_kill": false,
+        "shutdown_clean": true
+      },
+      "test_cases": [
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_discovery_authenticated_empty_and_ready_membership",
+          "seconds": 1.138
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[None-False]",
+          "seconds": 1.181
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[ccb1-True]",
+          "seconds": 1.209
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[CCB1-False]",
+          "seconds": 1.187
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[ccb2-False]",
+          "seconds": 1.206
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[-False]",
+          "seconds": 1.208
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[ ccb1-False]",
+          "seconds": 1.191
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_capability_exact_value[ccb1,ccb2-False]",
+          "seconds": 1.208
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_recipient_updates_explicit_exact_opt_in[None-False]",
+          "seconds": 1.223
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_recipient_updates_explicit_exact_opt_in[1-True]",
+          "seconds": 0.683
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_recipient_updates_explicit_exact_opt_in[0-False]",
+          "seconds": 1.183
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_recipient_updates_explicit_exact_opt_in[true-False]",
+          "seconds": 1.207
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_recipient_updates_explicit_exact_opt_in[2-False]",
+          "seconds": 1.206
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_recipient_updates_explicit_exact_opt_in[ 1-False]",
+          "seconds": 1.202
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_capability_header_wins[ccb1-ccb2-True-1.0]",
+          "seconds": 1.207
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_capability_header_wins[ccb1-ccb2-True-1.1]",
+          "seconds": 1.209
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_capability_header_wins[ccb1-ccb2-True-1.2]",
+          "seconds": 1.213
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_capability_header_wins[ccb2-ccb1-False-1.0]",
+          "seconds": 1.187
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_capability_header_wins[ccb2-ccb1-False-1.1]",
+          "seconds": 1.185
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_capability_header_wins[ccb2-ccb1-False-1.2]",
+          "seconds": 1.204
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_updates_follow_subscription_lifecycle_and_isolate_users",
+          "seconds": 2.886
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_targeted_json_same_user_deduplicates_and_preserves_legacy_targets[False-False]",
+          "seconds": 3.367
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_targeted_json_same_user_deduplicates_and_preserves_legacy_targets[True-False]",
+          "seconds": 2.89
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_targeted_json_same_user_deduplicates_and_preserves_legacy_targets[True-True]",
+          "seconds": 3.397
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_numeric_target_aliases_reject_the_whole_publication[False]",
+          "seconds": 1.212
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_numeric_target_aliases_reject_the_whole_publication[True]",
+          "seconds": 1.204
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_target_header_requires_declared_sender_capability[None-False]",
+          "seconds": 1.713
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_target_header_requires_declared_sender_capability[None-True]",
+          "seconds": 1.687
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_target_header_requires_declared_sender_capability[ccb2-False]",
+          "seconds": 1.708
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_target_header_requires_declared_sender_capability[ccb2-True]",
+          "seconds": 1.721
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_target_list_rejects_whole_publish[empty-entry]",
+          "seconds": 1.212
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_target_list_rejects_whole_publish[comma]",
+          "seconds": 1.205
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_target_list_rejects_whole_publish[space]",
+          "seconds": 1.209
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_target_list_rejects_whole_publish[colon]",
+          "seconds": 1.197
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_target_list_rejects_whole_publish[long-id]",
+          "seconds": 1.216
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_target_list_rejects_whole_publish[257-ids]",
+          "seconds": 1.21
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_requires_nonempty_targets",
+          "seconds": 1.208
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[None-4-True]",
+          "seconds": 1.704
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[0-0-True]",
+          "seconds": 1.706
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[0-1-False]",
+          "seconds": 2.208
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[3-4-False]",
+          "seconds": 2.186
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[4-4-True]",
+          "seconds": 1.683
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[unlimited-9007199254740991-True]",
+          "seconds": 1.706
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[9007199254740991-9007199254740991-True]",
+          "seconds": 1.703
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[9007199254740992-4-True]",
+          "seconds": 1.686
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_receive_limit_uses_declared_content_bytes[invalid-4-True]",
+          "seconds": 1.684
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_independent_frames_split_coalesced_and_opaque[1.0]",
+          "seconds": 1.76
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_independent_frames_split_coalesced_and_opaque[1.1]",
+          "seconds": 1.71
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_binary_independent_frames_split_coalesced_and_opaque[1.2]",
+          "seconds": 1.701
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000002_0]",
+          "seconds": 1.186
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000002_1]",
+          "seconds": 1.184
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[434342310000004b0]",
+          "seconds": 1.206
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[434342310000004a0]",
+          "seconds": 1.207
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000035]",
+          "seconds": 1.2
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000049]",
+          "seconds": 1.184
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000057]",
+          "seconds": 1.213
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[434342310000004a1]",
+          "seconds": 1.209
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[434342310000004a2]",
+          "seconds": 1.206
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[434342310000004b1]",
+          "seconds": 1.196
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[434342310000005e]",
+          "seconds": 1.208
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423000000002]",
+          "seconds": 1.202
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[43434231000000]",
+          "seconds": 1.206
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100010001]",
+          "seconds": 1.201
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[43434231ffffffff]",
+          "seconds": 1.205
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000010]",
+          "seconds": 1.219
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_invalid_ccb1_never_reaches_recipient[4343423100000001]",
+          "seconds": 1.206
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_stale_target_does_not_authorize_reconnected_or_unsubscribed_client",
+          "seconds": 2.452
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_logout_removes_only_revoked_login_from_updates",
+          "seconds": 1.211
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_full_snapshot_refreshes_without_clipboard_traffic",
+          "seconds": 20.18
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_envelope_length_boundary_is_bytes[65536-True]",
+          "seconds": 1.199
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_envelope_length_boundary_is_bytes[65537-False]",
+          "seconds": 1.205
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_transport_limit_is_independent_of_declared_size",
+          "seconds": 1.217
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_declared_binary_sender_does_not_need_receive_subscription[False]",
+          "seconds": 1.205
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_declared_binary_sender_does_not_need_receive_subscription[True]",
+          "seconds": 1.207
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_target_header_wins[1.0]",
+          "seconds": 1.711
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_target_header_wins[1.1]",
+          "seconds": 1.702
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_first_duplicate_target_header_wins[1.2]",
+          "seconds": 1.709
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_256_repeated_targets_deliver_once",
+          "seconds": 1.727
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_target_header_byte_limit_separate_from_count_limit[253-True]",
+          "seconds": 1.711
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_target_header_byte_limit_separate_from_count_limit[255-False]",
+          "seconds": 1.722
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_extra_surrogate_keys_preserve_original_bytes[root-high-surrogate]",
+          "seconds": 1.706
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_extra_surrogate_keys_preserve_original_bytes[root-low-surrogate]",
+          "seconds": 1.707
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_extra_surrogate_keys_preserve_original_bytes[metadata-high-surrogate]",
+          "seconds": 1.708
+        },
+        {
+          "class": "tests.contract.test_extended",
+          "name": "test_ccb1_extra_surrogate_keys_preserve_original_bytes[metadata-low-surrogate]",
+          "seconds": 1.709
+        }
+      ]
+    },
+    {
+      "local_evidence_directory": "/private/tmp/clipcascade-upstream-issues-review/reports/rust-regressions-rn3h7zzd",
+      "metadata": {
+        "binary": "clipcascade-rs",
+        "binary_sha256": "91adf8158a8db90ef8dfcc64690e871008dc28dac4141f09e3b1a6dece9e5bae",
+        "cargo_lock_sha256": "c96762f65b9a9122e0da2b509fbcdea770047790bb86c5c0a62c222057caa36a",
+        "source_commit": "0bf1503e801264490c90752c806a11d1f704218f",
+        "working_tree_dirty": true,
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "profile": "p2s-memory-sessions",
+        "suite": "regressions",
+        "property_budget": "local",
+        "test_runtime": {
+          "python": "3.9.6 (default, Apr 30 2025, 02:07:17) \n[Clang 17.0.0 (clang-1700.0.13.5)]",
+          "hypothesis": "6.141.1"
+        },
+        "base_url": "http://127.0.0.1:49997",
+        "settings": {
+          "bind": "127.0.0.1:49997",
+          "max_message_size_mib": 1,
+          "cookie_secure": false,
+          "bootstrap_username": "admin"
+        },
+        "pytest_exit_code": 0,
+        "test_report": {
+          "tests": 18,
+          "failure": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "server_stopped": true,
+        "server_exit_code": 0,
+        "forced_kill": false,
+        "shutdown_clean": true
+      },
+      "test_cases": [
+        {
+          "class": "tests.regressions.test_account_session_controls",
+          "name": "test_unknown_rename_is_a_client_error_without_side_effects[missing]",
+          "seconds": 0.674
+        },
+        {
+          "class": "tests.regressions.test_account_session_controls",
+          "name": "test_unknown_rename_is_a_client_error_without_side_effects[wrong-case]",
+          "seconds": 0.446
+        },
+        {
+          "class": "tests.regressions.test_account_session_controls",
+          "name": "test_rename_must_not_create_an_unaddressable_login[\\t]",
+          "seconds": 0.667
+        },
+        {
+          "class": "tests.regressions.test_account_session_controls",
+          "name": "test_rename_must_not_create_an_unaddressable_login[\\x00]",
+          "seconds": 0.667
+        },
+        {
+          "class": "tests.regressions.test_account_session_controls",
+          "name": "test_rename_must_not_create_an_unaddressable_login[\\r]",
+          "seconds": 0.667
+        },
+        {
+          "class": "tests.regressions.test_account_session_controls",
+          "name": "test_logout_wrong_case_is_rejected_instead_of_reporting_success",
+          "seconds": 0.445
+        },
+        {
+          "class": "tests.regressions.test_ccb1_envelope",
+          "name": "test_ccb1_header_is_one_complete_utf8_json_object[utf-8-{}]",
+          "seconds": 1.177
+        },
+        {
+          "class": "tests.regressions.test_ccb1_envelope",
+          "name": "test_ccb1_header_is_one_complete_utf8_json_object[utf-8-garbage]",
+          "seconds": 1.2
+        },
+        {
+          "class": "tests.regressions.test_ccb1_envelope",
+          "name": "test_ccb1_header_is_one_complete_utf8_json_object[utf-16-]",
+          "seconds": 1.204
+        },
+        {
+          "class": "tests.regressions.test_discovery_readiness",
+          "name": "test_http_discovery_contains_only_receive_ready_connections",
+          "seconds": 0.473
+        },
+        {
+          "class": "tests.regressions.test_protocol_partition_replay",
+          "name": "test_crlf_header_terminator_split[p2s-v1-crlf-split.json]",
+          "seconds": 1.177
+        },
+        {
+          "class": "tests.regressions.test_protocol_partition_replay",
+          "name": "test_crlf_header_terminator_split[p2s-v1-generated-crlf-split.json]",
+          "seconds": 3.601
+        },
+        {
+          "class": "tests.regressions.test_stomp_legacy",
+          "name": "test_literal_carriage_return_in_legacy_subscription_id[1.0]",
+          "seconds": 0.466
+        },
+        {
+          "class": "tests.regressions.test_stomp_legacy",
+          "name": "test_literal_carriage_return_in_legacy_subscription_id[1.1]",
+          "seconds": 0.445
+        },
+        {
+          "class": "tests.regressions.test_stomp_legacy",
+          "name": "test_version_10_subscribe_ignores_body",
+          "seconds": 0.446
+        },
+        {
+          "class": "tests.regressions.test_stomp_negotiation",
+          "name": "test_missing_accept_version_defaults_to_10",
+          "seconds": 0.447
+        },
+        {
+          "class": "tests.regressions.test_stomp_negotiation",
+          "name": "test_unsupported_version_is_rejected[CONNECT]",
+          "seconds": 0.446
+        },
+        {
+          "class": "tests.regressions.test_stomp_negotiation",
+          "name": "test_unsupported_version_is_rejected[STOMP]",
+          "seconds": 0.446
+        }
+      ]
+    }
+  ],
+  "parallel_branch_observations": {
+    "observed_utc": "2026-12-09 23:42 UTC",
+    "A": "e70b84b5c2a1de08bae3033865fae0000e4011fc",
+    "B": "34db1ecee11b75960748bc8ddf7f9cd85ecbcd0c",
+    "C": "65ed91dc4b86874f4196c23a57be3afa2e7b3535",
+    "scope": "read only; none included in reviewed baseline; tests not rerun"
+  },
+  "limitations": [
+    "Python 3.9.6 LibreSSL warning; local HTTP only",
+    "No Java/client/device/Verus rerun",
+    "Initial sandbox network install and loopback bind attempts aborted, then succeeded with reviewed escalation"
+  ]
+}
