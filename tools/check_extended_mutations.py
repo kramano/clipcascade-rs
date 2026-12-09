@@ -195,6 +195,7 @@ def main():
             runtime, runtime_info = run(["cargo", "test", "--manifest-path", str(checkout / "Cargo.toml"), "--locked", "--offline",
                 "-p", "clipcascade-rs", "--test", "extended_mutation_witness"], report / f"{name}-runtime.log", env)
             if runtime.returncode != 0:
+                print(runtime.stdout, file=sys.stderr, flush=True)
                 raise SystemExit(f"Mutant did not compile/show intended behavior: {name}; {report}")
             proof, proof_info = run([sys.executable, str(RUNNER), "--source", str(checkout / "server/src/lib.rs")], report / f"{name}-proof.log", env)
             if proof.returncode == 0 or not specific_proof_failure(proof.stdout, mutation["kind"], mutation["obligation"]):

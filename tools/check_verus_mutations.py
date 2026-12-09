@@ -94,6 +94,7 @@ def main():
                  "--locked", "--offline", "-p", "clipcascade-rs", "--test", "mutation_witness"],
                 report / f"{name}-runtime.log", env)
             if runtime.returncode != 0:
+                print(runtime.stdout, file=sys.stderr, flush=True)
                 raise SystemExit(f"Mutant did not compile/demonstrate its wrong behavior: {name}; {report}")
             proof, proof_info = run(
                 [sys.executable, str(RUNNER), "--source", str(checkout / "server/src/lib.rs")],

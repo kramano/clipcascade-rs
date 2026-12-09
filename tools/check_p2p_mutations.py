@@ -133,6 +133,7 @@ def main():
             witness_ran = re.search(
                 r"test p2p_mutation_witness::wrong_behavior_is_reachable \.\.\. ok", runtime.stdout)
             if runtime.returncode or not witness_ran:
+                print(runtime.stdout, file=sys.stderr, flush=True)
                 raise SystemExit(f"Runtime witness failed or was not executed: {name}; {report}")
             proof, proof_info = run([sys.executable, str(RUNNER), "--source", str(checkout / "server/src/lib.rs")],
                                    report / f"{name}-proof.log", env)

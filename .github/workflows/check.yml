@@ -37,6 +37,8 @@ jobs:
       - name: Install pinned tools
         run: |
           rustup show
+          # Offline mutation witnesses need dev-dependencies, not only cargo build's cache.
+          cargo fetch --locked
           python3 -m venv .venv
           .venv/bin/python -m pip install -r requirements-test.txt
           python3 tools/verify_verus.py --install
