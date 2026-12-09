@@ -1,6 +1,6 @@
 # Release preparation
 
-The prepared package/binary is `clipcascade-rs` version0.1.0, with Rust library name
+The prepared package/binary is `clipcascade-rs` version 0.1.0, with Rust library name
 `clipcascade_rs`. The intended repository is
 [github.com/kramano/clipcascade-rs](https://github.com/kramano/clipcascade-rs).
 Setting repository metadata does not create that repository or publish the crate.
@@ -54,7 +54,7 @@ full protocol/lifecycle/Verus/mutation checks. macOS is intentional: the harness
 includes a macOS-only resource-unit test and the runner rejects skipped tests.
 The workflow requires no publish secrets and performs no upload. A committed workflow
 is not evidence of successful hosted CI; inspect actual runs after GitHub publication.
-The checksum-pinned [checkout action](https://github.com/actions/checkout/tree/11bd71901bbe5b1630ceea73d27597364c9af683)
+The checksum-pinned [checkout action](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
 uses read-only permissions and does not retain credentials.
 
 ## Publication, as a separate authorized action

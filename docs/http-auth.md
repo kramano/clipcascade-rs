@@ -121,7 +121,7 @@ the supplied file.
 .venv/bin/python tools/run_rust.py --http-only
 ```
 
-The runner builds, creates a private temporary directory, random password/file0600,
+The runner builds, creates a private temporary directory, random password/file 0600,
 SQLite database and loopback listener, waits for health, tests and sends SIGTERM.
 It checks process exit/forced kill and removes database/secrets. Logs, JUnit and
 metadata remain under `reports/rust-http-*`; metadata includes binary/lockfile

@@ -35,7 +35,7 @@ next-command capacity cleanup without scheduling the writer.
 
 OpenedSocket also owns a Drop reservation guard between successful oneshot reply
 and Lease creation. Cancellation queues the exact ID; synchronous Socket::new
-transfers responsibility to Lease. Periodic20/60s full reap remains as backup,
+transfers responsibility to Lease. Periodic 20/60s full reap remains as backup,
 including abandoned receivers. Heartbeats/control refresh are not disabled.
 
 ## Cost and memory
@@ -61,7 +61,7 @@ logins. Socket-open user cap and disconnect user-budget cleanup remain global.
 Subscription lookup/readiness recomputation on unsubscribe scans subscription history,
 not publish/admission. Tombstones remain; these lifecycle paths are outside the stated bounds.
 
-Added memory: roughly8 bytes/live ID plus Vec capacity,24-byte Vec+8-byte user key
+Added memory: roughly 8 bytes/live ID plus Vec capacity, 24-byte Vec+8-byte user key
 per map entry plus table overhead; two machine words/live socket plus map overhead;
 one readiness byte/historical slot plus capacity; one Instant/LoginId per live login
 plus B-tree overhead. Pending-close set deduplicates IDs until next owner command.
@@ -81,13 +81,13 @@ Trust additionally includes standard vstd HashMap specs with primitive u64 keys,
 not custom Hash/Eq assumptions. Auth clocks, adapter map, queues/writer/network remain
 tested outside Verus.
 
-New generated checks use16 users×4 devices and64 sequences of up to 99 commands,
+New generated checks use 16 users×4 devices and 64 sequences of up to 99 commands,
 comparing indexes with full tables after every step. A simple independent global
 oracle checks all delivery kinds, foreign/stale/duplicate/unknown targets, lifecycle,
 capabilities and limits. Existing state/extension models remain.
 
-Deterministic scaling at 4/64/256/1024 connections yields exactly4 user-snapshot candidates
-and3 targeted candidates for the same request. Disconnecting foreign users leaves
+Deterministic scaling at 4/64/256/1024 connections yields exactly 4 user-snapshot candidates
+and 3 targeted candidates for the same request. Disconnecting foreign users leaves
 one bucket; final revoke leaves zero. Historical tables do not grow candidate counts.
 These are actual-path counts/loop analysis, not timing assertions or hardware
 instruction counts.

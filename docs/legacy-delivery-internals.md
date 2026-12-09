@@ -39,7 +39,7 @@ The double-ID term covers escaping; ID is capped at 256 bytes.
 
 These are outbound retained-message limits, not process memory limits. Input buffers,
 JSON parsing, temporary encoding, transport buffers, channel structures, allocator
-overhead and Core history are separate. At most1024 sockets/Backend and64/account,
+overhead and Core history are separate. At most 1024 sockets/Backend and 64/account,
 including pre-CONNECT, with 64 clipboard subscriptions/socket. These caps do not
 compact append-only identity history.
 
@@ -69,11 +69,11 @@ is made that clients see no bytes after the HTTP response.
 
 Close/revoke uses priority watch, not the data-queue tail. Ready/flush waits select
 it first and drop a stalled transport without waiting for close handshake. Writer's
-absolute10-second operation timeout includes ready, admission retries and flush;
+absolute 10-second operation timeout includes ready, admission retries and flush;
 it is not Java/Tomcat's no-progress timeout.
 
 Cancellation releases current frame, queue and permits. Last-handle RAII signals
-close/disconnect; a full mailbox is handled by owner reap. The60-second sweep also
+close/disconnect; a full mailbox is handled by owner reap. The 60-second sweep also
 reaps canceled open replies before RAII creation. Fully idle expiry waits for sweep
 and owner progress; admission is already prohibited at deadline. Shutdown forbids
 new upgrades and closes all registered sockets, including pre-CONNECT, before

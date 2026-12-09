@@ -58,7 +58,7 @@ client model. Identity history is not reclaimed.
 
 extensions.rs uses independent BTreeMap/BTreeSet intersections of live, ready,
 same-user, binary and requested sets, never production selectors/specs as oracle.
-It runs192 sequences of1–99 commands covering options, subscriptions, disconnect,
+It runs 192 sequences of 1–99 commands covering options, subscriptions, disconnect,
 fresh logins, generations, one/all revoke, saved snapshots and publications. Each
 step compares effects/discovery/control destinations and all saved token currentness.
 A matrix covers capabilities, JSON echo/CCB1 no-echo, duplicate/foreign/unknown/stale
@@ -81,7 +81,7 @@ aarch64-apple-darwin; runner uses --no-cheating.
 
 | Command | Stage result |
 | --- | --- |
-| python3 tools/verify_verus.py |93 verified,0 errors, exit 0|
+| python3 tools/verify_verus.py |93 verified, 0 errors, exit 0|
 | cargo test --test extensions --test state --test recipients --locked |24 passed:4+7+13|
 | cargo clippy --lib --test extensions --locked -- -D warnings |exit 0|
 | python3 tools/check_extended_mutations.py |13/13 runtime witnesses and intended proof failures|
@@ -90,8 +90,8 @@ aarch64-apple-darwin; runner uses --no-cheating.
 
 Reports: `reports/extended-mutations-3qfkgadm/summary.json`,
 `reports/verus-mutations-g2um7db1/summary.json`, `reports/state-mutations-8eip0554/summary.json`.
-Baseline 93/0; new mutants92 verified/1 error, exit 1 at relevant postconditions,
-completeness/discovery assertions or uniqueness invariants; all witnesses exited0.
+Baseline 93/0; new mutants 92 verified/1 error, exit 1 at relevant postconditions,
+completeness/discovery assertions or uniqueness invariants; all witnesses exited 0.
 These results do not substitute for [network validation](p2s-validation.md).
 
 ## Trusted boundary

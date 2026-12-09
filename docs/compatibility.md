@@ -9,15 +9,15 @@ capabilities and recipient updates. See [HTTP/auth](http-auth.md),
 ## Profile and test boundary
 
 The supported profile `p2s-memory-sessions` means P2S, built-in routing/broker,
-in-memory sessions,1 MiB message metadata and disabled signup. Rust wire limits allow
-2x overhead with 16 MiB hard cap; HTTP body cap64 KiB is separate. `--profile` selects
+in-memory sessions, 1 MiB message metadata and disabled signup. Rust wire limits allow
+2x overhead with 16 MiB hard cap; HTTP body cap 64 KiB is separate. `--profile` selects
 expectations, not external-process configuration; unknown profiles fail. Runners
 configure their disposable processes appropriately.
 
 Tests receive URL/credentials and use HTTP/WebSocket only: no implementation imports,
 server-database reads or Java/Rust branches. Launch differences belong in tools.
 Explicit markers/suites are http, legacy, extended and all; all also retains the
-original11 extended WebSocket cases and harness. Separate regressions assert correct
+original 11 extended WebSocket cases and harness. Separate regressions assert correct
 behavior broken by Java, without skip/xfail or weakened assertions.
 
 Only disposable instances are appropriate: fixtures create/delete contract_* users
@@ -58,7 +58,7 @@ separate boundaries.
 
 Positive expectations use deadlines. Extended fixtures confirm readiness by recipient
 updates; legacy fixtures use clipboard probes without opting into updates. Negative
-delivery windows are0.5s after positive confirmation, not proof of eternal silence.
+delivery windows are 0.5s after positive confirmation, not proof of eternal silence.
 A forbidden destination need not produce Java ERROR/close; require no unauthorized access.
 
 ## Historical HTTP evidence
@@ -68,22 +68,22 @@ A forbidden destination need not produce Java ERROR/close; require no unauthoriz
 .venv/bin/python tools/run_rust.py --http-only
 ```
 
-Both select tests/contract -m http. Before review on 2026-12-05, each passed40 cases,
+Both select tests/contract -m http. Before review on 2026-12-05, each passed 40 cases,
 11 deselected (Java reports/java-80zudbfu/java.xml; Rust reports/rust-http-7qalfe4j/rust.xml).
-After form/null/Unicode review additions, both passed51/51 without skips; see
+After form/null/Unicode review additions, both passed 51/51 without skips; see
 [HTTP review](http-auth-review.md). Newer counts belong to their own reports.
 
 ## Intentional deviations and limits
 
 Legacy review recorded six regressions passing Rust/failing Java: missing-version
-fallback1.0, unsupported-version ERROR/close through CONNECT and STOMP, internal
-literal CR in1.0/1.1 and ignored SUBSCRIBE1.0 body. Extended review adds readiness
+fallback 1.0, unsupported-version ERROR/close through CONNECT and STOMP, internal
+literal CR in 1.0/1.1 and ignored SUBSCRIBE 1.0 body. Extended review adds readiness
 and UTF-8 CCB1 boundary corrections; see [P2S review](p2s-review.md).
 
 Rust rejects registration/bootstrap names altered by login's edge U+0000..U+0020
 trim, because Java can create such accounts but cannot log into them. Router/backend
 regressions separately check this intentional fix; [details](http-auth-review.md#java-bugs-are-not-the-contract).
-Selected odd public responses, such as400 Forbidden for a particular admin operation,
+Selected odd public responses, such as 400 Forbidden for a particular admin operation,
 remain intentional compatibility choices. Changes require an explicit contract decision.
 
 Expectations come from pinned API/source and independent requirements, not automated

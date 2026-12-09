@@ -1,6 +1,6 @@
 # Review of codex/user-routing
 
-2026-12-09. Rechecked685597d..19dcbb2 against the client contract and actual
+2026-12-09. Rechecked 685597d..19dcbb2 against the client contract and actual
 Core→Network→owner→writer paths; prior passing reports were not treated as proof.
 Fixes were made on codex/user-routing; this review report preceded merge/push.
 
@@ -26,7 +26,7 @@ Another regression delays duplicate old-ID notifications until after replacement
 they must not delete replacement/foreign sockets or invalidate a fresh ticket.
 Command ordering, not random sleeps, controls the race.
 
-**Internal resolver hardening.** u64::parse accepted +2/+02 as2 despite exact-wire-ID
+**Internal resolver hardening.** u64::parse accepted +2/+02 as 2 despite exact-wire-ID
 requirements. This predated indexes. A direct Network witness reproduced it;
 leading plus is now rejected alongside leading zero. External requested_recipients
 already forbade plus, so no network authorization bypass was found. Shared JSON/CCB1
@@ -66,20 +66,20 @@ completeness/fairness and arbitrary async schedules are outside proof claims.
 
 | Check | Result |
 | --- | --- |
-| Cargo workspace |125 passed:2 library,99 binary,4extensions,13recipients,7 state|
+| Cargo workspace |125 passed:2 library, 99 binary, 4extensions, 13recipients, 7 state|
 | Format/strict Clippy |exit 0/exit 0|
-| Verus --no-cheating |99 verified,0 errors|
-| Mutations |23/23:8 state,13 extended,2 selector, each witness+intended proof failure|
+| Verus --no-cheating |99 verified, 0 errors|
+| Mutations |23/23:8 state, 13 extended, 2 selector, each witness+intended proof failure|
 | Shared HTTP/STOMP/extended |204 passed|
 | Harness in same run |73 passed|
 | Separate Rust regressions |10 passed|
 
-No skips/xfail. Both final servers stopped cleanly/no forced kill; all277 passed in
+No skips/xfail. Both final servers stopped cleanly/no forced kill; all 277 passed in
 234.36s. An earlier run interrupted while correcting invalid-syntax expectations
 is excluded. Cancellation witness failed before fix and passes with paused clocks.
 [Summary/source hashes](review-data/2026-12-09-user-routing/summary.json),
 [archive hashes](review-data/2026-12-09-user-routing/sha256.json); adjacent gzip logs
-include Cargo/Clippy/Verus/contracts/regressions, both initial witnesses and23 mutants.
+include Cargo/Clippy/Verus/contracts/regressions, both initial witnesses and 23 mutants.
 
 Commands: workspace cargo test/fmt/Clippy, verify_verus.py, three mutation runners,
 run_rust.py --suite all/regressions. Only loopback, disposable databases and synthetic

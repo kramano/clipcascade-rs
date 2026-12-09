@@ -13,8 +13,8 @@ See [contract](legacy-websocket.md), [budgets](legacy-delivery-internals.md) and
 | Runner/suite | Result | Local JUnit |
 | --- | --- | --- |
 | Java all |173 passed:58 legacy+51 HTTP+11old extended+53 harness|reports/java-jwqyquu6/java.xml|
-| Rust legacy |58 passed,62 deselected|reports/rust-legacy-z8f46gdb/rust.xml|
-| Rust http |51 passed,69 deselected|reports/rust-http-u_0y4bqi/rust.xml|
+| Rust legacy |58 passed, 62 deselected|reports/rust-legacy-z8f46gdb/rust.xml|
+| Rust http |51 passed, 69 deselected|reports/rust-http-u_0y4bqi/rust.xml|
 | Rust regressions |2 passed|reports/rust-regressions-o28ouwgh/rust.xml|
 | Java regressions |2 failed; negotiation defects|reports/java-tm5jgwlo/java.xml|
 
@@ -23,43 +23,43 @@ Legacy coverage includes versions/highest-common, LF/CRLF, lengths/duplicate hea
 partial/multiple frames/escapes, heartbeat/order, echo/limits/metadata, multiple
 logins/subscriptions, isolation, forbidden destinations/spoofed identity and
 logout/password/delete/pre-upgrade revocation. Probe exchanges establish readiness
-without updates; negative windows0.5s and positive heartbeat deadline45s are finite.
+without updates; negative windows 0.5s and positive heartbeat deadline 45s are finite.
 Original extended assertions remained and passed Java; Rust all was not claimed yet.
 
-Successful pytest runs had no failures/errors/skips. Rust exited0, JVM deliberate
-SIGTERM143, clean shutdown/no forced kill; temporary DB/secrets were removed.
-Metadata records binary/settings/lifecycle. Java all already included all51 HTTP cases.
+Successful pytest runs had no failures/errors/skips. Rust exited 0, JVM deliberate
+SIGTERM 143, clean shutdown/no forced kill; temporary DB/secrets were removed.
+Metadata records binary/settings/lifecycle. Java all already included all 51 HTTP cases.
 Final Rust binary SHA-256:
 `8dc063f434a695c6c47d4fe7b93894663b273c445c5bdd7d511d44fcc9ce73e5`;
 lockfile `7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5`.
 Runs used bf0bcd2 plus dirty implementation; per-file hashes in
 `reports/legacy-websocket-validation/summary.json` map evidence to the later commit.
-Java v3.5.1 JAR hash9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5,
-OpenJDK 25.0.2 and source2f027d88b2a6b4f77d2b100840072df17343d3d8 are independent pins.
+Java v3.5.1 JAR hash 9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5,
+OpenJDK 25.0.2 and source 2f027d88b2a6b4f77d2b100840072df17343d3d8 are independent pins.
 
 ## Negotiation deviations
 
 [STOMP negotiation](https://stomp.github.io/stomp-specification-1.2.html#Protocol_Negotiation)
-requires missing-version fallback1.0 and ERROR/close with no shared version.
-Java answered explicit1.0 but stayed silent for missing header and9.9. Direct
-ws.recv_data reproduced this without the test parser, observing6s each:
+requires missing-version fallback 1.0 and ERROR/close with no shared version.
+Java answered explicit 1.0 but stayed silent for missing header and 9.9. Direct
+ws.recv_data reproduced this without the test parser, observing 6s each:
 `reports/java-negotiation-raw.json` and neighboring script/log. Regression deadlines
-are5s; correct assertions pass Rust and fail Java, without xfail/skip or an expectation
+are 5s; correct assertions pass Rust and fail Java, without xfail/skip or an expectation
 of silence. Internal Spring cause was neither patched nor inferred from one log.
 This establishes bounded-contract failure, not eternal absence of an answer.
 
 ## Runtime, quality and lifecycle
 
-Workspace tests80 passed:20 core,13auth,9 Router,21 delivery,9 codec,4 envelope,4WebSocket.
-Harness53, lifecycle6 (active/pre-CONNECT shutdown/stalled body), independent SHA3
-vectors3. Cargo check/build/fmt/Clippy(-D warnings) and diff-check exited0 without
-lint suppressions. Codec:6 scenarios plus3 properties×256, independent literal bytes,
+Workspace tests 80 passed:20 core, 13auth, 9 Router, 21 delivery, 9 codec, 4 envelope, 4WebSocket.
+Harness 53, lifecycle 6 (active/pre-CONNECT shutdown/stalled body), independent SHA3
+vectors 3. Cargo check/build/fmt/Clippy(-D warnings) and diff-check exited 0 without
+lint suppressions. Codec:6 scenarios plus 3 properties×256, independent literal bytes,
 partitions/lengths/Unicode/NUL/invalid streams and buffer bounds. Legacy properties remain.
 
 Delivery tests use actual owner/Core/queues/run_writer with a controlled Sink:
 ticket/revoke ordering, ready/flush stalls, both endpoints' revoke/expiry, cancel,
 count/byte/user/process budgets, resubscribe identity, namespaces and immutable
-bodies. Two writers demonstrate65 ordered fast-recipient frames despite slow-peer
+bodies. Two writers demonstrate 65 ordered fast-recipient frames despite slow-peer
 overflow, then another frame after its close. No random-sleep race evidence.
 
 Implementation review fixed budget reset on reconnect with old permits, foreign
@@ -71,7 +71,7 @@ applies to the loopback environment, not TLS validation.
 
 ## Proofs and scope
 
-Verus 66/0; selector2/2 and state5/5 mutation witnesses/intended proof rejections:
+Verus 66/0; selector 2/2 and state 5/5 mutation witnesses/intended proof rejections:
 `reports/verus-mutations-b4_8ei4k/summary.json`,
 `reports/state-mutations-675tybej/summary.json`. Core hashes stayed unchanged;
 no cfg body substitution/external_body/proved copy. Later TTL fixes were in binary
@@ -80,8 +80,8 @@ cover admission separately.
 
 Legacy subset supports auto ACK/receipts, not manual ACK/transactions/durability/
 exactly-once. New admission stops at revoke; admitted bytes may arrive later.
-Writer timeout10s is absolute, unlike Java progress timeout. Queue limits are not
-RSS limits; history remains append-only; idle expiry may wait60s sweep but cannot
+Writer timeout 10s is absolute, unlike Java progress timeout. Queue limits are not
+RSS limits; history remains append-only; idle expiry may wait 60s sweep but cannot
 admit writes. Default origins=* is retained. Extended P2S, P2P, durable sessions,
 full administration/signup/migration, stock GUI/TLS/load/production claims were
 outside this stage. No required stage checks remained blocked; Java failures stay visible.

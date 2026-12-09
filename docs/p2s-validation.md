@@ -17,7 +17,7 @@ requires both binary capabilities, explicit targets and declared size. Bounded
 parsing is followed by unchanged byte relay, without clipboard decoding/encryption.
 [Wire contract](p2s-extensions.md).
 
-Opt-in updates are full snapshots after transitions and nominal20s refresh. They
+Opt-in updates are full snapshots after transitions and nominal 20s refresh. They
 share count/byte permits with clipboard. Admission rechecks revision, installation
 and Core token; ticket deadline is no later than the earliest listed peer's authorization.
 All delivery kinds use the same writer/revision gate around synchronous start_send,
@@ -27,34 +27,34 @@ frames may arrive after revoke.
 ## Shared network results
 
 [Detailed report](p2s-network-results.md):198 network cases (51 HTTP+58 legacy+11old
-extended+78new) plus67 harness. Correct-behavior Java regressions are separate.
+extended+78new) plus 67 harness. Correct-behavior Java regressions are separate.
 
 | Run | Result | Local report |
 | --- | --- | --- |
-| Java all |265 passed,0 skips,264.15s, exit 0|reports/java-whasqeb5/java.xml|
-| Rust all |265 passed,0 skips,248.84s, exit 0|reports/rust-all-h3241en1/rust.xml|
+| Java all |265 passed, 0 skips, 264.15s, exit 0|reports/java-whasqeb5/java.xml|
+| Rust all |265 passed, 0 skips, 248.84s, exit 0|reports/rust-all-h3241en1/rust.xml|
 | Rust regressions |10 passed, exit 0|reports/rust-regressions-9yacm9rs/rust.xml|
 | Java regressions |10expected failures, exit 1|reports/java-q1h5vmer/java.xml|
 
 Runners retain JUnit/binary or JAR hashes/settings/HEAD/dirty flag and verify lifecycle.
-Only all timeout increased300→600s after measured267.57s intermediate run. Code was
-stable during final checks, with commits afterward: implementation/tests8b2904b,
-Coref1b81c6, networkbc10b9c. Evidence corresponds to file hashes, not merely the
+Only all timeout increased 300→600s after measured 267.57s intermediate run. Code was
+stable during final checks, with commits afterward: implementation/tests 8b2904b,
+Core f1b81c6, network bc10b9c. Evidence corresponds to file hashes, not merely the
 historical HEAD in dirty-run metadata.
 
 ## Runtime, quality and lifecycle
 
-Cargo check/build/fmt/Clippy(-D warnings)/diff-check exited0. Workspace tests:
-114 passed (90 binary,13 selector,7 state,4extensions), none ignored. Harness67,
-lifecycle6 (including active/pre-CONNECT shutdown and stalled HTTP body), independent
-SHA3 vectors3. Logs/source hashes: `reports/p2s-extension-validation/summary.json`.
+Cargo check/build/fmt/Clippy(-D warnings)/diff-check exited 0. Workspace tests:
+114 passed (90 binary, 13 selector, 7 state, 4extensions), none ignored. Harness 67,
+lifecycle 6 (including active/pre-CONNECT shutdown and stalled HTTP body), independent
+SHA3 vectors 3. Logs/source hashes: `reports/p2s-extension-validation/summary.json`.
 
-Two CCB1 properties use512 cases each for arbitrary bytes/claimed lengths and
+Two CCB1 properties use 512 cases each for arbitrary bytes/claimed lengths and
 independently serialized envelopes/payloads. A stock desktop constant vector,
 boundary/error assertions and shared network fixtures supplement round trips;
 server needs no CCB1 encoder because it preserves bytes.
 
-The independent extension model runs192 sequences of1–99 commands with saved
+The independent extension model runs 192 sequences of 1–99 commands with saved
 snapshots/effects, capabilities, subscriptions, targeting, generations and revoke.
 Twelve controlled writer tests cover both new kinds, queued/in-flight frames,
 logout/password/delete, resubscribe, stale snapshots, multiple logins, overflow,
@@ -64,13 +64,13 @@ Removing minimum-peer-deadline check broke the expiry regression in
 
 Early network failures exposed resolver mismatch with namespace IDs and an unnecessary
 update on unsubscribed CONNECT; final full runs verified fixes. Only recipient-header
-line limit grew8 KiB→32768 bytes to match the contract. Oversized transport can close
+line limit grew 8 KiB→32768 bytes to match the contract. Oversized transport can close
 before client send completes; tests require rejection/no delivery/other-client survival.
 
 ## Verus and negative controls
 
 Pinned Rust 1.100.0/Verus 0.2026.11.29.f823b28 on aarch64-apple-darwin:
-93 verified,0 errors with --no-cheating and shared executable bodies.
+93 verified, 0 errors with --no-cheating and shared executable bodies.
 
 | Runner | Result | Report |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Pinned Rust 1.100.0/Verus 0.2026.11.29.f823b28 on aarch64-apple-darwin:
 | check_state_mutations.py |5/5|reports/state-mutations-8eip0554/summary.json|
 | check_extended_mutations.py |13/13|reports/extended-mutations-3qfkgadm/summary.json|
 
-Each new witness exited0; intended obligation failed with 92 verified/1 error, exit 1.
+Each new witness exited 0; intended obligation failed with 92 verified/1 error, exit 1.
 Compilation/timeouts/unrelated failures do not count; source hashes remained unchanged.
 [Properties](p2s-verification.md) include selection soundness/completeness, isolation,
 capabilities/readiness/full-generation targets/limits/uniqueness, invariants and
@@ -90,11 +90,11 @@ SubscriptionId and snapshot revision/deadline.
 Six previous STOMP regressions plus ready-only discovery and three malformed CCB1
 cases (trailing JSON, garbage, UTF-16+BOM) intentionally differ from Java; reference
 is unchanged. Parsers/HTTP/SQL/Argon2/clocks/serialization/async writer are tested,
-not formally proved. Negative network window is0.5s; no guaranteed delivery under
+not formally proved. Negative network window is 0.5s; no guaranteed delivery under
 overflow/disconnect or recall of admitted bytes.
 
-Limits:1024process/64user sockets,64 subscriptions/socket; queue messages64/256/4096
-and bytes4/16/64 MiB per connection/user/process, held through flush. These are not
+Limits:1024process/64user sockets, 64 subscriptions/socket; queue messages 64/256/4096
+and bytes 4/16/64 MiB per connection/user/process, held through flush. These are not
 RSS limits; history is append-only. P2P, durable sessions, stock-client full E2E,
 benchmarks and production readiness were outside this stage; later reports have
 separate scope/evidence.

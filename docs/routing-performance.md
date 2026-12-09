@@ -31,7 +31,7 @@ The interrupted earlier series is excluded; main A/B uses the final measured B.
 
 Separate clean A/B trees and CARGO_TARGET_DIRs, release locked offline builds, identical
 Cargo.lock, no extra RUSTFLAGS/allocator/runtime-thread/serialization/limit changes.
-Rust 1.100.0, aarch64-apple-darwin, Mac16,12,24 GiB RAM,10 logical CPUs, on battery;
+Rust 1.100.0, aarch64-apple-darwin, Mac16,12,24 GiB RAM, 10 logical CPUs, on battery;
 frequency/core placement not fixed. Identity/run JSON stores power/thermal/environment.
 
 | Binary | SHA-256 |
@@ -45,18 +45,18 @@ wsaccel 0.6.7. rusage_info_v4 instruction/cycle layout was checked against local
 All synthetic loopback traffic; separate generator, fresh SQLite/private bootstrap,
 own-process cleanup, no desktop/clipboard.
 
-Main series:4/64/256 connections,1/16/64 users,4 devices/user, one active user/sender,
-fanout3, no-self-echo. Legacy JSON, targeted JSON and CCB1 each carry256 original
-bytes at 100 publications/s,2s warmup+6s measurement. JSON uses Base64, CCB1 raw bytes.
-22s initial idle includes enabled20s heartbeat and opt-in updates. Three pairs per
-level alternate A→B, B→A, A→B, fresh processes,5s pauses. Separate4/256pilot uses
-2s idle,1s warmup,2s measurement and earlier B01706f5; it is not pooled.
+Main series:4/64/256 connections, 1/16/64 users, 4 devices/user, one active user/sender,
+fanout 3, no-self-echo. Legacy JSON, targeted JSON and CCB1 each carry 256 original
+bytes at 100 publications/s, 2s warmup+6s measurement. JSON uses Base64, CCB1 raw bytes.
+22s initial idle includes enabled 20s heartbeat and opt-in updates. Three pairs per
+level alternate A→B, B→A, A→B, fresh processes, 5s pauses. Separate 4/256pilot uses
+2s idle, 1s warmup, 2s measurement and earlier B01706f5; it is not pooled.
 
-Sample server/generator CPU, RSS, physical footprint, instructions/cycles every0.2s
-and at boundaries.100%CPU=one core. Latency spans send to receiver parsing;
+Sample server/generator CPU, RSS, physical footprint, instructions/cycles every 0.2s
+and at boundaries.100% CPU=one core. Latency spans send to receiver parsing;
 scheduled latency also includes generator lateness; percentiles use nearest rank.
 JSON oracle checks all envelope values/exact Base64; CCB1 checks entire body bytes.
-IDs/recipients/counts/duplicates/foreign deliveries are checked, plus a finite0.6s
+IDs/recipients/counts/duplicates/foreign deliveries are checked, plus a finite 0.6s
 late-observation window.
 
 ## Results
@@ -104,20 +104,20 @@ latencies remain in JSON/CSV.
 | 256 | A | 5.00 | 35.83 / 31.72 | 15.54 | 41.55 / 38.27 | 2.45 |
 | 256 | B | 3.75 | 35.66 / 31.49 | 15.56 | 41.25 / 37.94 | 4.76 |
 
-Main load phases checked97,200 deliveries and42,199,380 STOMP-body bytes, with zero
-loss/duplicates/foreign deliveries. All18 server/generator runs exited cleanly;
+Main load phases checked 97,200 deliveries and 42,199,380 STOMP-body bytes, with zero
+loss/duplicates/foreign deliveries. All 18 server/generator runs exited cleanly;
 1800 deliveries per measured mode. No control MESSAGE fell in measured load phases;
 idle/warm counts remain recorded and heartbeats stayed enabled.
 
-At256 connections paired median CPU fell24.2%legacy,23.7%targeted JSON,20.9%CCB1;
-instructions fell46.9–48.2%. Targeted instructions from 4→256 grew110.7→218.0thousand
-for A versus111.8→113.1 for B. This supports removal of global routing scans,
+At 256 connections paired median CPU fell 24.2% legacy, 23.7% targeted JSON, 20.9% CCB1;
+instructions fell 46.9–48.2%. Targeted instructions from 4→256 grew 110.7→218.0thousand
+for A versus 111.8→113.1 for B. This supports removal of global routing scans,
 not constant total server cost.
 
-At4 connections B CPU was2–5%higher: no personal-server benefit was demonstrated.
-At64, B CPU varied more (targeted118.9–143.4µs) despite lower instructions. Latency
-was not uniformly better:256-targeted p99 rose2.29→2.76ms and one64-legacy B run
-reached13.15ms. No outlier was excluded. Generator256-targeted send-lag p99 rose
+At 4 connections B CPU was 2–5% higher: no personal-server benefit was demonstrated.
+At 64, B CPU varied more (targeted 118.9–143.4µs) despite lower instructions. Latency
+was not uniformly better:256-targeted p99 rose 2.29→2.76ms and one 64-legacy B run
+reached 13.15ms. No outlier was excluded. Generator 256-targeted send-lag p99 rose
 2.45→4.76ms, preventing attribution of all latency differences to selector code.
 
 RSS/footprint were close (256-targeted A35.83/31.72 versus B35.66/31.49 MiB).
@@ -129,7 +129,7 @@ remains counted.
 
 CPU/delivery includes parsing, serialization, queues, admission, writes, runtime and
 service traffic, not selector-only time. Raw idle-adjusted values subtract average
-idle rate×load duration; bursty20s maintenance means this is not exact background
+idle rate×load duration; bursty 20s maintenance means this is not exact background
 separation. Three pairs on one working Mac give descriptive spread, not production
 confidence intervals. Frequency/scheduling/background work affect CPU time. Large
 payloads, mass revoke, reconnect churn and many active users were not measured.

@@ -73,12 +73,12 @@ Already admitted bytes cannot be recalled.
 - CONNECT/STOMP no-self-echo is enabled only by exact string `true`
   (P2SDeliveryService.java:60–79). It is the sender's preference, not a candidate's
   refusal of other messages.
-- Receive limit accepts `unlimited` or1–16 decimal digits with value<=9007199254740991.
-  Missing/invalid/unlimited means no finite limit;0 is a real limit
-  (lines46–48,68–76,241–244).
-- `metadata.contentSizeBytes` accepts integer0..9007199254740991 only. Negative,
+- Receive limit accepts `unlimited` or 1–16 decimal digits with value<=9007199254740991.
+  Missing/invalid/unlimited means no finite limit; 0 is a real limit
+  (lines 46–48,68–76,241–244).
+- `metadata.contentSizeBytes` accepts integer 0..9007199254740991 only. Negative,
   fractional, string, oversized and missing values mean unknown. Java accepts
-  integral number types, not floating-point (lines206–215); JSON4.0 must not become4.
+  integral number types, not floating-point (lines 206–215); JSON 4.0 must not become 4.
 - Size describes original UTF-8 text, image bytes or summed file contents, without
   JSON/Base64/encryption overhead. It is sender-declared and unverified; receivers
   must validate decoded size (API.md:584–592).
@@ -91,7 +91,7 @@ Transport/buffer/memory limits are separate from receive limits
 ## Independent checks and exclusions
 
 `tests/contract/test_contract.py` covers legacy echo/user isolation, Unicode/NUL,
-no-self-echo, size4 against limits1/3/4, logout of one login and password-change
+no-self-echo, size 4 against limits 1/3/4, logout of one login and password-change
 revocation. It does not import Rust. Standard fixtures confirm readiness by updates;
 legacy fixtures use observable clipboard probes. Core tests add unknown/malformed
 sizes, zero limits, absent subscriptions and rule combinations with independent expectations.

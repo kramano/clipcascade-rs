@@ -24,10 +24,10 @@ a substitute for session authentication.
 
 Socket traffic/server heartbeats do not extend HTTP login TTL; HTTP access does.
 Tickets check deadlines at start_send. A fully idle expired transport may remain
-until the next60-second sweep if owner makes progress, but cannot admit new writes.
+until the next 60-second sweep if owner makes progress, but cannot admit new writes.
 
 WebSocket subprotocol selects v12.stomp/v11.stomp/v10.stomp; omission is permitted.
-Separate STOMP negotiation chooses highest common1.2/1.1/1.0, defaults to 1.0 when
+Separate STOMP negotiation chooses highest common 1.2/1.1/1.0, defaults to 1.0 when
 accept-version is absent, and sends ERROR with supported versions if none match.
 CONNECTED carries version, informational session ID and heartbeat advertisement.
 
@@ -35,9 +35,9 @@ CONNECTED carries version, informational session ID and heartbeat advertisement.
 
 The [codec evaluation](stomp-codec-evaluation.md) explains the bounded byte codec.
 It handles partial/coalesced frames, LF/CRLF, first duplicate header, byte lengths,
-NUL/non-UTF-8 bodies and version-specific escapes. In1.0 backslashes are literal;
-1.1 supports `\\`, `\n`, `\c`;1.2 adds `\r`. CONNECT/CONNECTED headers are literal.
-Invalid escapes fail. Internal raw CR is preserved in1.0/1.1. CRLF is an explicit
+NUL/non-UTF-8 bodies and version-specific escapes. In 1.0 backslashes are literal;
+1.1 supports `\\`, `\n`, `\c`; 1.2 adds `\r`. CONNECT/CONNECTED headers are literal.
+Invalid escapes fail. Internal raw CR is preserved in 1.0/1.1. CRLF is an explicit
 old-version extension: a trailing CR before LF is a line ending; old-version encoding
 rejects trailing-CR values rather than silently losing them. Binary framing alone
 does not establish CCB1 application support.
@@ -50,10 +50,10 @@ does not establish CCB1 application support.
 | SEND | `/app/cliptext`, legacy JSON without transactions; targeting is documented separately |
 | DISCONNECT | Requested RECEIPT before close, otherwise close |
 | RECEIPT | Successful SEND/SUBSCRIBE/UNSUBSCRIBE admission, not recipient acknowledgment |
-| Heartbeat | Incoming LF/CRLF accepted; outgoing at least20s if requested; no incoming requirement |
+| Heartbeat | Incoming LF/CRLF accepted; outgoing at least 20s if requested; no incoming requirement |
 | ACK/NACK, BEGIN/COMMIT/ABORT | Unsupported: ERROR and close |
 
-In1.0, absent subscription ID uses destination identity and SUBSCRIBE body is ignored;
+In 1.0, absent subscription ID uses destination identity and SUBSCRIBE body is ignored;
 1.1/1.2 require ID and forbid that body. Repeating an active ID is idempotent.
 Destination checks precede routing: raw queues, named-user paths, topics and foreign
 queues are not authorized. Rust errors/closes for invalid commands; Java sometimes
@@ -69,7 +69,7 @@ Unicode/NUL survive. Metadata uses raw JSON values, preserving big integers and
 ordinary objects that resemble serde_json internal tags. Nonstring payload/type
 are rejected; arbitrary scalar coercion is outside the client contract.
 
-[Normalization](legacy-recipient-selection.md) uses integer0..2^53−1 for declared
+[Normalization](legacy-recipient-selection.md) uses integer 0..2^53−1 for declared
 content size/finite receive limit; unknown size does not filter, and sender echo
 is exempt from its limit. Exact `true` enables opt-out. The server does not verify
 declared plaintext size. The adapter does not duplicate recipient selection.
@@ -93,11 +93,11 @@ poll_ready/flush run outside the gate; socket revocation cancels its own waiting
 writer. Sender revocation does not undo another recipient's admitted flush. Axum
 SplitSink admission means acceptance into a sink slot, not an actual TCP write.
 
-Wire limit is min(2×configured MiB,16 MiB), default2 MiB, independently for WebSocket
-message/frame and accumulated STOMP frame. Limits:128 headers, header line8 KiB,
-subscription ID256 bytes,64 active subscriptions; HTTP body remains64 KiB. A writer
-operation has an absolute10-second deadline covering ready/admission/flush, unlike
-Java's progress-based stall timeout. A larger wire limit does not enlarge the4 MiB
+Wire limit is min(2×configured MiB, 16 MiB), default 2 MiB, independently for WebSocket
+message/frame and accumulated STOMP frame. Limits:128 headers, header line 8 KiB,
+subscription ID 256 bytes, 64 active subscriptions; HTTP body remains 64 KiB. A writer
+operation has an absolute 10-second deadline covering ready/admission/flush, unlike
+Java's progress-based stall timeout. A larger wire limit does not enlarge the 4 MiB
 outbound connection budget; a single envelope plus framing can exceed it and close
 the recipient. Parsing/transport buffers and Core history are outside queue budgets;
 Bytes does not make the entire path zero-copy.

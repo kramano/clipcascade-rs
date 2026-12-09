@@ -19,8 +19,8 @@ cargo test -p clipcascade-rs --test recipients --locked
 
 Nine scenarios cover empty input, ownership, multiple connections, login validity,
 subscription readiness, echo/opt-out, unknown size and receive-limit boundaries.
-Size4 against limits1/3/4 matches independently stated network expectations.
-Four properties use512 cases each: constructed recipient classes and reversed input
+Size4 against limits 1/3/4 matches independently stated network expectations.
+Four properties use 512 cases each: constructed recipient classes and reversed input
 order, arbitrary echo limits, unknown sizes and revoked-sender rejection. Expected
 results never call the implementation predicate. Generators bound size for runtime,
 not the function/proof domain. Sizes span u64 including 0,2^53−1, u64::MAX. Wire
@@ -32,7 +32,7 @@ normalization belongs to separate adapter tests. Slice inputs do not require own
 cargo test -p clipcascade-rs --test state --locked
 ```
 
-The original six scenarios plus one property passed7/7 on 2026-12-04. They cover
+The original six scenarios plus one property passed 7/7 on 2026-12-04. They cover
 empty/missing state and identity extremes; multiple users/logins/connections and
 subscriptions; limits/opt-out; reconnect/stale events/repeated disconnect; unchanged
 options on duplicate connect; terminal generation; one/all-login revoke; auth-event
@@ -44,13 +44,13 @@ and subscriptions. It intersects live same-user subscribers, removes opt-out and
 oversized recipients with echo exemption, and never calls selectors/specs/transitions
 or copies Vec traversal.
 
-The property runs256 sequences of1–159 commands after an initial configuration of
+The property runs 256 sequences of 1–159 commands after an initial configuration of
 three logins, two users and four connections. Each case/shrink creates a new Core/model.
 Current/old/next handles come from the model, including maximal generation. Each
 step compares status, full observed state, effect sets and uniqueness. Mutations
 recheck saved Deliver effects; extra publishes from every slot's current/old handles
 observe routing even when the generated action was not publish. Limits/sizes include
-None, small values,2^53−1 and u64::MAX. Tests do not allocate usize::MAX tables or
+None, small values, 2^53−1 and u64::MAX. Tests do not allocate usize::MAX tables or
 prove OOM recovery. They do not establish transport admission or actual clipboard delivery.
 
 ## HTTP/auth concurrency
@@ -60,12 +60,12 @@ cargo test --bin clipcascade-rs --locked
 cargo test --workspace --locked
 ```
 
-At the initial HTTP stage, the binary had10 auth and5 Router tests (later stages
+At the initial HTTP stage, the binary had10 auth and 5 Router tests (later stages
 add more). Auth scenarios covered stale Argon2 results after password change,
 registration before/after revoke, logout, deletion, roles/disabled/case rules,
 SQLite failure without revoke, durable credentials/restart, explicit-time expiry
-and30 Java whitespace cases checked on OpenJDK 25.0.2. A property compares independent
-epoch/login state after 128 sequences of1–99 actions against real Registry/Core.
+and 30 Java whitespace cases checked on OpenJDK 25.0.2. A property compares independent
+epoch/login state after 128 sequences of 1–99 actions against real Registry/Core.
 
 Router tests exercise cookies/config, header-over-form CSRF precedence, no sessions
 on health/assets, and bodies paused after real auth/CSRF middleware. Another request

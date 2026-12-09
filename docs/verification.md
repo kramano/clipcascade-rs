@@ -1,6 +1,6 @@
 # Verification of the synchronous core
 
-The original legacy selector/Core were checked on 2026-12-04. The December5
+The original legacy selector/Core were checked on 2026-12-04. The December 5
 [targeted JSON/CCB1/discovery extension](p2s-verification.md) added real bodies and
 properties without extending proof claims to HTTP/async/codecs. Cargo and Verus
 use the same `recipients.rs`, `routing.rs` and `state.rs` in `clipcascade-rs`.
@@ -40,7 +40,7 @@ unique (ConnectionKey, SubscriptionId). Historical active alone never implies re
 | snapshot | Authoritative entries, complete original registry and unique IDs; current indexing is described in user-routing.md |
 | publish | Calls verified selector; sound/complete unique recipients; message/size/sender preserved; nonlive sender yields no effects |
 | delivery_is_current | Exactly equivalent to deliverable for both keys/logins, ownership, readiness and policy |
-| ConnectionKey::successor | Generation increases by exactly1; None at u64::MAX |
+| ConnectionKey::successor | Generation increases by exactly 1; None at u64::MAX |
 
 Revocation composes with open=>valid, preserved login records and publish/currentness
 requiring live endpoints. Replayed auth cannot revive an old login; fresh events
@@ -105,18 +105,18 @@ The runner checks installed version/commit and Rust/vstd pins, then invokes
 copy. Installation follows pinned official [INSTALL](https://github.com/verus-lang/verus/blob/release/0.2026.11.29.f823b28/INSTALL.md)
 and [toolchain](https://github.com/verus-lang/verus/blob/release/0.2026.11.29.f823b28/rust-toolchain.toml).
 
-## Historical results: December4
+## Historical results: December 4
 
-Selector slice-API preparation424d44b atopd1bf130 passed13 tests, Verus 6/0 and2/2
+Selector slice-API preparation 424d44b atop d1bf130 passed 13 tests, Verus 6/0 and 2/2
 mutations. The new state implementation in codex/legacy-state-verus passed
-check/build/fmt/diff-check,20 tests (13 selector+7 state), Verus 65/0, five state and
+check/build/fmt/diff-check, 20 tests (13 selector+7 state), Verus 65/0, five state and
 two selector mutations. Verus counts include generated functions, not independent
-protocol requirements. State used256 sequences of1–159 commands; four selector
-properties used512 cases each. Test times5.27s/14.48s during parallel mutation
+protocol requirements. State used 256 sequences of 1–159 commands; four selector
+properties used 512 cases each. Test times 5.27s/14.48s during parallel mutation
 builds are not benchmarks; peak memory was not measured.
 
 `reports/state-mutations-ubgypdlg/summary.json` records commands/hashes/versions/times.
-Baseline 65/0 took4.080s. Each runtime witness exited0, then Verus rejected the
+Baseline 65/0 took 4.080s. Each runtime witness exited 0, then Verus rejected the
 intended property with 64 verified/1 error and exit 1:
 
 | Mutation | Obligation |
@@ -133,13 +133,13 @@ unsupported code and failing baselines do not count; sources are hash-checked af
 isolated mutation. Java/reference/shared tests were unchanged; no Rust network server
 existed at that stage, so core tests were not presented as a network pass.
 
-After merged724804, four Clippy warnings were fixed: verified Default calls new,
+After merged 724804, four Clippy warnings were fixed: verified Default calls new,
 and three unnecessary Delivery clones became copies. State tests use default.
 Retest:20 Rust tests, clean check/build/fmt/Clippy, Verus 66/0 (new Default body),
 7/7 mutations. Reports: `reports/state-mutations-_13qs2ls/summary.json` and
-`reports/verus-mutations-y5s6qnd8/summary.json`. Earlier65/0 remains historical.
+`reports/verus-mutations-y5s6qnd8/summary.json`. Earlier 65/0 remains historical.
 
-## Historical HTTP integration: December5 before review
+## Historical HTTP integration: December 5 before review
 
 Binary auth used the unchanged Core. Runtime tests implemented/check trusted
 identity and auth/register/revoke ordering without adding HTTP/SQL/Tokio to Verus.
@@ -147,25 +147,25 @@ identity and auth/register/revoke ordering without adding HTTP/SQL/Tokio to Veru
 | Check | Result |
 | --- | --- |
 | Cargo check/build/fmt/Clippy |exit 0, no warnings|
-| Cargo test |35:13 selector,7 state,10auth,5 Router|
-| Verus |66 verified,0 errors|
-| Selector/state mutations |2/2 and5/5; baseline 66/0, mutants65/1|
-| Java/Rust HTTP |40 each,11 explicitly deselected; clean shutdown|
+| Cargo test |35:13 selector, 7 state, 10auth, 5 Router|
+| Verus |66 verified, 0 errors|
+| Selector/state mutations |2/2 and 5/5; baseline 66/0, mutants 65/1|
+| Java/Rust HTTP |40 each, 11 explicitly deselected; clean shutdown|
 | Lifecycle/harness/SHA3 |5/4/3|
 
 Reports: `reports/verus-mutations-4a4dftiz/summary.json`,
 `reports/state-mutations-d5yxr34m/summary.json`, `reports/java-80zudbfu/java.xml`,
 `reports/rust-http-7qalfe4j/rust.xml`. Real package copies include migrations/assets;
-all runtime witnesses exited0 and production-source hashes remained unchanged.
+all runtime witnesses exited 0 and production-source hashes remained unchanged.
 HTTP coverage included forms/header-CSRF, cookie rotation/lifetime/replay, roles,
 metadata units, logout and self/admin-password/delete revocation with no denied effects.
 Eleven WS cases were excluded; SHA3 checks were independent but not full GUI E2E.
 
-Auth properties used128 sequences of1–99 actions. Oneshot barriers controlled old
+Auth properties used 128 sequences of 1–99 actions. Oneshot barriers controlled old
 credential results after password change and bodies arriving after logout/revoke
 following middleware principal load, including late session saves. No random sleeps
 were used as race evidence. [Independent HTTP review](http-auth-review.md) expanded
-to 39 runtime tests and51 HTTP cases/server without changing proof targets.
+to 39 runtime tests and 51 HTTP cases/server without changing proof targets.
 
 ## Optional lifecycle modeling
 
