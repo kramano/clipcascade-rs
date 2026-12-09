@@ -1,0 +1,3 @@
+-r requirements-test.txt
+# websocket-client's optional native UTF-8 validation and masking, both servers.
+wsaccel==0.6.7

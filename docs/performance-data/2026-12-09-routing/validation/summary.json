@@ -1,0 +1,109 @@
+{
+  "implementation_commit": "3f2ea9aef93be537e4be94ed38f76c53f0bb503d",
+  "production_sources_sha256": {
+    "server/src/state.rs": "c6b7580a813a662ff3fdd11570a86e93e4a5ef4901b1b254cda4c8560d3b7d15",
+    "server/src/recipients.rs": "2044d24d3d7356c9c3d3266663a6f48277ece1c4e3f015567e88ebb8c451f9cb",
+    "server/src/routing.rs": "20f087334aa2b0c6336fe0eeaaa95c811bf937acd22c65b06be17117fe667649",
+    "server/src/auth.rs": "b5778b10e63e9774157f79db2bd7f7f875975f9fcffd20f05d6cb6e4b3fd714f",
+    "server/src/delivery.rs": "b57683ebd598b34f404b7d295ed551ef2aba679edcd965309b53a360841bba0f",
+    "Cargo.lock": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+    "rust-toolchain.toml": "6b1cf8341d9a08d76c6deb1e9df90a0b208d0ef0d00ee05e0173e9cd4f0f425d"
+  },
+  "verus": {
+    "verified": 99,
+    "errors": 0,
+    "no_cheating": true
+  },
+  "cargo_tests": {
+    "library": 2,
+    "binary": 97,
+    "extensions": 4,
+    "recipients": 13,
+    "state": 7,
+    "total": 123
+  },
+  "network_tests": {
+    "contract": 202,
+    "harness": 73,
+    "regressions": 10
+  },
+  "mutations": {
+    "state": 8,
+    "extended": 13,
+    "selector": 2
+  },
+  "network_runner_metadata": [
+    {
+      "binary": "clipcascade-server",
+      "binary_sha256": "be552acec4f33103ec2998c368ded24e37f0842d66e9e6dddf12af2ca31ee7eb",
+      "cargo_lock_sha256": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+      "source_commit": "aee4837f731a5a961e58552fa2ecc4e0898754df",
+      "working_tree_dirty": true,
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "profile": "p2s-memory-sessions",
+      "suite": "all",
+      "base_url": "http://127.0.0.1:64464",
+      "settings": {
+        "bind": "127.0.0.1:64464",
+        "max_message_size_mib": 1,
+        "cookie_secure": false,
+        "bootstrap_username": "admin"
+      },
+      "pytest_exit_code": 0,
+      "test_report": {
+        "tests": 275,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      },
+      "server_stopped": true,
+      "server_exit_code": 0,
+      "forced_kill": false,
+      "shutdown_clean": true
+    },
+    {
+      "binary": "clipcascade-server",
+      "binary_sha256": "be552acec4f33103ec2998c368ded24e37f0842d66e9e6dddf12af2ca31ee7eb",
+      "cargo_lock_sha256": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+      "source_commit": "3f2ea9aef93be537e4be94ed38f76c53f0bb503d",
+      "working_tree_dirty": true,
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "profile": "p2s-memory-sessions",
+      "suite": "regressions",
+      "base_url": "http://127.0.0.1:64598",
+      "settings": {
+        "bind": "127.0.0.1:64598",
+        "max_message_size_mib": 1,
+        "cookie_secure": false,
+        "bootstrap_username": "admin"
+      },
+      "pytest_exit_code": 0,
+      "test_report": {
+        "tests": 10,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      },
+      "server_stopped": true,
+      "server_exit_code": 0,
+      "forced_kill": false,
+      "shutdown_clean": true
+    }
+  ],
+  "commands": [
+    "cargo test --workspace --locked",
+    "cargo fmt --all -- --check",
+    "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "python3 tools/verify_verus.py",
+    "python3 tools/check_state_mutations.py",
+    "python3 tools/check_extended_mutations.py",
+    "python3 tools/check_verus_mutations.py",
+    ".venv/bin/python tools/run_rust.py --suite all",
+    ".venv/bin/python tools/run_rust.py --suite regressions"
+  ],
+  "notes": [
+    "The final common-network run was launched before the final commit, with identical production sources; their final SHA-256 hashes are recorded here. Pure-core proof sources match all mutation baselines byte-for-byte.",
+    "Java was neither changed nor measured again.",
+    "Network and benchmark data is synthetic and loopback-only. Temporary DBs and bootstrap secrets are removed by runners."
+  ]
+}

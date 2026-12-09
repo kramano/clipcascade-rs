@@ -1,0 +1,111 @@
+{
+  "pins": {
+    "version": "0.2026.11.29.f823b28",
+    "commit": "f823b28ad5034dfc7cd88674241558cf543682e0",
+    "rust": "1.100.0",
+    "vstd": "0.0.0-2026-11-29-0413",
+    "release_url": "https://github.com/verus-lang/verus/releases/tag/release/0.2026.11.29.f823b28",
+    "platforms": {
+      "Darwin-arm64": {
+        "asset": "arm64-macos",
+        "target": "aarch64-apple-darwin",
+        "sha256": "ba1f2414ad310b244e5ce69d92346cce69f63d03a3ebb74e452f5e064335e45d"
+      },
+      "Darwin-x86_64": {
+        "asset": "x86-macos",
+        "target": "x86_64-apple-darwin",
+        "sha256": "41e7fc6f9b479404c2b62eaaa3ba3ea818e0b5aa7841afb51cafc5419f2d989c"
+      },
+      "Linux-x86_64": {
+        "asset": "x86-linux",
+        "target": "x86_64-unknown-linux-gnu",
+        "sha256": "1cb9ec46bb68674a46697f1abb50b2471eda7bd91604cc5fca616821678acb16"
+      },
+      "Linux-aarch64": {
+        "asset": "arm64-linux",
+        "target": "aarch64-unknown-linux-gnu",
+        "sha256": "04d4734090552428266cf1b15435f0b604603c4b9ec02dbb1dd1120e62bc3e09"
+      }
+    }
+  },
+  "source_sha256": "2044d24d3d7356c9c3d3266663a6f48277ece1c4e3f015567e88ebb8c451f9cb",
+  "mutations": [
+    {
+      "name": "foreign-user",
+      "replace": "&& c.user_id == publish.user_id",
+      "with": "&& true",
+      "obligation": "assert(eligible(*publish, *c));",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-foreign-user-mi5yt2n7/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 39.093,
+        "log": "foreign-user-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-foreign-user-mi5yt2n7/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 3.535,
+        "log": "foreign-user-proof.log"
+      }
+    },
+    {
+      "name": "lost-recipient",
+      "replace": "result.push(c.id);",
+      "with": "// deliberately omit the eligible recipient",
+      "obligation": "implies result@.contains(connections@[j].id)",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-lost-recipient-mb4em55e/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 4.052,
+        "log": "lost-recipient-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-lost-recipient-mb4em55e/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 10.344,
+        "log": "lost-recipient-proof.log"
+      }
+    }
+  ],
+  "baseline": {
+    "command": [
+      "/Library/Developer/CommandLineTools/usr/bin/python3",
+      "/private/tmp/clipcascade-routing/tools/verify_verus.py"
+    ],
+    "exit_status": 0,
+    "seconds": 3.837,
+    "log": "baseline.log"
+  }
+}

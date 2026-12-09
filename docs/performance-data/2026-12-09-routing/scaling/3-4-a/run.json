@@ -1,0 +1,37 @@
+{
+  "variant": "a",
+  "connections": 4,
+  "repeat": 3,
+  "binary_sha256": "fa2da61d639ae8b8da044c458363db462f33a94890e36597e33dda961758e928",
+  "environment_before": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      2.595703125,
+      2.564453125,
+      2.67333984375
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=21233763)\t88%; discharging; 11:12 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  "generator_exit_code": 0,
+  "server_stopped": true,
+  "server_exit_code": 0,
+  "forced_kill": false,
+  "shutdown_clean": true,
+  "environment_after": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      3.7509765625,
+      2.85400390625,
+      2.77099609375
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=21233763)\t88%; discharging; 11:22 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  }
+}

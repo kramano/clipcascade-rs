@@ -1,5 +1,9 @@
 # Стратегия тестирования
 
+Проверки индексов маршрутизации и counts на 4–1024 соединениях:
+[user-routing.md](user-routing.md), свежие результаты —
+[routing-performance.md](routing-performance.md).
+
 Актуальное расширение: [targeted JSON/CCB1](p2s-extensions.md),
 [выполненные проверки](p2s-validation.md). Добавлены общий расширенный контракт,
 CCB1 proptest, независимая модель capabilities/targets/snapshots и управляемые

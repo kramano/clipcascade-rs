@@ -1,0 +1,16 @@
+{
+  "completed_runs": 18,
+  "phases_including_warmup_and_idle": 126,
+  "load_deliveries": 97200,
+  "load_body_bytes": 42199380,
+  "warm_and_load_deliveries": 129600,
+  "raw_delivery_rows_checked": "All warm/load phase counts, distinct (recipient,sequence), exact sequence range for recipients 1/2/3 and body-byte sums match phases.json. JSON values and full CCB1 bytes were checked by live oracle.",
+  "resource_boundaries_checked": "All 126 phases: cumulative CPU seconds, instructions and cycles deltas for server and generator match phase fields.",
+  "clean_shutdowns": 18,
+  "generator_exit_codes": [
+    0
+  ],
+  "foreign_oracle_errors": 0,
+  "missing_deliveries": 0,
+  "duplicate_deliveries": 0
+}
