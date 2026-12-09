@@ -1,0 +1,179 @@
+{
+  "actions": [
+    {
+      "login": "a",
+      "op": "login",
+      "user": "owner"
+    },
+    {
+      "login": "b",
+      "op": "login",
+      "user": "owner"
+    },
+    {
+      "login": "x",
+      "op": "login",
+      "user": "outsider"
+    },
+    {
+      "binary": true,
+      "client": "sender",
+      "echo": true,
+      "limit": 0,
+      "login": "a",
+      "op": "connect"
+    },
+    {
+      "client": "sender",
+      "op": "subscribe"
+    },
+    {
+      "binary": true,
+      "client": "receiver",
+      "echo": true,
+      "limit": 4,
+      "login": "b",
+      "op": "connect"
+    },
+    {
+      "client": "receiver",
+      "op": "subscribe"
+    },
+    {
+      "binary": false,
+      "client": "legacy",
+      "echo": true,
+      "limit": null,
+      "login": "b",
+      "op": "connect"
+    },
+    {
+      "client": "legacy",
+      "op": "subscribe"
+    },
+    {
+      "binary": true,
+      "client": "foreign",
+      "echo": true,
+      "limit": null,
+      "login": "x",
+      "op": "connect"
+    },
+    {
+      "client": "foreign",
+      "op": "subscribe"
+    },
+    {
+      "chunks": [
+        1,
+        2,
+        17,
+        59,
+        1,
+        1,
+        1
+      ],
+      "client": "sender",
+      "crlf": true,
+      "kind": "legacy",
+      "messages": [
+        {
+          "binary_b64": "AP+AAA==",
+          "size": 4,
+          "text": "\ud83c\udf0d\u0000",
+          "type": "text"
+        },
+        {
+          "binary_b64": "",
+          "size": 5,
+          "text": "",
+          "type": "files"
+        }
+      ],
+      "op": "publish",
+      "targets": []
+    },
+    {
+      "chunks": [
+        1,
+        2,
+        17,
+        59,
+        1,
+        1,
+        1
+      ],
+      "client": "sender",
+      "crlf": true,
+      "kind": "targeted",
+      "messages": [
+        {
+          "binary_b64": "AP+AAA==",
+          "size": 4,
+          "text": "\ud83c\udf0d\u0000",
+          "type": "text"
+        },
+        {
+          "binary_b64": "",
+          "size": 5,
+          "text": "",
+          "type": "files"
+        }
+      ],
+      "op": "publish",
+      "targets": [
+        "sender",
+        "receiver",
+        "receiver",
+        "legacy",
+        "foreign",
+        "unknown"
+      ]
+    },
+    {
+      "chunks": [
+        1,
+        2,
+        17,
+        59,
+        1,
+        1,
+        1
+      ],
+      "client": "sender",
+      "crlf": true,
+      "kind": "ccb1",
+      "messages": [
+        {
+          "binary_b64": "AP+AAA==",
+          "size": 4,
+          "text": "\ud83c\udf0d\u0000",
+          "type": "text"
+        },
+        {
+          "binary_b64": "",
+          "size": 5,
+          "text": "",
+          "type": "files"
+        }
+      ],
+      "op": "publish",
+      "targets": [
+        "sender",
+        "receiver",
+        "receiver",
+        "legacy",
+        "foreign",
+        "unknown"
+      ]
+    }
+  ],
+  "format_version": 1,
+  "profile": "p2s-memory-sessions",
+  "stomp_version": "1.2",
+  "synchronization": "ordered-probes-v1",
+  "users": [
+    "owner",
+    "outsider"
+  ]
+}
