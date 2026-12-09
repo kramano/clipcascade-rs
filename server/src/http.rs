@@ -15,7 +15,6 @@ use axum_tower_sessions_csrf::{CsrfMiddleware, TOKEN_HEADER, TOKEN_KEY, get_or_c
 use serde::Deserialize;
 use serde_json::json;
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::Cookie};
-use tower_sessions_moka_store::MokaStore;
 
 use crate::{
     auth::{
@@ -35,7 +34,7 @@ struct Settings {
 }
 
 pub fn router(backend: Backend, config: &Config) -> Router {
-    let sessions = SessionManagerLayer::new(MokaStore::new(None))
+    let sessions = SessionManagerLayer::new(backend.sessions.clone())
         .with_name("JSESSIONID")
         .with_http_only(true)
         .with_same_site(tower_sessions::cookie::SameSite::Lax)

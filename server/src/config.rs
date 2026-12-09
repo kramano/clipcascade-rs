@@ -8,6 +8,7 @@ pub struct Config {
     pub bootstrap_username: String,
     pub bootstrap_password_file: Option<PathBuf>,
     pub cookie_secure: bool,
+    pub session_persistence: bool,
     pub session_ttl: Duration,
     pub max_message_size_mib: u32,
     pub allowed_origins: String,
@@ -38,6 +39,9 @@ impl Config {
             cookie_secure: value("CLIPCASCADE_COOKIE_SECURE", "false")?
                 .parse()
                 .map_err(|_| "CLIPCASCADE_COOKIE_SECURE must be true or false")?,
+            session_persistence: value("CLIPCASCADE_SESSION_PERSISTENCE_ENABLED", "false")?
+                .parse()
+                .map_err(|_| "CLIPCASCADE_SESSION_PERSISTENCE_ENABLED must be true or false")?,
             session_ttl: Duration::from_secs(ttl),
             max_message_size_mib,
             allowed_origins: value("CLIPCASCADE_ALLOWED_ORIGINS", "*")?,
