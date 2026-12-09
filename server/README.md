@@ -1,0 +1,57 @@
+# clipcascade-server
+
+A Rust implementation of the ClipCascade P2S server, with a synchronous routing
+core whose executable bodies are also checked by Verus. This is an independent
+port of [ClipCascade](https://github.com/Sathvik-Rao/ClipCascade) by Sathvik Rao
+Poladi, not an official upstream release.
+
+Implemented: HTTP login/CSRF, SQLite users, in-memory sessions, WebSocket/STOMP,
+legacy and targeted JSON, CCB1 binary relay, capabilities and recipient updates.
+P2P, persistent sessions and production readiness are not claimed. Verus checks
+the synchronous core, not the parsers, database or asynchronous network adapters.
+The library API is internal to this experimental server and is not yet stable.
+
+## Build and run
+
+Requires Rust 1.100.0 or later. From this source package:
+
+```sh
+cargo build --release --locked
+```
+
+Java and the standalone Verus verifier are not required to build the Rust server.
+The repository contains the separate Java comparison and formal verification tools.
+No crates.io release has been published by this project yet. For a local install,
+run `cargo install --path . --locked` from the `server/` directory or the extracted
+source package.
+
+The executable is `clipcascade-server`. Configure it using environment variables:
+
+| Variable | Default / meaning |
+| --- | --- |
+| `CLIPCASCADE_BIND` | `127.0.0.1:8080` |
+| `CLIPCASCADE_DATABASE_URL` | `sqlite://clipcascade.sqlite` |
+| `CLIPCASCADE_BOOTSTRAP_USERNAME` | `admin` |
+| `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE` | Required to bootstrap an empty database; path to a private UTF-8 password file |
+| `CLIPCASCADE_COOKIE_SECURE` | `false`; enable for HTTPS deployments |
+| `CLIPCASCADE_ALLOWED_ORIGINS` | `*`; WebSocket origin policy |
+| `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1` |
+
+The bootstrap file contains the exact password, including any newline, and on
+Unix must not be accessible to group or others (for example, mode `0600`).
+Bootstrap creates an administrator only in an empty database. In-memory sessions
+are lost on restart. Start with a disposable local database and synthetic data.
+
+## License and notices
+
+GNU GPL version 3 only (`GPL-3.0-only`); see [LICENSE](LICENSE).
+Copyright (C) 2026 Rust ClipCascade contributors.
+The port and changes were developed in November–December 2026, based on the
+GPLv3 ClipCascade project. Upstream source reference:
+`2f027d88b2a6b4f77d2b100840072df17343d3d8`.
+
+The bundled js-sha3 0.8.0 asset remains MIT-licensed, Copyright 2015–2018
+Chen, Yi-Cyuan. Its original header is retained; the full notice is in
+[assets/js-sha3.LICENSE](assets/js-sha3.LICENSE). Cargo dependencies retain their
+own licenses. Preserve applicable notices and provide Corresponding Source
+when distributing GPL-covered binaries.

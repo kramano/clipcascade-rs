@@ -3,6 +3,10 @@ name = "clipcascade-server"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+description = "A Rust ClipCascade P2S server with a Verus-verified routing core"
+readme = "README.md"
+# Enable registry publication only for an explicitly prepared release.
 publish = false
 
 [dependencies]
