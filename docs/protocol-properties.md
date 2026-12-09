@@ -12,7 +12,7 @@ Nine wire properties cover legacy JSON, targeted JSON and CCB1 in each of STOMP
 1.0, 1.1 and 1.2. Three lifecycle properties generate permutations of
 unsubscribe/resubscribe, disconnect/reconnect and current-login logout/fresh
 login, with publications between transitions. Every history starts with two
-users, three HTTP logins and four subscribed connections, including a same-user
+users, three explicit scenario HTTP logins and four subscribed connections, including a same-user
 nonbinary recipient and a foreign-user binary recipient. Logout also closes the
 second connection sharing that login. Surviving logins continue publishing.
 
@@ -63,7 +63,9 @@ rechecks, enters its own `account_scope` and socket `ExitStack`. Accounts,
 passwords, cookies and connections are fresh. Sockets close before account
 cleanup, which attempts every account deletion even after a failure. There is no
 function-scoped account fixture reused across Hypothesis examples. The session
-administrator is only the provisioning authority. Tests cover setup failure,
+administrator is only the provisioning authority. The shared account fixture
+also creates one initial HTTP client per account; replay opens no WebSockets
+from these provisioning clients and cleans them with the account. Tests cover setup failure,
 action failure, deletion failure, fresh identities on retries and an actual
 Hypothesis shrink to a portable minimal failing input.
 
@@ -174,7 +176,7 @@ API references: [Hypothesis settings](https://hypothesis.readthedocs.io/en/lates
 The generated Java run found a valid STOMP 1.2 stream rejected when the blank
 header terminator is split between CR and LF across WebSocket messages. A manually
 reduced portable witness is
-`tests/corpus/regressions/p2s-v1-crlf-split.json`: one user/login/connection, one
+`tests/corpus/regressions/p2s-v1-crlf-split.json`: one user, one explicit scenario login/connection, one
 empty JSON publication, byte partition `[85]`. The identical unsplit header is
 valid; this boundary is a stream partition, not a literal CR header value.
 [STOMP 1.2 framing](https://stomp.github.io/stomp-specification-1.2.html#STOMP_Frames)
@@ -198,3 +200,69 @@ The generated Java run emitted Hypothesis's five-minute slow-shrinking warning;
 the retained generated corpus is its final reported candidate, not an established
 minimum. Replaying that candidate independently still fails Java and passes Rust.
 The one-connection manual reduction avoids waiting for shrinking on future runs.
+
+## Validation on 2026-12-09
+
+Worktree: `/private/tmp/clipcascade-protocol-properties`, branch
+`codex/protocol-properties`, implementation commit `92b7fe3`, based on `e539ee1`.
+No server/core/manifests or Java reference files changed. Java source pin was
+verified directly; both runners verified/configured their disposable servers.
+These are fresh runs, not counts copied from earlier reports.
+
+All commands below used this worktree's `.venv/bin/python`. Java commands used
+`--jar /Users/max/projects/rust-clip-cascade/reference/java/artifacts/ClipCascade-Server-v3.5.1.jar`.
+No shared Python environment was modified. All completed real server runs
+recorded clean shutdown without forced kill.
+
+| Command after `.venv/bin/python` | Result | Local report |
+| --- | --- | --- |
+| `-m pytest tests/harness -q` | 131 passed | Terminal; includes actual failure/shrink and cleanup tests |
+| `tools/run_rust.py --suite baseline` | 335 passed (204 contract + 131 harness), 13 explicitly deselected; 236.05 s | `reports/rust-baseline-dxgcqdck/rust.xml` |
+| `tools/run_reference.py --suite baseline --jar …` | 335 passed (204 contract + 131 harness), 13 explicitly deselected; 264.27 s | `reports/java-wn1kkoot/java.xml` |
+| `tools/run_rust.py --suite properties` | 12 passed, 48 successful generated scenarios; 323.94 s | `reports/rust-properties-miud4mv_/rust.xml` |
+| `tools/run_reference.py --suite properties --jar …` | 11 passed, 1 failed; 617.26 s; confirmed CRLF reference defect | `reports/java-lucg4ktw/java.xml` |
+| `tools/run_rust.py --replay tests/corpus/p2s-v1-boundaries.json` | 1 passed; 11.24 s, committed implementation | `reports/rust-replay-d9abs7gr/rust.xml` |
+| `tools/run_reference.py --replay tests/corpus/p2s-v1-boundaries.json --jar …` | 1 passed; 10.11 s | `reports/java-bh_ys5tv/java.xml` |
+| `tools/run_rust.py --replay tests/corpus/regressions/p2s-v1-crlf-split.json` | 1 passed; 6.23 s | `reports/rust-replay-prlnzfyw/rust.xml` |
+| `tools/run_reference.py --replay tests/corpus/regressions/p2s-v1-crlf-split.json --jar …` | 1 failed; expected message replaced by Java ERROR; 5.25 s | `reports/java-c6najq8l/java.xml` |
+| `tools/run_rust.py --replay tests/corpus/regressions/p2s-v1-generated-crlf-split.json` | 1 passed; 9.10 s | `reports/rust-replay-s1yj880i/rust.xml` |
+| `tools/run_reference.py --replay tests/corpus/regressions/p2s-v1-generated-crlf-split.json --jar …` | 1 failed; Java closes publisher before ordered probe reaches witness; 9.48 s | `reports/java-qpskq4p7/java.xml` |
+
+`cargo clippy --workspace --all-targets --locked -- -D warnings`,
+`cargo fmt --all -- --check` and `git diff --check` passed. Python runs emitted
+the existing Python 3.9/LibreSSL `urllib3` warning; these disposable tests use
+loopback HTTP. No dependencies were downgraded or checks suppressed to hide it.
+
+The Java generated run retained 85 distinct successful attempts including
+shrinking probes; Rust retained 48. Their intersection contains 46 identical
+scenario hashes with **zero normalized observation differences**. Failing and
+additional shrinking attempts mean the full attempt sets are not identical.
+The five-minute slow-shrinking warning and failing Java exit status remain
+visible; this is not a successful generated Java compatibility claim.
+
+The first baseline attempts (`rust-baseline-x5aywre3`, `java-z80wc8dn`) each had
+204 passing network contract cases, but 70 harness import failures because runner
+helpers were edited while those long-lived pytest processes still held the old
+module in memory. Those aggregate runs are not reported as passes. Baseline was
+restarted from committed Python code without further code edits; both fresh
+aggregate runs passed all 335 selected cases with zero skipped/failed/error cases.
+
+The CI budget of twelve examples per property was not run. Neither `--suite all`
+nor the entire pre-existing correctness-regression suite was rerun in this task;
+the explicit baseline, generated suite, ordinary replay and two new regression
+replays are reported separately.
+
+## Integration notes
+
+Potential overlap with the parallel account/P2P branches is limited to
+`tests/support/fixtures.py` (extracting `account_scope`, new pytest options/hooks),
+`pytest.ini` markers, `requirements-test.txt`, and `tools/run_reference.py`,
+`tools/run_rust.py`, `tools/runner_support.py` selections/report checks. Preserve
+the shared no-skip verifier, per-attempt resource scope and explicit profile.
+New support/contract/corpus/harness/regression files have task-specific names.
+No `test_account_session_controls.py` or future endpoints are required.
+
+This separate document supersedes only the external-Hypothesis/corpus
+"not implemented" descriptions in the planning-era `docs/testing-strategy.md`;
+central planning/coverage documents were left for coordinated integration.
+Retain the confirmed Java-defect distinction when integrating those descriptions.
