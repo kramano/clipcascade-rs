@@ -11,6 +11,8 @@ Review date: 2026-12-09. Base: `e539ee1`. Reviewed heads:
 All three were merged without conflicts in an isolated review worktree before
 combined validation. This report does not claim a public release or live P2P
 server support. The Java source/submodule, release artifact and pins are unchanged.
+Disposition: review fixes are complete and the combined tree passes the Rust
+integration gates below; approved for local merge to `main`.
 
 ## Findings and resolutions
 
@@ -43,7 +45,9 @@ server support. The Java source/submodule, release artifact and pins are unchang
    transport map, without a corresponding late-upgrade admission check. This
    supports an upgrade-registration race; the network experiment does not control
    that exact scheduling interleaving. Rust registers/rechecks admission through
-   its serialized owner and has controlled tests for that boundary. No Java fix,
+   its serialized owner and has controlled tests for that boundary. The identical
+   30-case cold-start diagnostic passed on Rust; this repetition is supporting
+   evidence, not an exhaustive concurrency proof. No Java fix,
    added delay, skip or language-specific expectation was introduced.
 
 The review also traced durable mutation/version/revocation ordering, cancellation
@@ -65,21 +69,28 @@ Network profile: `p2s-memory-sessions`; tests use disposable loopback servers.
 | `tools/verify_verus.py` | 151 verified, zero errors; `parallel-review/verus.log` |
 | Legacy/state/extended/P2P mutation runners | 2 + 8 + 13 + 14 = 37 detected, each with runtime witness and intended proof rejection; `parallel-review/*mutations.log` |
 | First Rust `--suite all` | 429 passed, one test-only reset failure; `rust-all-oepfcyom/rust.xml` |
-| Final Rust `--suite all`, local property budget | Pending completion at the time of this review-fix commit |
+| Final Rust `--suite all`, local property budget | 443 passed, zero skips/errors/failures, 48 generated scenarios completed in 544.34 seconds; `rust-all-a19o3ke1/rust.xml` and `protocol-failures/completed.jsonl` |
 | Rust `--suite regressions` | 18 passed; `rust-regressions-01fhi4g4/rust.xml` |
 | HTTP/WebSocket lifecycle tool | Six passed; `parallel-review/lifecycle.log` |
 | New revoked-CONNECT harness controls | 13 passed; included again in the final full run |
+| Rust cold-start logout/pre-CONNECT repetition | 30 passed; `rust-all-g5p3ud26/rust.xml` |
 | Java `--suite baseline`, before helper fix | 417 passed, 13 deselected; `java-8o_e7gqf/java.xml` |
 | Java focused pre-CONNECT, after helper fix | Four passed, one failed; `java-5o6qgmzp/java.xml` |
 | Java cold-start diagnostic repetition | 29 passed, first case failed with CONNECTED; `java-vjx04vz7/java.xml`, `parallel-review/java-preconnect-diagnostic.log` |
 | Java portable corpus replay | Failed with Spring `StompConversionException` at split CRLF, as recorded by the property workstream; `java-nzu1ek7u/java.xml` and server log |
-| Source crate packaging/build verification | Pending completion at the time of this review-fix commit |
+| Source crate packaging/build verification | `cargo package -p clipcascade-rs --locked --offline` passed from clean commit `65f645c`; 35 files, archive rebuilt, VCS metadata clean and new modules/test includes present; `parallel-review/package.log` |
+| Browser login digest asset | Three independent SHA3 vectors passed |
 
-The Java focused wrappers replace pytest selection only. Their launch metadata
+The focused wrappers replace pytest selection only. Their launch metadata
 says `all`, but their JUnit counts are focused results, not full-suite passes.
 The successful Java baseline run does not exclude the subsequently observed
 cold-start race. Java's generated suite also retains its separate documented
 CRLF defect; a green full Java run is not claimed.
+All completed server runs in this table shut down cleanly without a forced kill.
+The final full run started on `3328ced` with the test/helper changes later committed
+as `65f645c`; its metadata correctly records a dirty tree. No server executable
+source changed during review. Packaging used clean `65f645c`; subsequent changes
+only finish this review report and do not change the crate or test inputs.
 
 ## Limits and merge boundary
 
