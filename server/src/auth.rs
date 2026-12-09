@@ -53,6 +53,8 @@ pub enum Error {
     Bootstrap,
     #[error("invalid authentication configuration or stored account")]
     InvalidConfiguration,
+    #[error("durable account no longer matches the registry")]
+    AccountChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,6 +302,11 @@ impl Registry {
     }
 }
 
+pub enum AccountChange {
+    Rename(String),
+    Enabled(bool),
+}
+
 type Reply<T> = oneshot::Sender<Result<T, Error>>;
 
 enum Command {
@@ -317,6 +324,7 @@ enum Command {
         reply: Reply<Mutation>,
     },
     Delete(usize, String, Reply<Mutation>),
+    ChangeAccount(usize, String, AccountChange, Reply<Mutation>),
     Password {
         actor: usize,
         target: Option<String>,
@@ -513,6 +521,16 @@ impl Backend {
 
     pub async fn delete_user(&self, actor: usize, username: String) -> Result<Mutation, Error> {
         self.request(|reply| Command::Delete(actor, username, reply))
+            .await
+    }
+
+    pub async fn change_account(
+        &self,
+        actor: usize,
+        username: String,
+        change: AccountChange,
+    ) -> Result<Mutation, Error> {
+        self.request(|reply| Command::ChangeAccount(actor, username, change, reply))
             .await
     }
 
@@ -807,6 +825,10 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                     .await,
                 );
             }
+            Command::ChangeAccount(actor, username, change, reply) => {
+                let _ = reply
+                    .send(change_account(&pool, &mut registry, actor, &username, change).await);
+            }
             Command::Delete(actor, username, reply) => {
                 let _ = reply.send(delete(&pool, &mut registry, actor, &username).await);
             }
@@ -1068,6 +1090,59 @@ async fn delete(
         .execute(pool)
         .await?;
     registry.delete(id);
+    Ok(Mutation::Applied)
+}
+
+async fn change_account(
+    pool: &SqlitePool,
+    registry: &mut Registry,
+    actor: usize,
+    username: &str,
+    change: AccountChange,
+) -> Result<Mutation, Error> {
+    let Some(user) = registry.current_user(actor, Instant::now()) else {
+        return Ok(Mutation::Unauthorized);
+    };
+    if user.role != Role::Admin {
+        return Ok(Mutation::Forbidden);
+    }
+    if !valid_username(username) {
+        return Ok(Mutation::Invalid);
+    }
+    let Some(account) = registry.account_named(username) else {
+        return Ok(Mutation::Invalid);
+    };
+    let mut replacement = account.clone();
+    match change {
+        AccountChange::Rename(name) => {
+            if !valid_username(&name) || registry.reserved_names.contains(&name.to_uppercase()) {
+                return Ok(Mutation::Invalid);
+            }
+            replacement.username = name;
+        }
+        AccountChange::Enabled(enabled) => replacement.enabled = enabled,
+    }
+    replacement.version = account.version.checked_add(1).ok_or(Error::Exhausted)?;
+    // One atomic statement preserves stable identity and bumps the version even
+    // for a repeated status value. Failure leaves the registry/access untouched.
+    let result = sqlx::query("UPDATE users SET username=?,enabled=?,credential_version=? WHERE id=? AND credential_version=?")
+    .bind(&replacement.username)
+    .bind(replacement.enabled)
+    .bind(replacement.version)
+    .bind(replacement.id as i64)
+    .bind(account.version)
+    .execute(pool)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(Error::AccountChanged);
+    }
+    // No await between the durable commit, revocation, registry update and reply.
+    // The mailbox owner continues even when the HTTP receiver is cancelled.
+    registry.revoke_account(replacement.id);
+    registry
+        .reserved_names
+        .insert(replacement.username.to_uppercase());
+    registry.accounts.insert(replacement.id, replacement);
     Ok(Mutation::Applied)
 }
 
@@ -1820,4 +1895,5 @@ mod tests {
             }
         }
     }
+    include!("account_session_tests.rs");
 }

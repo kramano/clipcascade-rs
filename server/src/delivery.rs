@@ -1954,4 +1954,5 @@ mod tests {
     }
 
     include!("delivery_extended_tests.rs");
+    include!("delivery_account_session_tests.rs");
 }
