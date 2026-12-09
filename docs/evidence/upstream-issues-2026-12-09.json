@@ -1,0 +1,264 @@
+{
+  "snapshot_utc": "2026-12-09 23:38:31 UTC",
+  "repository": "Sathvik-Rao/ClipCascade",
+  "query": {
+    "url": "https://api.github.com/repos/Sathvik-Rao/ClipCascade/issues",
+    "parameters": {
+      "state": "open",
+      "per_page": 100,
+      "sort": "created",
+      "direction": "asc"
+    },
+    "page_counts": [
+      21,
+      0
+    ],
+    "exclude": "objects with pull_request",
+    "issue_count": 12,
+    "excluded_pull_requests": [
+      145,
+      147,
+      163,
+      167,
+      171,
+      180,
+      192,
+      193,
+      197
+    ],
+    "crosscheck": {
+      "query": "repo:Sathvik-Rao/ClipCascade is:issue is:open",
+      "total_count": 12,
+      "incomplete_results": false
+    }
+  },
+  "rust_base": "0bf1503e801264490c90752c806a11d1f704218f",
+  "upstream_main": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+  "issues": [
+    {
+      "number": 98,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/98",
+      "title": "Clipcascade monitoring service constantly inactive on Android 14",
+      "state": "open",
+      "created_at": "2025-03-19T16:31:48Z",
+      "updated_at": "2026-11-01T09:27:58Z",
+      "comments_expected": 27,
+      "comments_read": 27,
+      "comment_urls": [
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2781344254",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2781455365",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2781463342",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2781581635",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2841142144",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2841212505",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-2906366606",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3162353882",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3166183099",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3166231800",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3183986589",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3184119383",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3186167755",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3224008806",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3229943336",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3233859967",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3234122438",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3236034083",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3236544312",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3236699143",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3236732702",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-3277945451",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-5114173856",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-5153420956",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-5153498331",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-5182896729",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/98#issuecomment-6556108840"
+      ]
+    },
+    {
+      "number": 102,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/102",
+      "title": "iOS support request",
+      "state": "open",
+      "created_at": "2025-04-21T17:16:19Z",
+      "updated_at": "2026-02-06T04:27:00Z",
+      "comments_expected": 3,
+      "comments_read": 3,
+      "comment_urls": [
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/102#issuecomment-2964421951",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/102#issuecomment-3351958802",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/102#issuecomment-3857884928"
+      ]
+    },
+    {
+      "number": 131,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/131",
+      "title": "http/socks5 proxy support for client side",
+      "state": "open",
+      "created_at": "2025-11-04T01:25:30Z",
+      "updated_at": "2026-05-04T02:39:26Z",
+      "comments_expected": 1,
+      "comments_read": 1,
+      "comment_urls": [
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/131#issuecomment-3708795501"
+      ]
+    },
+    {
+      "number": 134,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/134",
+      "title": "Chromebook / Chrome integration",
+      "state": "open",
+      "created_at": "2025-11-09T16:57:15Z",
+      "updated_at": "2025-11-09T16:57:15Z",
+      "comments_expected": 0,
+      "comments_read": 0,
+      "comment_urls": []
+    },
+    {
+      "number": 135,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/135",
+      "title": "Unexpectedly closing windows and pop-up under KDE Plasma Wayland",
+      "state": "open",
+      "created_at": "2025-11-16T09:04:28Z",
+      "updated_at": "2026-06-12T15:04:54Z",
+      "comments_expected": 8,
+      "comments_read": 8,
+      "comment_urls": [
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-3539165134",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-3540993579",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-3688315862",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-3707629084",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-3940439813",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-3940440294",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-4367881881",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/135#issuecomment-4692489723"
+      ]
+    },
+    {
+      "number": 152,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/152",
+      "title": "FR: Android App Shizuku and Socks5 Support",
+      "state": "open",
+      "created_at": "2026-04-07T07:06:39Z",
+      "updated_at": "2026-11-01T05:09:16Z",
+      "comments_expected": 1,
+      "comments_read": 1,
+      "comment_urls": [
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/152#issuecomment-6553749505"
+      ]
+    },
+    {
+      "number": 156,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/156",
+      "title": "ClipCascade try to use wayland on xserver",
+      "state": "open",
+      "created_at": "2026-05-26T07:49:21Z",
+      "updated_at": "2026-09-04T09:24:54Z",
+      "comments_expected": 5,
+      "comments_read": 5,
+      "comment_urls": [
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/156#issuecomment-4544966624",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/156#issuecomment-4546340098",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/156#issuecomment-4621276442",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/156#issuecomment-5521559508",
+        "https://github.com/Sathvik-Rao/ClipCascade/issues/156#issuecomment-5538413440"
+      ]
+    },
+    {
+      "number": 194,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/194",
+      "title": "Pacmand and AUR no longer contains the required dep `python-pyfiglet` for AUR package `clipcascade-bin`",
+      "state": "open",
+      "created_at": "2026-11-22T10:44:50Z",
+      "updated_at": "2026-11-22T10:44:50Z",
+      "comments_expected": 0,
+      "comments_read": 0,
+      "comment_urls": []
+    },
+    {
+      "number": 195,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/195",
+      "title": "The README.md should use `uv run --with-requiremetns requirements.txt main.py` instead of installing system-level Python packages",
+      "state": "open",
+      "created_at": "2026-11-22T11:00:33Z",
+      "updated_at": "2026-11-22T11:00:33Z",
+      "comments_expected": 0,
+      "comments_read": 0,
+      "comment_urls": []
+    },
+    {
+      "number": 196,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/196",
+      "title": "Upgarde Python from 3.8 to 3.9",
+      "state": "open",
+      "created_at": "2026-11-22T11:01:32Z",
+      "updated_at": "2026-11-22T11:01:32Z",
+      "comments_expected": 0,
+      "comments_read": 0,
+      "comment_urls": []
+    },
+    {
+      "number": 198,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/198",
+      "title": "Client certificates for servers behind mutual TLS (Android and desktop)",
+      "state": "open",
+      "created_at": "2026-11-30T04:51:42Z",
+      "updated_at": "2026-11-30T04:51:42Z",
+      "comments_expected": 0,
+      "comments_read": 0,
+      "comment_urls": []
+    },
+    {
+      "number": 199,
+      "url": "https://github.com/Sathvik-Rao/ClipCascade/issues/199",
+      "title": "\"Store password locally\" doesn't work on macOS, Linux, Android.",
+      "state": "open",
+      "created_at": "2026-12-08T13:10:20Z",
+      "updated_at": "2026-12-08T13:10:20Z",
+      "comments_expected": 0,
+      "comments_read": 0,
+      "comment_urls": []
+    }
+  ],
+  "related_prs": [
+    {
+      "number": 153,
+      "state": "closed",
+      "draft": false,
+      "merged_at": "2026-05-04T00:40:09Z",
+      "merge_commit_sha": "faf6ac0688057b79933408470452eb02afef9625",
+      "head_sha": "347a1516b0a0d3c5a593c51fb42dca58a55b215c"
+    },
+    {
+      "number": 157,
+      "state": "closed",
+      "draft": false,
+      "merged_at": null,
+      "merge_commit_sha": "45675bed0925a1ef00f95a78097bdad01c306113",
+      "head_sha": "6b576e344a11fde337610c2d8ff587c987ceaccf"
+    },
+    {
+      "number": 171,
+      "state": "open",
+      "draft": false,
+      "merged_at": null,
+      "merge_commit_sha": "fd6c7f3d63af3567b1535abdabfa4c8d5236a02c",
+      "head_sha": "da1d816b053760e97b7ebc871fec430329d000d1"
+    },
+    {
+      "number": 188,
+      "state": "closed",
+      "draft": false,
+      "merged_at": "2026-11-01T03:12:32Z",
+      "merge_commit_sha": "58a68049b3151734f249a83cbe91a09ec343dbfb",
+      "head_sha": "5f0c58047a9da0bbf22c30f34e9124f315dc3e44"
+    },
+    {
+      "number": 197,
+      "state": "open",
+      "draft": true,
+      "merged_at": null,
+      "merge_commit_sha": "9a7671e8b45e7b5bf21007da8d47e3b2d0d6677b",
+      "head_sha": "8b72190df93f04b5be40216410c0ddbf6d3a8150"
+    }
+  ]
+}
