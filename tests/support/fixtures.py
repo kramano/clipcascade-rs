@@ -17,7 +17,7 @@ def pytest_addoption(parser):
                      help="Replay a v1 corpus file; repeat for several files")
     parser.addoption("--protocol-failures", default="reports/protocol-failures",
                      help="Sanitized last failing/shrinking scenarios")
-    parser.addoption("--profile", choices=["p2s-memory-sessions"],
+    parser.addoption("--profile", choices=["p2s-memory-sessions", "p2s-durable-sessions"],
                      default="p2s-memory-sessions",
                      help="Agreed server configuration; does not configure an external server")
 

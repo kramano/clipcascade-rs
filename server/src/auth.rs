@@ -32,6 +32,10 @@ use tokio::{
     time::{Instant, MissedTickBehavior},
 };
 
+#[path = "auth_sessions.rs"]
+mod durable;
+use durable::{admit_session, restore_session, revoke_session};
+
 const MAILBOX_CAPACITY: usize = 128;
 const HASH_CONCURRENCY: usize = 4;
 
@@ -76,6 +80,7 @@ impl Role {
 #[derive(Clone)]
 pub struct User {
     pub login_id: usize,
+    auth_id: String,
     pub account_id: u64,
     pub username: String,
     pub role: Role,
@@ -93,10 +98,10 @@ impl fmt::Debug for User {
 }
 
 impl AuthUser for User {
-    type Id = usize;
+    type Id = String;
 
     fn id(&self) -> Self::Id {
-        self.login_id
+        self.auth_id.clone()
     }
 
     fn session_auth_hash(&self) -> &[u8] {
@@ -167,6 +172,11 @@ struct Registry {
     expirations: BTreeSet<(Instant, usize)>,
     ttl: Duration,
     next_event: u64,
+    persistent: bool,
+    #[cfg(test)]
+    commit_gate: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
+    bindings: HashMap<String, usize>,
+    tokens: HashMap<usize, String>,
 }
 
 impl Registry {
@@ -184,6 +194,11 @@ impl Registry {
             expirations: BTreeSet::new(),
             ttl,
             next_event: 0,
+            persistent: false,
+            #[cfg(test)]
+            commit_gate: None,
+            bindings: HashMap::new(),
+            tokens: HashMap::new(),
         }
     }
 
@@ -204,6 +219,9 @@ impl Registry {
         let registration = self.core.register_login(UserId(old.id), AuthEventId(next));
         let id = registration.id.ok_or(Error::Exhausted)?;
         self.next_event = next;
+        let token = tower_sessions::session::Id::default().to_string();
+        self.bindings.insert(token.clone(), id.0);
+        self.tokens.insert(id.0, token);
         self.session_principals.insert(id.0);
         self.deadlines.insert(id.0, deadline);
         self.expirations.insert((deadline, id.0));
@@ -251,8 +269,10 @@ impl Registry {
     }
 
     fn current_user(&mut self, id: usize, now: Instant) -> Option<User> {
+        let auth_id = self.tokens.get(&id)?.clone();
         let account = self.current_account(id, now)?;
         Some(User {
+            auth_id,
             login_id: id,
             account_id: account.id,
             username: account.username.clone(),
@@ -310,9 +330,12 @@ pub enum AccountChange {
 type Reply<T> = oneshot::Sender<Result<T, Error>>;
 
 enum Command {
+    #[cfg(test)]
+    CommitGate(oneshot::Sender<()>, oneshot::Receiver<()>, Reply<()>),
     Snapshot(String, Reply<Option<Account>>),
     Admit(VerifiedAccount, Reply<Option<User>>),
     Current(usize, Reply<Option<User>>),
+    Restore(String, Reply<Option<User>>),
     Revoke(usize, Reply<()>),
     Logout(usize, LogoutScope, Reply<LogoutResult>),
     Create {
@@ -351,13 +374,26 @@ enum Command {
 pub struct Backend {
     tx: mpsc::Sender<Command>,
     hash_slots: Arc<Semaphore>,
+    pub(crate) sessions: crate::sessions::Store,
+    #[cfg(test)]
+    owner_abort: tokio::task::AbortHandle,
 }
 
 impl Backend {
+    #[cfg(test)]
     pub async fn open(
         database_url: &str,
         bootstrap: Option<Bootstrap>,
         ttl: Duration,
+    ) -> Result<Self, Error> {
+        Self::open_with_persistence(database_url, bootstrap, ttl, false).await
+    }
+
+    pub async fn open_with_persistence(
+        database_url: &str,
+        bootstrap: Option<Bootstrap>,
+        ttl: Duration,
+        persistent: bool,
     ) -> Result<Self, Error> {
         if ttl.is_zero() || Instant::now().checked_add(ttl).is_none() {
             return Err(Error::InvalidConfiguration);
@@ -365,12 +401,29 @@ impl Backend {
         let options = SqliteConnectOptions::from_str(database_url)?
             .create_if_missing(true)
             .busy_timeout(Duration::from_secs(5))
+            .synchronous(sqlx::sqlite::SqliteSynchronous::Full)
             .disable_statement_logging();
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(options)
             .await?;
         sqlx::migrate!("./migrations").run(&pool).await?;
+        if !persistent {
+            // Disabling persistence is a durable boundary, including after crashes.
+            let mut tx = pool.begin().await?;
+            sqlx::query("DELETE FROM session_grants")
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM tower_sessions")
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+        }
+        let sessions = if persistent {
+            crate::sessions::Store::Sql(tower_sessions_sqlx_store::SqliteStore::new(pool.clone()))
+        } else {
+            crate::sessions::Store::Memory(tower_sessions_moka_store::MokaStore::new(None))
+        };
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
             .fetch_one(&pool)
             .await?;
@@ -415,11 +468,22 @@ impl Backend {
             accounts.insert(account.id, account);
         }
         let (tx, rx) = mpsc::channel(MAILBOX_CAPACITY);
-        tokio::spawn(owner(pool, Registry::new(accounts, ttl), rx));
+        let mut registry = Registry::new(accounts, ttl);
+        registry.persistent = persistent;
+        let task = tokio::spawn(owner(pool, registry, sessions.clone(), rx));
+        #[cfg(not(test))]
+        drop(task);
         Ok(Self {
             tx,
             hash_slots: Arc::new(Semaphore::new(HASH_CONCURRENCY)),
+            sessions,
+            #[cfg(test)]
+            owner_abort: task.abort_handle(),
         })
+    }
+
+    pub async fn get_user(&self, login: &usize) -> Result<Option<User>, Error> {
+        self.request(|reply| Command::Current(*login, reply)).await
     }
 
     pub(crate) fn same_owner(&self, other: &Backend) -> bool {
@@ -723,8 +787,9 @@ impl AuthnBackend for Backend {
         }
     }
 
-    async fn get_user(&self, login: &usize) -> Result<Option<User>, Error> {
-        self.request(|reply| Command::Current(*login, reply)).await
+    async fn get_user(&self, token: &String) -> Result<Option<User>, Error> {
+        self.request(|reply| Command::Restore(token.clone(), reply))
+            .await
     }
 }
 
@@ -757,7 +822,12 @@ fn hash_password(password: &str) -> Result<String, Error> {
         .map_err(|_| Error::Password)
 }
 
-async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<Command>) {
+async fn owner(
+    pool: SqlitePool,
+    mut registry: Registry,
+    sessions: crate::sessions::Store,
+    mut rx: mpsc::Receiver<Command>,
+) {
     let mut updates = tokio::time::interval_at(
         Instant::now() + Duration::from_secs(20),
         Duration::from_secs(20),
@@ -775,6 +845,13 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 continue;
             }
             _ = sweep.tick() => {
+                if let Err(error) = sessions.cleanup().await {
+                    eprintln!("Session cleanup failed: {error}");
+                }
+                if registry.persistent
+                    && let Err(error) = durable::cleanup_grants(&pool).await {
+                        eprintln!("Authorization cleanup failed: {error}");
+                }
                 registry.expire(Instant::now());
                 registry.network.reap(&mut registry.core);
                 registry.network.flush_updates(&mut registry.core);
@@ -783,11 +860,19 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
         };
         registry.network.reap_pending(&mut registry.core);
         match command {
+            #[cfg(test)]
+            Command::CommitGate(reached, resume, reply) => {
+                registry.commit_gate = Some((reached, resume));
+                let _ = reply.send(Ok(()));
+            }
             Command::Snapshot(username, reply) => {
                 let _ = reply.send(Ok(registry.account_named(&username).cloned()));
             }
             Command::Admit(verified, reply) => {
-                let _ = reply.send(registry.admit(verified, Instant::now()));
+                let _ = reply.send(admit_session(&pool, &mut registry, verified).await);
+            }
+            Command::Restore(token, reply) => {
+                let _ = reply.send(restore_session(&pool, &mut registry, &token).await);
             }
             Command::Current(id, reply) => {
                 let user = registry.current_user(id, Instant::now());
@@ -797,12 +882,10 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 let _ = reply.send(Ok(user));
             }
             Command::Revoke(id, reply) => {
-                registry.revoke(id);
-                registry.session_principals.remove(&id);
-                let _ = reply.send(Ok(()));
+                let _ = reply.send(revoke_session(&pool, &mut registry, id).await);
             }
             Command::Logout(actor, scope, reply) => {
-                let _ = reply.send(Ok(logout_sessions(&mut registry, actor, scope)));
+                let _ = reply.send(logout_sessions(&pool, &mut registry, actor, scope).await);
             }
             Command::Create {
                 actor,
@@ -979,46 +1062,92 @@ fn socket_current(registry: &mut Registry, id: SocketId) -> bool {
         .is_some_and(|login| registry.login_is_current(login, Instant::now()))
 }
 
-fn logout_sessions(registry: &mut Registry, actor: usize, scope: LogoutScope) -> LogoutResult {
+async fn logout_sessions(
+    pool: &SqlitePool,
+    registry: &mut Registry,
+    actor: usize,
+    scope: LogoutScope,
+) -> Result<LogoutResult, Error> {
     let Some(user) = registry.current_user(actor, Instant::now()) else {
-        return LogoutResult::Unauthorized;
+        return Ok(LogoutResult::Unauthorized);
     };
     if !matches!(scope, LogoutScope::CurrentUser) && user.role != Role::Admin {
-        return LogoutResult::Forbidden;
+        return Ok(LogoutResult::Forbidden);
     }
     let username = match scope {
         LogoutScope::All => {
+            if registry.accounts.values().any(|a| a.version == i64::MAX) {
+                return Err(Error::Exhausted);
+            }
+            let mut transaction = pool.begin().await?;
+            sqlx::query("UPDATE users SET credential_version=credential_version+1")
+                .execute(&mut *transaction)
+                .await?;
+            if registry.persistent {
+                // Also discard anonymous CSRF records, as Java's global logout
+                // does. A late middleware save still cannot restore a grant.
+                sqlx::query("DELETE FROM tower_sessions")
+                    .execute(&mut *transaction)
+                    .await?;
+            }
+            transaction.commit().await?;
+            #[cfg(test)]
+            durable::after_commit(registry).await;
             let ids: Vec<_> = registry.accounts.keys().copied().collect();
             for id in ids {
+                registry
+                    .accounts
+                    .get_mut(&id)
+                    .expect("existing account")
+                    .version += 1;
                 registry.revoke_account(id);
             }
-            return LogoutResult::LoggedOut(
+            return Ok(LogoutResult::LoggedOut(
                 "All users have been logged out of all active sessions.".into(),
-            );
+            ));
         }
         LogoutScope::CurrentUser => user.username,
         LogoutScope::User(username) => username,
     };
     if !valid_username(&username) {
-        return LogoutResult::InvalidUsername;
+        return Ok(LogoutResult::InvalidUsername);
     }
     let Some(account) = registry.account_named(&username) else {
-        return LogoutResult::NotFound;
+        return Ok(LogoutResult::NotFound);
     };
     let id = account.id;
-    let found = registry.session_principals.iter().any(|login| {
-        registry
-            .core
-            .logins()
-            .get(*login)
-            .is_some_and(|row| row.user.0 == id)
-    });
+    let version = account.version.checked_add(1).ok_or(Error::Exhausted)?;
+    let found = if registry.persistent {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM session_grants WHERE account_id=? AND credential_version=? AND expires_at_ns>?")
+            .bind(id as i64).bind(account.version).bind(durable::wall_now()?)
+            .fetch_one(pool).await? > 0
+    } else {
+        registry.session_principals.iter().any(|login| {
+            registry
+                .core
+                .logins()
+                .get(*login)
+                .is_some_and(|row| row.user.0 == id)
+        })
+    };
+    sqlx::query("UPDATE users SET credential_version=? WHERE id=?")
+        .bind(version)
+        .bind(id as i64)
+        .execute(pool)
+        .await?;
+    #[cfg(test)]
+    durable::after_commit(registry).await;
+    registry
+        .accounts
+        .get_mut(&id)
+        .expect("existing account")
+        .version = version;
     registry.revoke_account(id);
-    LogoutResult::LoggedOut(if found {
+    Ok(LogoutResult::LoggedOut(if found {
         format!("User '{username}' has been logged out of all active sessions.")
     } else {
         format!("No active sessions found for username: {username}")
-    })
+    }))
 }
 
 async fn create(
@@ -1089,6 +1218,8 @@ async fn delete(
         .bind(id as i64)
         .execute(pool)
         .await?;
+    #[cfg(test)]
+    durable::after_commit(registry).await;
     registry.delete(id);
     Ok(Mutation::Applied)
 }
@@ -1138,6 +1269,8 @@ async fn change_account(
     }
     // No await between the durable commit, revocation, registry update and reply.
     // The mailbox owner continues even when the HTTP receiver is cancelled.
+    #[cfg(test)]
+    durable::after_commit(registry).await;
     registry.revoke_account(replacement.id);
     registry
         .reserved_names
@@ -1171,6 +1304,8 @@ async fn change_password(
         .bind(id as i64)
         .execute(pool)
         .await?;
+    #[cfg(test)]
+    durable::after_commit(registry).await;
     registry.replace_password(id, password_hash, version);
     Ok(Mutation::Applied)
 }

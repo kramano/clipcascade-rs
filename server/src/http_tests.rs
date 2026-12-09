@@ -29,6 +29,7 @@ fn config() -> Config {
         bootstrap_username: "admin".into(),
         bootstrap_password_file: None,
         cookie_secure: false,
+        session_persistence: false,
         session_ttl: Duration::from_secs(3600),
         max_message_size_mib: 1,
         allowed_origins: "*".into(),
@@ -36,13 +37,14 @@ fn config() -> Config {
 }
 
 async fn setup(config: &Config) -> (Backend, Router) {
-    let backend = Backend::open(
+    let backend = Backend::open_with_persistence(
         &config.database_url,
         Some(Bootstrap {
             username: "admin".into(),
             password: PASSWORD.into(),
         }),
         config.session_ttl,
+        config.session_persistence,
     )
     .await
     .unwrap();
@@ -585,3 +587,6 @@ async fn fresh_login_after_logout_does_not_restore_old_cookie() {
     );
     backend.shutdown().await.unwrap();
 }
+
+#[path = "durable_http_tests.rs"]
+mod durable;
