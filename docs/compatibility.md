@@ -97,6 +97,9 @@ and [benchmarks](performance.md) cover specified clients/workloads only. Server
 contract tests preserve opaque bytes; only separate E2E can establish client encryption
 interoperability. See [future test strategy](testing-strategy.md).
 
+See the [remaining Java feature plan](remaining-java-port.md) for the source-based
+inventory, delivery order, endpoint groups and explicit exclusions.
+
 Sources: [pinned API](https://github.com/Sathvik-Rao/ClipCascade/blob/2f027d88b2a6b4f77d2b100840072df17343d3d8/ClipCascade_Server/API.md),
 [pytest selection](https://docs.pytest.org/en/stable/how-to/usage.html),
 [websocket-client](https://websocket-client.readthedocs.io/en/latest/examples.html).

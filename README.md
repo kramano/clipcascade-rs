@@ -8,9 +8,14 @@ synchronous routing core checked by [Verus](https://github.com/verus-lang/verus)
 **Experimental, single-process P2S server.** Implemented: HTTP authentication and
 CSRF, account administration, WebSocket/STOMP 1.0/1.1/1.2, legacy and targeted
 JSON, CCB1 binary relay, capabilities, recipient discovery and session revocation.
-P2P/WebRTC signaling, persistent sessions, multi-node operation and the complete
-upstream product surface are not implemented. This is not an official ClipCascade
-release. The library API is internal and unstable.
+Remaining Java features include P2P signaling, durable sessions, signup/CAPTCHA,
+full account administration, the browser UI and optional deployment profiles.
+Rust currently supports one application process. This is not an official
+ClipCascade release. The library API is internal and unstable.
+
+The [remaining Java feature plan](docs/remaining-java-port.md) lists the missing
+functions and their acceptance criteria. Multi-node support is a separate Rust
+limitation, not a claim that the Java reference implements a complete cluster.
 
 ## Build and run
 

@@ -142,6 +142,9 @@ it does not require a server-side WebRTC data channel.
 7. Persistent sessions/restart recovery, P2P, remaining administration, signup/CAPTCHA,
    mobile E2E and wider deployment/load coverage: separate future tasks.
 
+The [remaining Java feature plan](remaining-java-port.md) inventories these gaps,
+orders the implementation slices and defines shared-test and proof gates.
+
 ## Sources considered
 
 - [Axum 0.8.9](https://docs.rs/axum/0.8.9/axum/), [tower-sessions 0.15.0](https://docs.rs/tower-sessions/0.15.0/tower_sessions/), [axum-login 0.19.0](https://docs.rs/axum-login/0.19.0/axum_login/)
