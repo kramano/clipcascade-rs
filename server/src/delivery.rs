@@ -469,8 +469,14 @@ impl Network {
             self.dirty_accounts.insert(login.user.0);
         }
         gate.advance();
-        for socket in self.sockets.values().filter(|socket| socket.login == login) {
+        let mut pending = self.pending_close.lock().expect("close queue poisoned");
+        for (&id, socket) in self
+            .sockets
+            .iter()
+            .filter(|(_, socket)| socket.login == login)
+        {
             socket.close.send_replace(true);
+            pending.insert(id);
         }
     }
 
@@ -479,12 +485,14 @@ impl Network {
         core.revoke_user(UserId(user));
         self.dirty_accounts.insert(user);
         gate.advance();
-        for socket in self
+        let mut pending = self.pending_close.lock().expect("close queue poisoned");
+        for (&id, socket) in self
             .sockets
-            .values()
-            .filter(|socket| socket.account == user)
+            .iter()
+            .filter(|(_, socket)| socket.account == user)
         {
             socket.close.send_replace(true);
+            pending.insert(id);
         }
     }
 
@@ -1303,6 +1311,38 @@ mod tests {
         assert!(backend.test_socket_absent(id).await);
         drop(reader_handle);
         backend.shutdown().await.unwrap();
+    }
+
+    #[test]
+    fn revoke_reclaims_pending_and_connected_slots_before_writers_run() {
+        for whole_user in [false, true] {
+            let mut core = Core::new();
+            core.register_login(UserId(1), AuthEventId(1));
+            let mut network = Network::default();
+            let sockets: Vec<_> = (0..MAX_USER_CONNECTIONS)
+                .map(|i| {
+                    let socket = network.open(0, 1).unwrap();
+                    if i % 2 == 0 {
+                        assert!(network.connect(&mut core, socket.id, false, None));
+                    }
+                    socket
+                })
+                .collect();
+            assert!(network.open(0, 1).is_none());
+            if whole_user {
+                network.revoke_user(&mut core, 1);
+            } else {
+                network.revoke_login(&mut core, 0);
+            }
+            // No writer/lease has dropped. This is the next owner command's cleanup.
+            network.reap_pending(&mut core);
+            assert!(network.sockets.is_empty());
+            assert!(network.by_connection.is_empty());
+            assert!(network.pending_close.lock().unwrap().is_empty());
+            let login = core.register_login(UserId(1), AuthEventId(2)).id.unwrap();
+            assert!(network.open(login.0, 1).is_some());
+            drop(sockets);
+        }
     }
 
     #[test]
