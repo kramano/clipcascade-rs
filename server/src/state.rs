@@ -2,9 +2,14 @@
 use crate::recipients::{self, ConnectionSnapshot, LegacyPublish};
 use crate::routing::{self, Policy, Snapshot};
 pub use crate::routing::{Capabilities, DeliveryKind, Recipient};
+use std::collections::HashMap;
 use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+use vstd::std_specs::hash::hash_map_inv;
 
 verus! {
+
+broadcast use {vstd::std_specs::hash::group_hash_axioms, vstd::seq_lib::group_seq_properties};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]
 pub struct UserId(pub u64);
@@ -91,6 +96,8 @@ pub struct Core {
     logins: Vec<Login>,
     connections: Vec<Connection>,
     subscriptions: Vec<Subscription>,
+    by_user: HashMap<u64, Vec<usize>>,
+    subscribed: Vec<bool>,
 }
 
 impl Default for Core {
@@ -102,12 +109,24 @@ impl Default for Core {
     }
 }
 
+spec fn indexed(index: Map<u64, Vec<usize>>, user: u64, id: usize) -> bool {
+    index.contains_key(user) && index[user]@.contains(id)
+}
+
 impl Core {
     pub closed spec fn logins_spec(&self) -> Seq<Login> { self.logins@ }
     pub closed spec fn connections_spec(&self) -> Seq<Connection> { self.connections@ }
     pub closed spec fn subscriptions_spec(&self) -> Seq<Subscription> { self.subscriptions@ }
 
     pub closed spec fn well_formed(&self) -> bool {
+        &&& hash_map_inv(&self.by_user)
+        &&& self.subscribed.len() == self.connections.len()
+        &&& (forall|i: int| 0 <= i < self.connections.len() ==>
+            self.subscribed@[i] == self.ready(ConnectionKey { id: ConnectionId(i as usize), generation: self.connections@[i].generation }))
+        &&& (forall|u: u64| self.by_user@.contains_key(u) ==>
+            self.by_user@[u]@.len() > 0 && self.by_user@[u]@.no_duplicates())
+        &&& (forall|u: u64, id: usize| #![trigger indexed(self.by_user@, u, id)] indexed(self.by_user@, u, id) ==
+            (id < self.connections.len() && self.connections@[id as int].open && self.connections@[id as int].user.0 == u))
         &&& (forall|i: int, j: int| #![trigger self.logins@[i], self.logins@[j]]
             0 <= i < j < self.logins.len() ==> self.logins@[i].event != self.logins@[j].event)
         &&& (forall|i: int| #![trigger self.connections@[i]] 0 <= i < self.connections.len() ==> {
@@ -183,11 +202,108 @@ impl Core {
         && self.connections@[r.key.id.0 as int].capabilities.binary == r.binary
     }
 
+    /// Update a single user's compact live-ID bucket; empty buckets disappear.
+    fn index_connection(&mut self, user: u64, id: usize, open: bool)
+        requires hash_map_inv(&old(self).by_user),
+            forall|u: u64| old(self).by_user@.contains_key(u) ==> old(self).by_user@[u]@.no_duplicates(),
+        ensures hash_map_inv(&final(self).by_user),
+            final(self).logins == old(self).logins,
+            final(self).connections == old(self).connections,
+            final(self).subscriptions == old(self).subscriptions,
+            final(self).subscribed == old(self).subscribed,
+            forall|u: u64| u != user ==> final(self).by_user@.contains_key(u) == old(self).by_user@.contains_key(u)
+                && (old(self).by_user@.contains_key(u) ==> final(self).by_user@[u] == old(self).by_user@[u]),
+            final(self).by_user@.contains_key(user) ==> final(self).by_user@[user]@.len() > 0
+                && final(self).by_user@[user]@.no_duplicates(),
+            forall|u: u64, k: usize| #[trigger] indexed(final(self).by_user@, u, k) ==
+                (if u == user && k == id { open } else { indexed(old(self).by_user@, u, k) }),
+    {
+        let ghost initial = self.by_user@;
+        let previous = self.by_user.remove(&user).unwrap_or_default();
+        let mut ids: Vec<usize> = Vec::new();
+        let mut i = 0;
+        while i < previous.len()
+            invariant i <= previous.len(), ids@.no_duplicates(),
+                self.by_user@ == initial.remove(user), hash_map_inv(&self.by_user), initial == old(self).by_user@,
+                previous@ == (if initial.contains_key(user) { initial[user]@ } else { Seq::empty() }),
+                previous@.no_duplicates(),
+                forall|k: usize| #[trigger] ids@.contains(k) == (k != id && exists|j: int| 0 <= j < i && previous@[j] == k),
+            decreases previous.len() - i,
+        {
+            let ghost before = ids@;
+            if previous[i] != id {
+                proof {
+                    assert(!ids@.contains(previous@[i as int])) by {
+                        if ids@.contains(previous@[i as int]) {
+                            let j = choose|j: int| 0 <= j < i && previous@[j] == previous@[i as int];
+                            assert(previous@[j] != previous@[i as int]);
+                        }
+                    }
+                }
+                ids.push(previous[i]);
+            }
+            proof {
+                assert forall|k: usize| #[trigger] ids@.contains(k) == (k != id && exists|j: int| 0 <= j < i + 1 && previous@[j] == k) by {
+                    if k != id && exists|j: int| 0 <= j < i + 1 && previous@[j] == k {
+                        let j = choose|j: int| 0 <= j < i + 1 && previous@[j] == k;
+                        if j < i { assert(before.contains(k)); }
+                    }
+                }
+            }
+            i += 1;
+        }
+        proof {
+            assert forall|k: usize| #[trigger] ids@.contains(k) == (k != id && previous@.contains(k)) by {
+                if previous@.contains(k) {
+                    let j = choose|j: int| 0 <= j < previous.len() && previous@[j] == k;
+                }
+            }
+        }
+        proof { assert(!ids@.contains(id)); }
+        if open { ids.push(id); }
+        proof { assert(ids@.no_duplicates()); }
+        proof {
+            assert forall|k: usize| #[trigger] ids@.contains(k) == (if k == id { open } else { indexed(initial, user, k) }) by {}
+        }
+        let ghost contents = ids@;
+        if !ids.is_empty() { self.by_user.insert(user, ids); }
+        proof {
+            assert forall|u: u64, k: usize| #[trigger] indexed(self.by_user@, u, k) ==
+                (if u == user && k == id { open } else { indexed(old(self).by_user@, u, k) }) by {
+                    if u == user {
+                        assert(indexed(self.by_user@, u, k) == contents.contains(k));
+                    }
+                }
+        }
+    }
+
+    fn user_connections(&self, user: u64) -> (ids: &[usize])
+        requires self.well_formed(),
+        ensures ids@.no_duplicates(),
+            forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len()
+                && self.connections@[ids@[j] as int].open && self.connections@[ids@[j] as int].user.0 == user,
+            forall|i: int| 0 <= i < self.connections.len() && self.connections@[i].open && self.connections@[i].user.0 == user
+                ==> ids@.contains(i as usize),
+    {
+        let ids: &[usize] = match self.by_user.get(&user) { Some(ids) => ids.as_slice(), None => &[] };
+        proof {
+            assert forall|j: int| 0 <= j < ids.len() implies ids@[j] < self.connections.len()
+                && self.connections@[ids@[j] as int].open && self.connections@[ids@[j] as int].user.0 == user by {
+                assert(indexed(self.by_user@, user, ids@[j]));
+            }
+            assert forall|i: int| 0 <= i < self.connections.len() && self.connections@[i].open && self.connections@[i].user.0 == user
+                implies ids@.contains(i as usize) by {
+                assert(indexed(self.by_user@, user, i as usize));
+            }
+        }
+        ids
+    }
+
     pub fn new() -> (state: Self)
         ensures state.well_formed(), state.logins_spec().len() == 0,
             state.connections_spec().len() == 0, state.subscriptions_spec().len() == 0,
     {
-        Self { logins: Vec::new(), connections: Vec::new(), subscriptions: Vec::new() }
+        Self { logins: Vec::new(), connections: Vec::new(), subscriptions: Vec::new(), by_user: HashMap::new(), subscribed: Vec::new() }
     }
     pub fn logins(&self) -> (result: &[Login]) ensures result@ == self.logins_spec() { self.logins.as_slice() }
     pub fn connections(&self) -> (result: &[Connection]) ensures result@ == self.connections_spec() { self.connections.as_slice() }
@@ -296,6 +412,7 @@ impl Core {
         if key.id.0 > self.connections.len() { return Transition { status: Status::Missing, effects }; }
         if key.id.0 == self.connections.len() {
             if self.connections.len() == usize::MAX { return Transition { status: Status::Exhausted, effects }; }
+            self.subscribed.push(false);
             self.connections.push(Connection { login, user: self.logins[login.0].user,
                 generation: key.generation, open: true, no_self_echo, receive_limit, capabilities });
         } else {
@@ -304,9 +421,11 @@ impl Core {
             if key.generation.0 < c.generation.0 { return Transition { status: Status::Stale, effects }; }
             if key.generation.0 == c.generation.0 { return Transition { status: Status::Duplicate, effects }; }
             if c.open { effects.push(Effect::Close(ConnectionKey { id: key.id, generation: c.generation })); }
+            self.subscribed.set(key.id.0, false);
             self.connections.set(key.id.0, Connection { login, user: c.user, generation: key.generation,
                 open: true, no_self_echo, receive_limit, capabilities });
         }
+        self.index_connection(self.logins[login.0].user.0, key.id.0, true);
         proof { assert(self.live(key)); } // CONNECT_LIVE
         Transition { status: Status::Applied, effects }
     }
@@ -347,7 +466,27 @@ impl Core {
         if self.subscriptions.len() == usize::MAX { return Transition { status: Status::Exhausted, effects }; }
         let ghost new_index = self.subscriptions.len();
         self.subscriptions.push(Subscription { connection: key, id, active: true });
+        self.subscribed.set(key.id.0, true);
         proof { assert(self.subscriptions@[new_index as int].connection == key); }
+        proof {
+            assert forall|j: int| 0 <= j < self.connections.len() implies
+                self.subscribed@[j] == self.ready(ConnectionKey { id: ConnectionId(j as usize), generation: self.connections@[j].generation }) by {
+                let k = ConnectionKey { id: ConnectionId(j as usize), generation: self.connections@[j].generation };
+                if j != key.id.0 {
+                    if self.ready(k) {
+                        let n = choose|n: int| 0 <= n < self.subscriptions.len() && self.subscriptions@[n].connection == k && self.subscriptions@[n].active;
+                        assert(old(self).subscriptions@[n].connection == k && old(self).subscriptions@[n].active);
+                        assert(old(self).ready(k));
+                    }
+                    if old(self).ready(k) {
+                        let n = choose|n: int| 0 <= n < old(self).subscriptions.len() && old(self).subscriptions@[n].connection == k && old(self).subscriptions@[n].active;
+                        assert(self.subscriptions@[n].connection == k && self.subscriptions@[n].active);
+                        assert(self.ready(k));
+                    }
+                }
+            }
+        }
+
         Transition { status: Status::Applied, effects }
     }
     pub fn unsubscribe(&mut self, key: ConnectionKey, id: SubscriptionId) -> (result: Transition)
@@ -375,6 +514,27 @@ impl Core {
                 let s = self.subscriptions[i];
                 if !s.active { return Transition { status: Status::Duplicate, effects }; }
                 self.subscriptions.set(i, Subscription { active: false, ..s });
+                let ready = self.scan_subscription(key);
+                self.subscribed.set(key.id.0, ready);
+        proof {
+            assert forall|j: int| 0 <= j < self.connections.len() implies
+                self.subscribed@[j] == self.ready(ConnectionKey { id: ConnectionId(j as usize), generation: self.connections@[j].generation }) by {
+                let k = ConnectionKey { id: ConnectionId(j as usize), generation: self.connections@[j].generation };
+                if j != key.id.0 {
+                    if self.ready(k) {
+                        let n = choose|n: int| 0 <= n < self.subscriptions.len() && self.subscriptions@[n].connection == k && self.subscriptions@[n].active;
+                        assert(old(self).subscriptions@[n].connection == k && old(self).subscriptions@[n].active);
+                        assert(old(self).ready(k));
+                    }
+                    if old(self).ready(k) {
+                        let n = choose|n: int| 0 <= n < old(self).subscriptions.len() && old(self).subscriptions@[n].connection == k && old(self).subscriptions@[n].active;
+                        assert(self.subscriptions@[n].connection == k && self.subscriptions@[n].active);
+                        assert(self.ready(k));
+                    }
+                }
+            }
+        }
+
                 Transition { status: Status::Applied, effects }
             },
         }
@@ -397,6 +557,7 @@ impl Core {
         }
         let c = self.connections[key.id.0];
         self.connections.set(key.id.0, Connection { open: false, ..c });
+        self.index_connection(c.user.0, key.id.0, false);
         effects.push(Effect::Close(key));
         proof { assert(!self.live(key)); } // DISCONNECT_CURRENT
         Transition { status: Status::Applied, effects }
@@ -440,6 +601,7 @@ impl Core {
             let c = self.connections[i];
             if c.login.0 == login.0 && c.open {
                 self.connections.set(i, Connection { open: false, ..c });
+                self.index_connection(c.user.0, i, false);
                 effects.push(Effect::Close(ConnectionKey { id: ConnectionId(i), generation: c.generation }));
             }
             i += 1;
@@ -507,7 +669,7 @@ impl Core {
         Transition { status: if changed { Status::Applied } else { Status::Duplicate }, effects }
     }
 
-    fn has_subscription(&self, key: ConnectionKey) -> (result: bool)
+    fn scan_subscription(&self, key: ConnectionKey) -> (result: bool)
         ensures result == self.ready(key),
     {
         let mut i = 0;
@@ -523,26 +685,47 @@ impl Core {
         false
     }
 
-    fn snapshot(&self) -> (result: Vec<ConnectionSnapshot>)
+    fn has_subscription(&self, key: ConnectionKey) -> (result: bool)
+        requires self.well_formed(), key.id.0 < self.connections.len(),
+            self.connections@[key.id.0 as int].generation == key.generation,
+        ensures result == self.ready(key),
+    {
+        self.subscribed[key.id.0]
+    }
+
+    fn snapshot(&self, user: u64) -> (result: Vec<ConnectionSnapshot>)
         requires self.well_formed(),
-        ensures result.len() == self.connections.len(),
-            forall|i: int| #![trigger result@[i]] 0 <= i < result.len() ==> result@[i] == self.snapshot_at(i),
+        ensures
+            forall|j: int| #![trigger result@[j]] 0 <= j < result.len() ==>
+                result@[j].id < self.connections.len() && result@[j] == self.snapshot_at(result@[j].id as int),
+            forall|i: int| 0 <= i < self.connections.len() && self.connections@[i].open && self.connections@[i].user.0 == user
+                ==> result@.contains(self.snapshot_at(i)),
             recipients::unique_ids(result@),
     {
+        let ids = self.user_connections(user);
         let mut result = Vec::new();
         let mut i = 0;
-        while i < self.connections.len()
-            invariant self.well_formed(), i <= self.connections.len(), result.len() == i,
-                forall|j: int| #![trigger result@[j]] 0 <= j < i ==> result@[j] == self.snapshot_at(j),
-            decreases self.connections.len() - i,
+        while i < ids.len()
+            invariant self.well_formed(), i <= ids.len(), result.len() == i, ids@.no_duplicates(),
+                forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len(),
+                forall|j: int| #![trigger result@[j]] 0 <= j < i ==> result@[j] == self.snapshot_at(ids@[j] as int),
+            decreases ids.len() - i,
         {
-            let c = self.connections[i];
-            result.push(ConnectionSnapshot { id: i as u64, user_id: c.user.0,
+            let id = ids[i];
+            let c = self.connections[id];
+            result.push(ConnectionSnapshot { id: id as u64, user_id: c.user.0,
                 login_valid: c.open && self.logins[c.login.0].valid,
-                subscribed: self.has_subscription(ConnectionKey { id: ConnectionId(i), generation: c.generation }),
+                subscribed: self.has_subscription(ConnectionKey { id: ConnectionId(id), generation: c.generation }),
                 receive_limit: c.receive_limit });
-            proof { assert(result@[i as int] == self.snapshot_at(i as int)); } // SNAPSHOT_AUTHORITATIVE
+            proof { assert(result@[i as int] == self.snapshot_at(id as int)); } // SNAPSHOT_AUTHORITATIVE
             i += 1;
+        }
+        proof {
+            assert forall|k: int| 0 <= k < self.connections.len() && self.connections@[k].open && self.connections@[k].user.0 == user
+                implies result@.contains(self.snapshot_at(k)) by {
+                let j = choose|j: int| 0 <= j < ids.len() && ids@[j] == k;
+                assert(result@[j] == self.snapshot_at(k));
+            }
         }
         result
     }
@@ -559,23 +742,61 @@ impl Core {
             receive_limit: c.receive_limit }
     }
 
-    fn extended_snapshot(&self) -> (result: Vec<Snapshot>)
-        requires self.well_formed(),
-        ensures result.len() == self.connections.len(),
-            forall|i: int| #![trigger result@[i]] 0 <= i < result.len() ==> result@[i] == self.extended_snapshot_at(i),
+    fn extended_snapshot(&self, ids: &[usize]) -> (result: Vec<Snapshot>)
+        requires self.well_formed(), ids@.no_duplicates(),
+            forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len(),
+        ensures result.len() == ids.len(),
+            forall|j: int| #![trigger result@[j]] 0 <= j < result.len() ==>
+                result@[j] == self.extended_snapshot_at(ids@[j] as int),
             routing::unique_keys(result@),
     {
         let mut result = Vec::new();
         let mut i = 0;
-        while i < self.connections.len()
-            invariant self.well_formed(), i <= self.connections.len(), result.len() == i,
-                forall|j: int| #![trigger result@[j]] 0 <= j < i ==> result@[j] == self.extended_snapshot_at(j),
-            decreases self.connections.len() - i,
+        while i < ids.len()
+            invariant self.well_formed(), i <= ids.len(), result.len() == i,
+                forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len(),
+                forall|j: int| #![trigger result@[j]] 0 <= j < i ==> result@[j] == self.extended_snapshot_at(ids@[j] as int),
+            decreases ids.len() - i,
         {
-            result.push(self.extended_snapshot_one(i));
+            result.push(self.extended_snapshot_one(ids[i]));
             i += 1;
         }
         result
+    }
+
+    /// Resolve exact requested generations directly, deduplicating only this request.
+    fn targeted_ids(&self, targets: &[ConnectionKey]) -> (ids: Vec<usize>)
+        requires self.well_formed(),
+        ensures ids@.no_duplicates(),
+            forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len(),
+            forall|k: int| 0 <= k < self.connections.len()
+                && targets@.contains(self.extended_snapshot_at(k).recipient.key) ==> ids@.contains(k as usize),
+    {
+        let mut ids: Vec<usize> = Vec::new();
+        let mut i = 0;
+        while i < targets.len()
+            invariant self.well_formed(), i <= targets.len(), ids@.no_duplicates(),
+                forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len(),
+                forall|j: int| 0 <= j < i && targets@[j].id.0 < self.connections.len()
+                    && self.connections@[targets@[j].id.0 as int].generation == targets@[j].generation
+                    ==> ids@.contains(targets@[j].id.0),
+            decreases targets.len() - i,
+        {
+            let key = targets[i];
+            if key.id.0 < self.connections.len()
+                && self.connections[key.id.0].generation.0 == key.generation.0
+                && !ids.contains(&key.id.0) {
+                ids.push(key.id.0);
+            }
+            i += 1;
+        }
+        proof {
+            assert forall|k: int| 0 <= k < self.connections.len()
+                && targets@.contains(self.extended_snapshot_at(k).recipient.key) implies ids@.contains(k as usize) by {
+                let j = choose|j: int| 0 <= j < targets.len() && targets@[j] == self.extended_snapshot_at(k).recipient.key;
+            }
+        }
+        ids
     }
 
     fn discovery(&self, user: UserId, updates_only: bool) -> (result: Vec<Recipient>)
@@ -589,16 +810,18 @@ impl Core {
                 && routing::visible(user, self.extended_snapshot_at(i), updates_only)
                 ==> result@.contains(self.extended_snapshot_at(i).recipient),
     {
-        let snapshot = self.extended_snapshot();
+        let ids = self.user_connections(user.0);
+        let snapshot = self.extended_snapshot(ids);
         let result = routing::select_discovery(user, snapshot.as_slice(), updates_only);
         proof {
             assert(routing::discovery_sound_prefix(user, snapshot@, updates_only, result@, snapshot.len() as nat));
             assert forall|i: int| 0 <= i < self.connections.len()
                 && routing::visible(user, self.extended_snapshot_at(i), updates_only)
                 implies result@.contains(self.extended_snapshot_at(i).recipient) by {
-                assert(snapshot@[i] == self.extended_snapshot_at(i));
-                assert(routing::visible(user, snapshot@[i], updates_only));
-                assert(result@.contains(snapshot@[i].recipient));
+                let j = choose|j: int| 0 <= j < ids.len() && ids@[j] == i;
+                assert(snapshot@[j] == self.extended_snapshot_at(i));
+                assert(routing::visible(user, snapshot@[j], updates_only));
+                assert(result@.contains(snapshot@[j].recipient));
             }
             assert forall|r: int| #![trigger result@[r]] 0 <= r < result.len() implies
                 result@[r].key.id.0 < self.connections.len()
@@ -606,7 +829,7 @@ impl Core {
                 && routing::visible(user, self.extended_snapshot_at(result@[r].key.id.0 as int), updates_only) by {
                 let i = choose|i: int| #![auto] 0 <= i < snapshot.len()
                     && result@[r] == snapshot@[i].recipient && routing::visible(user, snapshot@[i], updates_only);
-                assert(result@[r].key.id.0 == i);
+                assert(result@[r].key.id.0 == ids@[i]);
             }
         }
         result
@@ -679,14 +902,16 @@ impl Core {
         let policy = Policy { sender, user: origin.user, sender_live: true,
             sender_binary: origin.capabilities.binary, no_self_echo: origin.no_self_echo,
             content_size, kind };
-        let snapshot = self.extended_snapshot();
+        let ids = self.targeted_ids(targets);
+        let snapshot = self.extended_snapshot(ids.as_slice());
         let selected = routing::select_targeted_recipients(&policy, snapshot.as_slice(), targets);
         let mut i = 0;
         while i < selected.len()
             invariant self.well_formed(), i <= selected.len(), effects.len() == i,
                 self.live(sender), policy == self.extended_policy(sender, content_size, kind),
-                origin == self.connections@[sender.id.0 as int], snapshot.len() == self.connections.len(),
-                forall|j: int| #![trigger snapshot@[j]] 0 <= j < snapshot.len() ==> snapshot@[j] == self.extended_snapshot_at(j),
+                origin == self.connections@[sender.id.0 as int], snapshot.len() == ids.len(),
+                forall|j: int| 0 <= j < ids.len() ==> ids@[j] < self.connections.len(),
+                forall|j: int| #![trigger snapshot@[j]] 0 <= j < snapshot.len() ==> snapshot@[j] == self.extended_snapshot_at(ids@[j] as int),
                 routing::sound_prefix(policy, snapshot@, targets@, selected@, snapshot.len() as nat),
                 routing::complete(policy, snapshot@, targets@, selected@), selected@.no_duplicates(),
                 forall|j: int| #![trigger effects@[j]] 0 <= j < effects.len() ==> match effects@[j] {
@@ -703,7 +928,7 @@ impl Core {
                 let witness = choose|j: int| #![auto] 0 <= j < snapshot.len()
                     && target == snapshot@[j].recipient && routing::eligible(policy, snapshot@[j])
                     && routing::requested(targets@, snapshot@[j].recipient.key);
-                assert(target.key.id.0 == witness);
+                assert(target.key.id.0 == ids@[witness]);
                 assert(routing::eligible(policy, self.extended_snapshot_at(target.key.id.0 as int)));
             }
             let delivery = Delivery { sender, sender_login: origin.login, target: target.key,
@@ -719,9 +944,10 @@ impl Core {
                 implies exists|j: int| #![trigger effects@[j]] 0 <= j < effects.len() && match effects@[j] {
                     Effect::Deliver(d) => d.target.id.0 == k, _ => false,
                 } by {
-                assert(snapshot@[k] == self.extended_snapshot_at(k));
-                assert(selected@.contains(snapshot@[k].recipient));
-                let j = choose|j: int| 0 <= j < selected.len() && selected@[j] == snapshot@[k].recipient;
+                let q = choose|q: int| 0 <= q < ids.len() && ids@[q] == k;
+                assert(snapshot@[q] == self.extended_snapshot_at(k));
+                assert(selected@.contains(snapshot@[q].recipient));
+                let j = choose|j: int| 0 <= j < selected.len() && selected@[j] == snapshot@[q].recipient;
                 assert(match effects@[j] { Effect::Deliver(d) => d.target.id.0 == k, _ => false });
             }
             assert forall|a: int, b: int| #![trigger effects@[a], effects@[b]] 0 <= a < b < effects.len()
@@ -734,7 +960,7 @@ impl Core {
                 let jb = choose|j: int| #![auto] 0 <= j < snapshot.len()
                     && selected@[b] == snapshot@[j].recipient && routing::eligible(policy, snapshot@[j])
                     && routing::requested(targets@, snapshot@[j].recipient.key);
-                assert(ja != jb);
+                assert(ids@[ja] != ids@[jb]);
             }
         }
         effects
@@ -767,15 +993,15 @@ impl Core {
         let origin = self.connections[sender.id.0];
         let policy = LegacyPublish { user_id: origin.user.0, sender_id: sender.id.0 as u64,
             sender_login_valid: self.logins[origin.login.0].valid, no_self_echo: origin.no_self_echo, content_size };
-        let snapshot = self.snapshot();
+        let snapshot = self.snapshot(origin.user.0);
         let selected = recipients::select_legacy_recipients(&policy, snapshot.as_slice());
         let mut i = 0;
         while i < selected.len()
             invariant self.well_formed(), i <= selected.len(), effects.len() == i,
                 policy == self.publish_policy(sender, content_size), self.live(sender),
                 origin == self.connections@[sender.id.0 as int],
-                snapshot.len() == self.connections.len(),
-                forall|j: int| #![trigger snapshot@[j]] 0 <= j < snapshot.len() ==> snapshot@[j] == self.snapshot_at(j),
+                forall|j: int| #![trigger snapshot@[j]] 0 <= j < snapshot.len() ==>
+                    snapshot@[j].id < self.connections.len() && snapshot@[j] == self.snapshot_at(snapshot@[j].id as int),
                 recipients::sound(policy, snapshot@, selected@),
                 recipients::complete(policy, snapshot@, selected@), selected@.no_duplicates(),
                 forall|j: int| #![trigger effects@[j]] 0 <= j < effects.len() ==> match effects@[j] {
@@ -790,7 +1016,7 @@ impl Core {
             proof {
                 let witness = choose|j: int| 0 <= j < snapshot.len()
                     && raw == snapshot@[j].id && recipients::eligible(policy, snapshot@[j]);
-                assert(raw == witness);
+                assert(raw == snapshot@[witness].id);
                 assert(raw < self.connections.len());
                 assert(recipients::eligible(policy, self.snapshot_at(raw as int)));
             }
@@ -809,8 +1035,8 @@ impl Core {
                 implies exists|j: int| #![trigger effects@[j]] 0 <= j < effects.len() && match effects@[j] {
                     Effect::Deliver(d) => d.target.id.0 == k, _ => false,
                 } by {
-                assert(snapshot@[k] == self.snapshot_at(k));
-                assert(recipients::eligible(policy, snapshot@[k]));
+                let q = choose|q: int| 0 <= q < snapshot.len() && snapshot@[q] == self.snapshot_at(k);
+                assert(recipients::eligible(policy, snapshot@[q]));
                 assert(selected@.contains(k as u64));
                 let j = choose|j: int| 0 <= j < selected.len() && selected@[j] == k as u64;
                 assert(match effects@[j] { Effect::Deliver(d) => d.target.id.0 == k, _ => false });
@@ -847,3 +1073,202 @@ impl Core {
 }
 
 } // verus!
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+    use proptest::prelude::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn key(id: usize, generation: u64) -> ConnectionKey {
+        ConnectionKey {
+            id: ConnectionId(id),
+            generation: Generation(generation),
+        }
+    }
+
+    fn populated(users: usize) -> Core {
+        let mut core = Core::new();
+        for u in 0..users {
+            let login = core
+                .register_login(UserId(u as u64), AuthEventId(u as u64))
+                .id
+                .unwrap();
+            for d in 0..4 {
+                let k = key(u * 4 + d, 0);
+                core.connect_with_capabilities(
+                    login,
+                    k,
+                    d == 0,
+                    Some(16),
+                    Capabilities {
+                        binary: true,
+                        recipient_updates: true,
+                    },
+                );
+                core.subscribe(k, SubscriptionId(0));
+            }
+        }
+        core
+    }
+
+    fn check_indices(core: &Core) {
+        let mut expected = BTreeMap::<u64, BTreeSet<usize>>::new();
+        for (id, c) in core.connections.iter().enumerate() {
+            if c.open {
+                expected.entry(c.user.0).or_default().insert(id);
+            }
+            assert_eq!(
+                core.subscribed[id],
+                core.subscriptions
+                    .iter()
+                    .any(|s| s.active && s.connection == key(id, c.generation.0))
+            );
+        }
+        assert_eq!(core.subscribed.len(), core.connections.len());
+        let actual: BTreeMap<_, _> = core
+            .by_user
+            .iter()
+            .map(|(&u, ids)| {
+                let unique: BTreeSet<_> = ids.iter().copied().collect();
+                assert_eq!(unique.len(), ids.len());
+                assert!(!ids.is_empty());
+                (u, unique)
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
+    // A deliberately global, plain reference model, independent of the indexed
+    // selectors and their spec predicates. The historical facts are the oracle.
+    fn expected(
+        core: &Core,
+        sender: ConnectionKey,
+        targets: Option<&[ConnectionKey]>,
+        kind: DeliveryKind,
+        size: u64,
+    ) -> BTreeSet<usize> {
+        let origin = &core.connections[sender.id.0];
+        if !origin.open
+            || origin.generation != sender.generation
+            || !core.logins[origin.login.0].valid
+        {
+            return BTreeSet::new();
+        }
+        core.connections
+            .iter()
+            .enumerate()
+            .filter_map(|(id, c)| {
+                let k = key(id, c.generation.0);
+                let ready = core
+                    .subscriptions
+                    .iter()
+                    .any(|s| s.active && s.connection == k);
+                let same = k == sender;
+                let mode = match kind {
+                    DeliveryKind::LegacyJson => !same || !origin.no_self_echo,
+                    DeliveryKind::TargetedJson => {
+                        origin.capabilities.binary && (!same || !origin.no_self_echo)
+                    }
+                    DeliveryKind::Ccb1 => {
+                        origin.capabilities.binary && c.capabilities.binary && !same
+                    }
+                };
+                (c.open
+                    && core.logins[c.login.0].valid
+                    && c.user == origin.user
+                    && ready
+                    && mode
+                    && targets.is_none_or(|ts| ts.contains(&k))
+                    && (same && kind != DeliveryKind::Ccb1
+                        || c.receive_limit.is_none_or(|limit| size <= limit)))
+                .then_some(id)
+            })
+            .collect()
+    }
+
+    fn compare(core: &Core, sender: ConnectionKey, targets: &[ConnectionKey], size: u64) {
+        for kind in [
+            DeliveryKind::LegacyJson,
+            DeliveryKind::TargetedJson,
+            DeliveryKind::Ccb1,
+        ] {
+            let (effects, requested) = if kind == DeliveryKind::LegacyJson {
+                (core.publish(sender, MessageId(1), Some(size)), None)
+            } else {
+                (
+                    core.publish_targeted(sender, MessageId(1), Some(size), targets, kind),
+                    Some(targets),
+                )
+            };
+            let actual: BTreeSet<_> = effects
+                .iter()
+                .map(|e| {
+                    let Effect::Deliver(d) = e else {
+                        panic!("unexpected close")
+                    };
+                    assert!(core.delivery_is_current(d));
+                    d.target.id.0
+                })
+                .collect();
+            assert_eq!(actual.len(), effects.len());
+            assert_eq!(actual, expected(core, sender, requested, kind, size));
+        }
+    }
+
+    #[test]
+    fn candidate_counts_are_independent_of_foreign_connections_and_history() {
+        for users in [1, 16, 64, 256] {
+            let mut core = populated(users);
+            let targets = [
+                key(1, 0),
+                key(2, 0),
+                key(3, 0),
+                key(1, 0),
+                key(2, 99),
+                key(usize::MAX, 0),
+            ];
+            assert_eq!(core.user_connections(0).len(), 4);
+            assert_eq!(core.snapshot(0).len(), 4);
+            assert_eq!(core.targeted_ids(&targets).len(), 3);
+            compare(&core, key(0, 0), &targets, 16);
+            for id in 4..users * 4 {
+                core.disconnect(key(id, 0));
+            }
+            check_indices(&core);
+            assert_eq!(core.by_user.len(), 1);
+            assert_eq!(core.snapshot(0).len(), 4);
+            assert_eq!(core.targeted_ids(&targets).len(), 3);
+            compare(&core, key(0, 0), &targets, 16);
+            core.revoke_user(UserId(0));
+            assert!(core.by_user.is_empty());
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+        #[test]
+        fn indices_and_global_reference_agree_after_lifecycle(
+            commands in prop::collection::vec((0u8..7, 0usize..64, 0u64..8, any::<bool>()), 1..100)
+        ) {
+            let mut core = populated(16);
+            for (action, id, sub, flag) in commands {
+                let c = core.connections[id];
+                let k = key(id, c.generation.0);
+                match action {
+                    0 => { core.subscribe(k, SubscriptionId(sub)); },
+                    1 => { core.unsubscribe(k, SubscriptionId(sub)); },
+                    2 => { core.disconnect(k); },
+                    3 => { core.connect_with_capabilities(c.login, key(id, c.generation.0 + 1), flag, Some(sub), Capabilities { binary: flag, recipient_updates: !flag }); },
+                    4 => { core.revoke_login(c.login); },
+                    5 => { core.revoke_user(c.user); },
+                    _ => { core.disconnect(key(id, c.generation.0.saturating_sub(1))); },
+                }
+                check_indices(&core);
+                let targets = [k, k, key(id, c.generation.0 + 1), key(0, 0), key(63, 0), key(usize::MAX, 0)];
+                compare(&core, key(0, core.connections[0].generation.0), &targets, sub);
+                compare(&core, k, &targets, sub);
+            }
+        }
+    }
+}

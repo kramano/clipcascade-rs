@@ -45,12 +45,32 @@ struct Lease {
     epoch: Arc<str>,
     backend: Backend,
     close: watch::Sender<bool>,
+    pending_close: Arc<Mutex<HashSet<u64>>>,
+}
+
+impl Lease {
+    fn close(&self) {
+        self.close.send_replace(true);
+        self.pending_close
+            .lock()
+            .expect("close queue poisoned")
+            .insert(self.id.0);
+        self.backend.disconnect_now(self.id);
+    }
 }
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        self.close.send_replace(true);
-        self.backend.disconnect_now(self.id);
+        self.close();
+    }
+}
+
+// The reader may still own a handle when its writer is cancelled. Signal that
+// exact socket on writer drop as well, without waiting for a global sweep.
+struct WriterLifetime(SocketHandle);
+impl Drop for WriterLifetime {
+    fn drop(&mut self) {
+        self.0.0.close();
     }
 }
 
@@ -82,6 +102,7 @@ impl Socket {
                 epoch: opened.epoch,
                 backend,
                 close: opened.close,
+                pending_close: opened.pending_close,
             })),
             receiver: opened.receiver,
             closed: opened.closed,
@@ -99,6 +120,7 @@ pub(crate) struct OpenedSocket {
     receiver: mpsc::Receiver<Queued>,
     closed: watch::Receiver<bool>,
     close: watch::Sender<bool>,
+    pending_close: Arc<Mutex<HashSet<u64>>>,
 }
 
 pub enum Outbound {
@@ -205,6 +227,9 @@ impl Ticket {
 
 pub(crate) struct Network {
     sockets: HashMap<u64, Connection>,
+    // Slot lookup remains generation-checked against the actual socket below.
+    by_connection: HashMap<usize, u64>,
+    pending_close: Arc<Mutex<HashSet<u64>>>,
     users: HashMap<u64, Budget>,
     process: Budget,
     gate: Arc<Mutex<Revision>>,
@@ -222,6 +247,8 @@ impl Default for Network {
     fn default() -> Self {
         Self {
             sockets: HashMap::new(),
+            by_connection: HashMap::new(),
+            pending_close: Arc::default(),
             users: HashMap::new(),
             process: Budget::new(PROCESS_MESSAGES, PROCESS_BYTES),
             gate: Arc::new(Mutex::new(Revision(Some(0)))),
@@ -284,6 +311,7 @@ impl Network {
             receiver,
             closed,
             close,
+            pending_close: self.pending_close.clone(),
         })
     }
 
@@ -347,6 +375,7 @@ impl Network {
             return false;
         }
         socket.key = Some(key);
+        self.by_connection.insert(key.id.0, id.0);
         gate.advance();
         true
     }
@@ -411,6 +440,7 @@ impl Network {
         };
         let mut gate = self.gate.lock().expect("admission gate poisoned");
         if let Some(key) = socket.key {
+            self.by_connection.remove(&key.id.0);
             core.disconnect(key);
         }
         socket.close.send_replace(true);
@@ -455,6 +485,15 @@ impl Network {
             .filter(|socket| socket.account == user)
         {
             socket.close.send_replace(true);
+        }
+    }
+
+    /// Lease drops register exact IDs even when the owner mailbox is full.
+    /// Ordinary commands drain only those notifications, never all sockets.
+    pub(crate) fn reap_pending(&mut self, core: &mut Core) {
+        let closed = std::mem::take(&mut *self.pending_close.lock().expect("close queue poisoned"));
+        for id in closed {
+            self.disconnect(core, SocketId(id));
         }
     }
 
@@ -616,6 +655,12 @@ impl Network {
         true
     }
 
+    fn socket_for(&self, key: ConnectionKey) -> Option<(u64, &Connection)> {
+        let id = *self.by_connection.get(&key.id.0)?;
+        let socket = self.sockets.get(&id)?;
+        (socket.key == Some(key)).then_some((id, socket))
+    }
+
     fn deliver(
         &mut self,
         core: &mut Core,
@@ -629,11 +674,7 @@ impl Network {
             let Effect::Deliver(delivery) = effect else {
                 continue;
             };
-            let Some((&target, socket)) = self
-                .sockets
-                .iter()
-                .find(|(_, socket)| socket.key == Some(delivery.target))
-            else {
+            let Some((target, socket)) = self.socket_for(delivery.target) else {
                 continue;
             };
             let subscriptions: Vec<_> = socket
@@ -665,8 +706,8 @@ impl Network {
 
     pub(crate) fn discover(&self, core: &Core, account: u64) -> serde_json::Value {
         let recipients: Vec<_> = core.discover(UserId(account)).iter().filter_map(|recipient| {
-            self.sockets.iter().find(|(_, socket)| socket.key == Some(recipient.key))
-                .map(|(&id, _)| serde_json::json!({"id": format!("{}-{id}", self.epoch), "binary": recipient.binary}))
+            self.socket_for(recipient.key)
+                .map(|(id, _)| serde_json::json!({"id": format!("{}-{id}", self.epoch), "binary": recipient.binary}))
         }).collect();
         serde_json::json!({"format": "ccb1", "recipients": recipients})
     }
@@ -718,11 +759,7 @@ impl Network {
             };
             self.next_message = message_id;
             for recipient in recipients {
-                let Some((&id, socket)) = self
-                    .sockets
-                    .iter()
-                    .find(|(_, socket)| socket.key == Some(recipient.key))
-                else {
+                let Some((id, socket)) = self.socket_for(recipient.key) else {
                     continue;
                 };
                 let subscriptions: Vec<_> = socket
@@ -832,6 +869,7 @@ pub async fn run_writer<S, F>(
     S: Sink<Message> + Unpin,
     F: Fn(&Outbound) -> Option<Message>,
 {
+    let _writer_lifetime = WriterLifetime(handle.clone());
     loop {
         let queued = tokio::select! {
             biased;
@@ -848,7 +886,7 @@ pub async fn run_writer<S, F>(
         }
     }
     // Includes pending frames and the currently flushing frame's permits. Drop
-    // order cannot permit another write: Lease sends close before owner cleanup.
+    // order cannot permit another write: the writer guard signals close on exit.
     drop(receiver);
 }
 
@@ -1242,6 +1280,7 @@ mod tests {
     async fn aborting_writer_releases_payloads_and_owner_registration() {
         let (backend, login) = backend().await;
         let (handle, receiver, closed) = connection(&backend, login).await;
+        let reader_handle = handle.clone();
         let id = handle.id();
         let (sink, mut driver) = transport(true, false);
         backend
@@ -1259,10 +1298,26 @@ mod tests {
         assert_eq!(driver.started().await, b"held by flush"[..]);
         writer.abort();
         assert!(writer.await.unwrap_err().is_cancelled());
-        // The last lease drop submits disconnect; this FIFO barrier is observable
+        // Writer drop submits disconnect despite the reader handle; this barrier is observable
         // through the real owner and does not rely on a scheduler sleep.
         assert!(backend.test_socket_absent(id).await);
+        drop(reader_handle);
         backend.shutdown().await.unwrap();
+    }
+
+    #[test]
+    fn socket_index_and_pending_close_cleanup_preserve_exact_identity() {
+        let (mut core, mut network, sender, target) = core_network();
+        let key = network.sockets[&target.id.0].key.unwrap();
+        assert_eq!(network.socket_for(key).unwrap().0, target.id.0);
+        assert!(network.socket_for(key.successor().unwrap()).is_none());
+        network.pending_close.lock().unwrap().insert(target.id.0);
+        network.reap_pending(&mut core);
+        assert!(network.socket_for(key).is_none());
+        assert_eq!(network.by_connection.len(), 1);
+        assert!(network.pending_close.lock().unwrap().is_empty());
+        network.disconnect(&mut core, sender.id);
+        assert!(network.by_connection.is_empty());
     }
 
     fn deadline() -> Instant {

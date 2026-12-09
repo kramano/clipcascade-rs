@@ -6,7 +6,7 @@
 //! The owner awaits only its local SQLite store, never client/network I/O. A queued
 //! mutation completes even if its HTTP request is cancelled while awaiting a reply.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fmt,
     str::FromStr,
     sync::Arc,
@@ -144,6 +144,7 @@ struct Registry {
     // Java's deleted user info also prevents reuse during the running instance.
     reserved_names: HashSet<String>,
     deadlines: HashMap<usize, Instant>,
+    expirations: BTreeSet<(Instant, usize)>,
     ttl: Duration,
     next_event: u64,
 }
@@ -159,6 +160,7 @@ impl Registry {
                 .collect(),
             accounts,
             deadlines: HashMap::new(),
+            expirations: BTreeSet::new(),
             ttl,
             next_event: 0,
         }
@@ -182,6 +184,7 @@ impl Registry {
         let id = registration.id.ok_or(Error::Exhausted)?;
         self.next_event = next;
         self.deadlines.insert(id.0, deadline);
+        self.expirations.insert((deadline, id.0));
         Ok(self.current_user(id.0, now))
     }
 
@@ -218,7 +221,10 @@ impl Registry {
         if !account.enabled {
             return None;
         }
-        *deadline = now.checked_add(self.ttl)?;
+        let renewed = now.checked_add(self.ttl)?;
+        self.expirations.remove(&(*deadline, id));
+        self.expirations.insert((renewed, id));
+        *deadline = renewed;
         Some(account)
     }
 
@@ -235,13 +241,20 @@ impl Registry {
 
     fn revoke(&mut self, id: usize) {
         self.network.revoke_login(&mut self.core, id);
-        self.deadlines.remove(&id);
+        if let Some(deadline) = self.deadlines.remove(&id) {
+            self.expirations.remove(&(deadline, id));
+        }
     }
 
     fn revoke_account(&mut self, id: u64) {
         self.network.revoke_user(&mut self.core, id);
-        self.deadlines
-            .retain(|login, _| self.core.logins().get(*login).is_some_and(|row| row.valid));
+        self.deadlines.retain(|login, deadline| {
+            let valid = self.core.logins().get(*login).is_some_and(|row| row.valid);
+            if !valid {
+                self.expirations.remove(&(*deadline, *login));
+            }
+            valid
+        });
     }
 
     fn replace_password(&mut self, id: u64, password_hash: String, version: i64) {
@@ -258,12 +271,10 @@ impl Registry {
     }
 
     fn expire(&mut self, now: Instant) {
-        let expired: Vec<_> = self
-            .deadlines
-            .iter()
-            .filter_map(|(&id, &deadline)| (deadline <= now).then_some(id))
-            .collect();
-        for id in expired {
+        while let Some(&(deadline, id)) = self.expirations.first() {
+            if deadline > now {
+                break;
+            }
             self.revoke(id);
         }
     }
@@ -620,7 +631,7 @@ impl Backend {
 
     pub(crate) fn disconnect_now(&self, id: SocketId) {
         // The lease has already set its out-of-band close watch. If this bounded
-        // mailbox is full, owner reaping after the pending command observes it.
+        // mailbox is full, the owner drains the lease's exact-ID close notification.
         let _ = self.tx.try_send(Command::SocketDisconnect(id, None));
     }
 
@@ -721,7 +732,7 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 continue;
             }
         };
-        registry.network.reap(&mut registry.core);
+        registry.network.reap_pending(&mut registry.core);
         match command {
             Command::Snapshot(username, reply) => {
                 let _ = reply.send(Ok(registry.account_named(&username).cloned()));
@@ -1541,6 +1552,38 @@ mod tests {
             enabled: true,
             version,
         }
+    }
+
+    #[test]
+    fn expiration_index_tracks_renew_revoke_and_due_entries_without_duplicates() {
+        let mut registry = Registry::new(
+            HashMap::from([(1, account(1, 0)), (2, account(2, 0))]),
+            Duration::from_secs(60),
+        );
+        let now = Instant::now();
+        let a = registry
+            .admit(VerifiedAccount(account(1, 0)), now)
+            .unwrap()
+            .unwrap();
+        let b = registry
+            .admit(VerifiedAccount(account(2, 0)), now)
+            .unwrap()
+            .unwrap();
+        for i in 1..100 {
+            assert!(
+                registry
+                    .current_user(a.login_id, now + Duration::from_millis(i))
+                    .is_some()
+            );
+            assert_eq!(registry.expirations.len(), registry.deadlines.len());
+            assert_eq!(registry.expirations.len(), 2);
+        }
+        registry.expire(now + Duration::from_secs(60));
+        assert!(!registry.core.logins()[b.login_id].valid);
+        assert!(registry.core.logins()[a.login_id].valid);
+        registry.revoke_account(1);
+        assert!(registry.expirations.is_empty());
+        assert!(registry.deadlines.is_empty());
     }
 
     #[test]

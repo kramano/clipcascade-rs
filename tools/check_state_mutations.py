@@ -99,20 +99,18 @@ MUTATIONS = [
 ''',
     },
     {
-        "name": "snapshot-forges-owner",
+        "name": "snapshot-corrupts-owner",
         "function": "snapshot",
         "old": "user_id: c.user.0,",
-        "new": "user_id: 7,",
-        "obligation": "assert(result@[i as int] == self.snapshot_at(i as int));",
+        "new": "user_id: 99,",
+        "obligation": "assert(result@[i as int] == self.snapshot_at(id as int));",
         "kind": "assertion failed",
         "witness": '''    let origin = login(&mut core, 7, 1);
-    let foreign = login(&mut core, 99, 2);
     core.connect(origin, key(0, 0), false, None);
-    core.connect(foreign, key(1, 0), false, None);
+    core.connect(origin, key(1, 0), false, None);
     core.subscribe(key(1, 0), SubscriptionId(1));
     let effects = core.publish(key(0, 0), MessageId(10), None);
-    assert_eq!(effects.len(), 1);
-    assert!(matches!(effects[0], Effect::Deliver(d) if d.target == key(1, 0)));
+    assert!(effects.is_empty());
 ''',
     },
     {
@@ -134,6 +132,44 @@ MUTATIONS = [
     assert!(core.delivery_is_current(&delivery));
 ''',
     },
+    {
+        "name": "cached-readiness-forges-subscription",
+        "function": "has_subscription",
+        "old": "self.subscribed[key.id.0]",
+        "new": "true",
+        "kind": "postcondition not satisfied", "obligation": "result == self.ready(key)",
+        "witness": """    let id = login(&mut core, 7, 1);
+    core.connect(id, key(0, 0), false, None);
+    assert_eq!(core.publish(key(0, 0), MessageId(1), None).len(), 1);
+""",
+    },
+    {
+        "name": "target-index-loses-recipient",
+        "function": "targeted_ids",
+        "old": "if key.id.0 < self.connections.len()",
+        "new": "if false && key.id.0 < self.connections.len()",
+        "kind": "invariant not satisfied at end of loop body", "obligation": "ids@.contains(targets@[j].id.0)",
+        "witness": """    let id = login(&mut core, 7, 1);
+    for i in 0..2 {
+        core.connect_with_capabilities(id, key(i, 0), false, None, Capabilities { binary: true, recipient_updates: true });
+        core.subscribe(key(i, 0), SubscriptionId(1));
+    }
+    assert!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).is_empty());
+""",
+    },
+    {
+        "name": "user-index-loses-live-connection",
+        "function": "index_connection",
+        "old": "if open { ids.push(id); }",
+        "new": "if false && open { ids.push(id); }",
+        "kind": "assertion failed", "obligation": "ids@.contains(k) == (if k == id { open }",
+        "witness": """    let id = login(&mut core, 7, 1);
+    core.connect(id, key(0, 0), false, None);
+    core.subscribe(key(0, 0), SubscriptionId(1));
+    assert!(core.publish(key(0, 0), MessageId(1), None).is_empty());
+""",
+    },
+
 ]
 
 

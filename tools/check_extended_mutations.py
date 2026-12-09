@@ -78,7 +78,10 @@ MUTATIONS = [
         "old": "&& targets[i].generation.0 == key.generation.0", "new": "",
         "kind": "postcondition not satisfied", "obligation": "found == requested(targets@, key)",
         "witness": '''    let core = setup(true, true, false, None);
-    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 99)], DeliveryKind::Ccb1).len(), 1);
+    // The indexed Core now rejects a stale generation before this helper too.
+    // Exercise the helper's own exact-membership contract directly.
+    assert!(clipcascade_server::routing::target_requested(&[key(1, 99)], key(1, 0)));
+    assert!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 99)], DeliveryKind::Ccb1).is_empty());
 ''',
     },
     {
