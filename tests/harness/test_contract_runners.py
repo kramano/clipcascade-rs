@@ -28,7 +28,7 @@ def test_runner_result_and_teardown(monkeypatch, tmp_path, runner_name, outcome,
     monkeypatch.setenv("PYTEST_ADDOPTS", "-k test_public_liveness")
     signals = {}
     monkeypatch.setattr(signal, "signal", lambda signum, handler: signals.update({signum: handler}))
-    binary = tmp_path / "debug" / "clipcascade-server"
+    binary = tmp_path / "debug" / "clipcascade-rs"
     binary.parent.mkdir()
     binary.write_bytes(b"test binary")
     (tmp_path / "Cargo.lock").write_text("test lockfile")

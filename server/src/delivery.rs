@@ -13,7 +13,7 @@ use std::{
 
 use axum::extract::ws::Message;
 use bytes::Bytes;
-use clipcascade_server::state::{
+use clipcascade_rs::state::{
     Capabilities, ConnectionKey, Core, Delivery, DeliveryKind, Effect, Generation, LoginId,
     MessageId, Recipient, Status, SubscriptionId, UserId,
 };
@@ -977,7 +977,7 @@ mod tests {
     use super::*;
     use crate::auth::{Bootstrap, Credentials};
     use axum_login::AuthnBackend;
-    use clipcascade_server::state::{AuthEventId, UserId};
+    use clipcascade_rs::state::{AuthEventId, UserId};
     use futures_util::{Stream, StreamExt};
     use sha3::{Digest, Sha3_512};
     use std::task::{Context, Poll, Waker};

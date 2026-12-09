@@ -21,6 +21,8 @@ from runner_support import interrupted, stop_server, verify_test_report
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--interactive", action="store_const", const="interactive", dest="suite",
+                           help="Keep the disposable server for a manual client check; Enter stops it")
     selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
                            help="Alias for --suite http")
     selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions"), default="http",
@@ -33,7 +35,7 @@ def main():
     cargo = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"],
         cwd=ROOT, text=True))
-    binary = Path(cargo["target_directory"]) / "debug" / "clipcascade-server"
+    binary = Path(cargo["target_directory"]) / "debug" / "clipcascade-rs"
     reports_root = ROOT / "reports"
     reports_root.mkdir(exist_ok=True)
     reports = Path(tempfile.mkdtemp(prefix=f"rust-{args.suite}-", dir=reports_root))
@@ -96,18 +98,37 @@ def main():
                         if time.monotonic() >= deadline:
                             raise TimeoutError(f"Rust startup timed out; see {log_path}")
                         time.sleep(0.25)
-                selection = ["tests/contract", "-m", args.suite] if args.suite != "all" else [
-                    "tests/contract", "tests/harness"]
-                if args.suite == "regressions":
-                    selection = ["tests/regressions"]
-                result = subprocess.run(
-                    [sys.executable, "-m", "pytest", *selection,
-                     "--base-url", base, "--profile", "p2s-memory-sessions",
-                     "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
-                    cwd=ROOT, env=test_env, timeout=600 if args.suite == "all" else 300)
-                metadata["pytest_exit_code"] = result.returncode
-                if result.returncode == 0:
-                    metadata["test_report"] = verify_test_report(reports / "rust.xml")
+                if args.suite == "interactive":
+                    connection = runtime_path / "connection.json"
+                    with os.fdopen(os.open(connection, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as info:
+                        json.dump({"base_url": base, "admin_user": "admin",
+                                   "admin_password": password}, info)
+                    print(f"Ready: {base}\nPrivate connection file: {connection}", flush=True)
+                    print("Enter stops; 'restart' restarts with the same database (sessions expire).", flush=True)
+                    for command in sys.stdin:
+                        if command.strip() != "restart":
+                            break
+                        shutdown = stop_server(process, expected_exit_codes=(0,))
+                        if not shutdown["shutdown_clean"]:
+                            raise RuntimeError("Interactive restart: unclean server shutdown")
+                        process = subprocess.Popen([str(binary)], cwd=runtime,
+                                                   env=server_env, stdout=log, stderr=subprocess.STDOUT)
+                        print("Restart requested; verify /health before using the server.", flush=True)
+                    result = subprocess.CompletedProcess(["interactive"], 0)
+                    metadata["interactive_completed"] = True
+                else:
+                    selection = ["tests/contract", "-m", args.suite] if args.suite != "all" else [
+                        "tests/contract", "tests/harness"]
+                    if args.suite == "regressions":
+                        selection = ["tests/regressions"]
+                    result = subprocess.run(
+                        [sys.executable, "-m", "pytest", *selection,
+                         "--base-url", base, "--profile", "p2s-memory-sessions",
+                         "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
+                        cwd=ROOT, env=test_env, timeout=600 if args.suite == "all" else 300)
+                    metadata["pytest_exit_code"] = result.returncode
+                    if result.returncode == 0:
+                        metadata["test_report"] = verify_test_report(reports / "rust.xml")
             finally:
                 metadata.update(stop_server(process, expected_exit_codes=(0,)))
                 metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")

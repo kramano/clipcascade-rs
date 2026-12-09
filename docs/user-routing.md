@@ -1,129 +1,100 @@
-# Индексы маршрутизации пользователя
+# Per-user routing indexes
 
-Изменение относительно `685597d`: `01706f5`, `aee4837` и `3f2ea9a` на `codex/user-routing`.
-Повторное review и исправление отменённого SocketOpen: [user-routing-review.md](user-routing-review.md).
-Клиентские правила и wire-контракт не изменены. Java reference не менялся.
-Исходники `P2SDeliveryService.sendBinary/send` служат рабочим подтверждением
-организации по пользователю: `users.getUser(username).getSessions()`.
+Changes from 685597d:01706f5, aee4837,3f2ea9a on codex/user-routing.
+[Independent review](user-routing-review.md) adds canceled-SocketOpen cleanup.
+Client/wire policy and Java reference are unchanged. Java P2SDeliveryService.send/
+sendBinary already use users.getUser(username).getSessions as a per-user organization.
 
-## Исполняемый путь
+## Executable path
 
-`Core` сохраняет прежние авторитетные таблицы logins/connections/subscriptions.
-Добавлены `HashMap<u64, Vec<usize>> by_user` с **только открытыми** connection IDs
-и `Vec<bool> subscribed`, по одному признаку на исторический connection slot.
-Индекс пользователя удаляет пустой bucket. Обновление одного bucket копирует
-небольшой список этого пользователя; никогда не копирует списки остальных.
-Reconnect сохраняет slot/login ownership, обновляет generation и сбрасывает
-cached readiness. Disconnect/revoke удаляют ID из live bucket. Запоздалые
-команды старого поколения не изменяют ни таблицы, ни индексы.
+Authoritative login/connection/subscription tables remain. New
+HashMap<u64, Vec<usize>> by_user contains only open connection IDs, and Vec<bool>
+subscribed caches readiness per historical slot. Empty buckets are removed; updates
+copy only the small affected user's list, never other users' lists. Reconnect keeps
+slot/login ownership, updates generation and clears readiness. Disconnect/revoke
+remove live IDs; stale commands mutate neither tables nor indexes.
 
-Legacy publish создаёт snapshot только из bucket отправителя. Discovery и
-recipient updates используют такой же список. Targeted JSON/CCB1 разрешают
-точные `ConnectionKey` напрямую через connection slots, отбрасывают неизвестные
-и несовпадающие поколения, убирают повторные IDs в пределах запроса. Затем
-**те же проверяемые selectors** применяют ownership, live login, ready subscription,
-capabilities, echo/no-echo и limits. Foreign IDs не становятся разрешением.
+Legacy publish, discovery and updates use only the user's bucket. Targeted JSON/CCB1
+resolve full keys directly through slots, reject unknown/stale generations and deduplicate
+within the request. The same verified selectors apply ownership, live login/readiness,
+capabilities, echo and limits; foreign IDs do not authorize anything.
 
-`Network.by_connection` сопоставляет connection slot с socket ID. Каждый lookup
-заново сравнивает **полный ключ с поколением** в socket, а не доверяет одному slot.
-Эта таблица используется в enqueue, discovery и управляющих updates; удаляется
-при disconnect. Writer admission по-прежнему проверяет Core token, внутренний
-SubscriptionId, revision и login deadlines. Gate вокруг `start_send` сохраняется;
-уже допущенные транспорту bytes отзывать нельзя.
+Network.by_connection maps slot to SocketId, with full generation rechecked on every
+lookup for enqueue/discovery/updates. Disconnect removes mappings. Writer still
+checks Core token, exact SubscriptionId, revision and login deadlines under the
+start_send gate; admitted bytes cannot be recalled.
 
-На каждом publish/admission ранее выполнялись глобальные housekeeping-обходы:
+Global housekeeping previously ran on each publish/admission. Registry.expire now
+peeks a BTreeSet<(Instant, LoginId)> and revokes due entries only. Renew removes old
+deadlines; revoke removes both records; HTTP touches do not grow the set. WS never
+extends TTL. Normal owner commands process exact-ID close notifications. Lease and
+writer-lifetime guards add IDs to a shared set before trying the bounded mailbox;
+full mailbox cannot lose cleanup. Guard exists before the async block, covering
+unpolled writer abort with a live reader. Revoke immediately queues IDs, allowing
+next-command capacity cleanup without scheduling the writer.
 
-- `Registry.expire` теперь смотрит начало `BTreeSet<(Instant, LoginId)>` и отзывает
-  только уже истёкшие входы. Renew удаляет прежний deadline, revoke удаляет обе
-  записи; число элементов не растёт от повторных HTTP touches. WS не продлевает TTL.
-- Перед обычной owner-командой обрабатываются только exact-ID уведомления о
-  закрытии. Lease и отдельный writer lifetime guard записывают ID в общий set,
-  затем пытаются послать bounded owner-command. Даже при полном mailbox уведомление
-  не теряется. Writer abort закрывает запись и при живом reader-handle; guard
-  создаётся до async-блока, поэтому работает и для future, ни разу не получившего poll.
-  Revoke также сразу ставит закрываемые IDs в эту очередь: следующий owner-command
-  освобождает slots и лимит, даже если writer ещё не получил CPU.
-- Резервирование socket в ещё не полученном ответе owner также имеет Drop guard.
-  Отмена после успешной отправки oneshot-ответа, но до создания Lease, ставит ID
-  в pending-close; следующий owner-command освобождает лимит без ожидания timer.
-  Синхронная передача в `Socket::new` снимает этот guard и устанавливает Lease.
-- Полный `reap` остаётся на прежних периодических 20/60-секундных ветках как
-  страховочная уборка, включая receiver, брошенный до создания writer. Периодический
-  control refresh продолжает работать; отключения heartbeat/updates нет.
+OpenedSocket also owns a Drop reservation guard between successful oneshot reply
+and Lease creation. Cancellation queues the exact ID; synchronous Socket::new
+transfers responsibility to Lease. Periodic20/60s full reap remains as backup,
+including abandoned receivers. Heartbeats/control refresh are not disabled.
 
-## Сложность и память
+## Cost and memory
 
-Пусть `D` — число открытых устройств отправителя, `T` — число explicit targets,
-`R` — выбранные устройства, `S_r` — подписки выбранного устройства, `L` — live logins.
-Ожидаемая стоимость HashMap lookup O(1); worst-case хеширования здесь не доказывается.
+D=open devices of sender; T=explicit targets; R=selected devices; S_r=subscriptions
+on selected device; L=live logins. HashMap lookup is expected O(1), not a proved
+worst-case hashing bound.
 
-| Операция | Работа после изменения |
+| Operation | Work |
 | --- | --- |
-| Legacy snapshot + selection | O(D), readiness O(1) на кандидата |
-| Targeted resolution + selection | O(T²) для небольшого списка запроса: Vec dedup и проверка membership в selector; O(T) direct slot reads, без global snapshot |
-| Discovery / update destinations пользователя | O(D) |
-| Effect → socket | ожидаемая O(1), затем exact-generation check |
-| Enqueue | O(sum S_r), включая отдельный STOMP MESSAGE на каждую подписку |
-| Admission обычного сообщения | O(S_r) проверка внутренней подписки, O(1) Core readiness/eligibility; expiry peek O(log L) |
-| Изменение bucket | O(D), пустые bucket удаляются |
+| Legacy snapshot/selection |O(D), O(1) readiness per candidate|
+| Targeted resolution/selection |O(T²) small-list dedup/membership; O(T) direct slot reads; no global snapshot|
+| User discovery/update destinations |O(D)|
+| Effect-to-socket |Expected O(1), then exact-generation check|
+| Enqueue |O(sum S_r), one MESSAGE per subscription|
+| Ordinary admission |O(S_r) installation check, O(1) Core eligibility/readiness; expiry peek O(log L)|
+| Bucket mutation |O(D), remove empty buckets|
 
-Это не утверждение о независимости **всей** цены сервера от чужих соединений.
-Периодические heartbeat/control refresh/reap, общий owner и admission revision,
-фактический revoke/expiry, account lifecycle и GC/allocator/OS остаются общими.
-`revoke_login` всё ещё обходит исторические connection slots; `revoke_user` —
-logins. Открытие socket проверяет user cap общим обходом; disconnect чистит
-user budgets. `subscription_index` и пересчёт cached readiness на unsubscribe
-по-прежнему обходят историю подписок, **не publish/admission**. Исторические
-tombstones не очищались. Эти lifecycle-пути не включены в обещание O(D)/O(T²).
+This is not independence of total server cost from other users. Periodic heartbeat/
+refresh/reap, shared owner/revision, actual expiry/revoke, account lifecycle and OS/
+allocator remain shared. revoke_login scans historical slots; revoke_user scans
+logins. Socket-open user cap and disconnect user-budget cleanup remain global.
+Subscription lookup/readiness recomputation on unsubscribe scans subscription history,
+not publish/admission. Tombstones remain; these lifecycle paths are outside the stated bounds.
 
-Добавленная память: live-ID vectors — примерно 8 bytes/ID плюс capacity;
-24-byte Vec и 8-byte user key на hash entry плюс capacity/control bytes таблицы.
-Socket index — два machine words на live socket плюс overhead HashMap.
-Readiness cache — один byte на исторический slot плюс Vec capacity; это не
-новый набор живых записей после disconnect. Expiry index хранит одну пару
-Instant/LoginId на live login плюс B-tree overhead. Pending-close set хранит
-уведомления до следующей owner-команды; повторные уведомления одного ID сливаются.
-HashMap capacity может сохранять high-water mark после удаления элементов.
-RSS/footprint нельзя свести к этим размерам: они также включают allocator,
-буферы, Tokio, SQLite и существующие истории; измерение дано отдельно.
+Added memory: roughly8 bytes/live ID plus Vec capacity,24-byte Vec+8-byte user key
+per map entry plus table overhead; two machine words/live socket plus map overhead;
+one readiness byte/historical slot plus capacity; one Instant/LoginId per live login
+plus B-tree overhead. Pending-close set deduplicates IDs until next owner command.
+HashMap capacity may retain high-water marks. RSS also includes allocator/buffers/
+Tokio/SQLite/history and cannot be derived from these field sizes alone.
 
-## Доказательства и регрессии
+## Proofs and regressions
 
-`Core::well_formed` теперь включает двустороннее соответствие:
-`indexed(user,id)` **тогда и только тогда**, когда slot существует, открыт и
-принадлежит user; buckets непустые и без повторов. Cache равен существованию
-активной подписки точного текущего поколения. Конструктор и все изменяющие
-команды сохраняют эти инварианты в Verus. Completeness publish/discovery
-по-прежнему сформулирована относительно **всей таблицы connections**, а не только
-переданного короткого snapshot. Targeted completeness сохраняет точные поколения.
+well_formed now proves indexed(user, id) iff an existing open slot belongs to user,
+with nonempty duplicate-free buckets. Cache equals active subscription existence
+for exact current generation. Constructors/all mutators preserve these invariants.
+Publish/discovery completeness still ranges over the entire connection table,
+not merely a shortened snapshot. Targeted completeness preserves full generation.
 
-Обычный Rust и Verus вызывают одни тела. Новых `assume`, `external_body`, аксиом
-или альтернативных production-тел нет. Доверенная база дополнена стандартными
-vstd specs HashMap с primitive `u64` keys; собственных допущений о Hash/Eq нет.
-Auth clocks, adapter index, queues, writer и сеть остаются за пределами Verus;
-они проверяются runtime/network-тестами.
+Cargo/Verus share bodies; no new assume/external_body/axioms/alternative runtime code.
+Trust additionally includes standard vstd HashMap specs with primitive u64 keys,
+not custom Hash/Eq assumptions. Auth clocks, adapter map, queues/writer/network remain
+tested outside Verus.
 
-Новые unit/property проверки строят реальный Core на 16 пользователях × 4
-устройства, выполняют 64 случайные последовательности до 99 команд и после
-каждого шага сравнивают индексы с полными таблицами. Независимый простой global
-oracle сверяет legacy/targeted/CCB1, foreign/stale/duplicate/unknown targets,
-reconnect, unsubscribe, revoke, capabilities и limits. Прежние независимые
-state/extended модели также сохранены.
+New generated checks use16 users×4 devices and64 sequences of up to 99 commands,
+comparing indexes with full tables after every step. A simple independent global
+oracle checks all delivery kinds, foreign/stale/duplicate/unknown targets, lifecycle,
+capabilities and limits. Existing state/extension models remain.
 
-Детерминированная scaling-регрессия использует 4/64/256/1024 connections:
-реальные user snapshots содержат ровно 4 кандидата, targeted snapshots — 3
-при одном и том же запросе. После отключения всех чужих устройств остаётся
-один live bucket, после последнего revoke — ноль. Исторические таблицы остаются,
-и количество кандидатов от них не растёт. Это counts реального snapshot path
-и анализ его циклов, не timing assertion и не аппаратный счётчик всех инструкций.
+Deterministic scaling at 4/64/256/1024 connections yields exactly4 user-snapshot candidates
+and3 targeted candidates for the same request. Disconnecting foreign users leaves
+one bucket; final revoke leaves zero. Historical tables do not grow candidate counts.
+These are actual-path counts/loop analysis, not timing assertions or hardware
+instruction counts.
 
-Мутационные проверки добавлены для ложной readiness, потерянного targeted ID и
-потерянного live user-index entry. Каждая имеет runtime witness и должна упасть
-на конкретном proof obligation. Старый snapshot-forges-owner mutant теперь
-портит owner **локального** снимка и демонстрирует потерю получателя: чужих
-пользователей в legacy snapshot больше нет. Helper target-generation mutant
-проверяет `target_requested` напрямую: Core также отклоняет stale generation
-на более раннем indexed lookup. Это дополнительная защита, не снятая проверка.
-
-Команды и свежие результаты, включая сетевой контракт, негативные контроли,
-release scaling A/B и raw evidence: [routing-performance.md](routing-performance.md).
+New mutations corrupt readiness, omit targeted ID or live index entry; each has a
+runtime witness/intended proof failure. Snapshot-owner mutation now corrupts a local
+snapshot and demonstrates lost recipient; foreign users are no longer present there.
+Target-generation mutation calls target_requested directly because Core independently
+rejects stale keys earlier. This is additional defense, not a removed assertion.
+[Validation and release A/B evidence](routing-performance.md).

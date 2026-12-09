@@ -1,0 +1,14 @@
+{
+  "observed_during_run": "2-java",
+  "read_only_commands": [
+    "pmset -g custom",
+    "sysctl machdep.cpu.brand_string hw.perflevel0.physicalcpu hw.perflevel1.physicalcpu"
+  ],
+  "cpu_brand": "Apple M4",
+  "performance_cores": 4,
+  "efficiency_cores": 6,
+  "ac_lowpowermode": 0,
+  "battery_lowpowermode": 0,
+  "ac_sleep_minutes": 0,
+  "settings_changed": false
+}

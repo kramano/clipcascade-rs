@@ -1,167 +1,110 @@
-# Проверенное ядро адресной P2S-доставки
+# Verified targeted P2S core
 
-Этап расширяет исполняемые `server/src/state.rs` и `server/src/routing.rs`.
-Оба входят в `server/src/lib.rs`: обычный бинарник и закреплённый Verus используют
-одни тела. Legacy-selector в `recipients.rs` сохранён. Wire-контракт и его
-намеренные отличия от Java описаны в [p2s-extensions.md](p2s-extensions.md).
+`routing.rs` and `state.rs` are real library bodies used by both binary and Verus;
+legacy recipients.rs remains. See [wire contract](p2s-extensions.md). Later
+[per-user indexing](user-routing.md) preserves these semantics with indexed snapshots.
 
-## Независимые формальные правила
+## Independent specifications
 
-В `routing.rs` спецификация `eligible` задаёт допуск без обхода коллекции:
-действующий отправитель, тот же пользователь, действующий и подписанный адресат,
-возможности, echo и receive limit. `requested` отдельно задаёт принадлежность
-точного `ConnectionKey`, включая поколение, переданному списку. Спецификация
-`visible` определяет discovery и назначения управляющих updates.
+routing::eligible defines validity without traversing the collection: valid sender,
+same-user valid subscribed recipient, capabilities, echo and receive limit.
+requested means exact ConnectionKey membership, including generation; visible
+specifies discovery/control destinations.
 
-Правила различаются по виду доставки:
+Targeted JSON requires sender binary capability but permits legacy receivers.
+Echo requires sender membership and no opt-out; its receive limit is exempt.
+CCB1 requires both binary capabilities and Some(size), never echoes and uses inclusive
+limits. Discovery returns ready same-user connections and actual binary capability;
+control recipients additionally opt into updates. Capability never creates readiness.
 
-- Targeted JSON требует binary-capability отправителя, но допускает legacy
-  адресата. Собственный echo возможен только среди запрошенных адресатов,
-  если отправитель не отключил echo; receive limit этого echo не ограничивает.
-- CCB1 требует binary-capability обеих сторон, явный размер `Some(size)`,
-  всегда исключает отправителя и проверяет включительную границу receive limit.
-- Discovery перечисляет все текущие готовые подключения указанного пользователя
-  и их фактическую binary-capability. Получатели control updates дополнительно
-  должны явно запросить recipient updates. Само объявление capability подписку
-  не создаёт.
+select_targeted_recipients/select_discovery prove soundness, completeness, output
+length<=input and conditional uniqueness for unique input keys, without uniqueness
+requires. Arbitrary duplicate snapshots have existential soundness. Repeated targets
+do not duplicate effects because connection records are selected, not target-list
+occurrences. target_requested proves full-key membership; is_eligible is equivalent
+to the independent spec. No artificial input-size bound is imposed. u64 comparisons
+need no conversion; safe-integer wire normalization is outside Core. None means
+unknown size for JSON and disallowed delivery for CCB1, even via internal calls.
 
-`select_targeted_recipients` и `select_discovery` доказывают soundness,
-completeness, ограничение длины результата длиной входа и отсутствие повторов
-при уникальных входных ключах. Требования уникальности нет в `requires`:
-на произвольном снимке soundness означает существование подходящей записи,
-а отсутствие повторов условно. Повторение одного target в запросе не добавляет
-копию доставки, поскольку обходятся записи соединений, а не список targets.
-`target_requested` доказывает точную принадлежность ключа, не только номера слота.
+## Authoritative state
 
-`is_eligible` доказывает эквивалентность исполняемого допуска независимой
-спецификации. Ни один selector не ограничивает размер входного среза ради
-решателя. Размеры сравниваются как `u64` без арифметических преобразований;
-wire-нормализация до `0..2^53-1` остаётся обязанностью адаптера. Для JSON `None`
-означает отсутствие валидного объявленного размера; для CCB1 `None` запрещает
-доставку даже при прямом внутреннем вызове.
+Core retains login/ownership/generation/subscription invariants.
+connect_with_capabilities additionally proves exact options/capabilities on success;
+failure/stale/equal generation cannot update them. Legacy connect delegates with
+capabilities=false. Extended snapshots prove authoritative membership and unique keys;
+therefore Core deliveries have unconditional uniqueness. Original full-slot snapshots
+have since been replaced with equivalently complete per-user snapshots.
 
-## Связь с авторитетным состоянием
+publish_targeted proves eligible live endpoints/logins/user/readiness/capabilities/
+size/kind; exact requested target membership; all eligible requested recipients;
+no duplicates; preserved message/size/kind/sender; empty result for nonlive sender.
+Calling it with LegacyJson does not accidentally broadcast.
 
-`Core` сохраняет прежний инвариант входов, владельцев, поколений и подписок.
-`connect_with_capabilities` доказывает дополнительно, что успешное подключение
-сохранило именно переданные capabilities, receive limit и no-self-echo.
-Неуспех не меняет состояние; старое либо равное поколение не обновляет options.
-Legacy `connect` делегирует этому телу с обеими capabilities, равными false,
-с сохранением прежних постусловий.
+Currentness is exactly present effect eligibility, rechecking generations, logins,
+revocation, readiness, capabilities and size. Targets need not be retained: membership
+was established when the immutable target key was chosen; replacement keys cannot
+inherit it. discover is complete/isolated. recipient_updates returns current opted-in
+ready tokens, not bytes; recipient_update_is_current checks full key/login/readiness/
+capabilities. Adapter binds tokens to immutable snapshots/revisions and transport admission.
 
-`extended_snapshot` доказывает точное соответствие каждой записи реальным
-таблицам Core, охват всех слотов и уникальность ключей. Поэтому условная
-гарантия selector об отсутствии дублей становится безусловной для Core.
+Core readiness means some current subscription. Unsubscribe/new subscribe in the
+same generation can make an old connection-level token eligible again; exact queued
+SubscriptionId and snapshot revision checks remain adapter responsibilities.
+All mutators were reverified. Revoked logins cannot form live keys; both new policies
+require live keys. Induction covers arbitrary finite sequences, not a small bounded
+client model. Identity history is not reclaimed.
 
-`publish_targeted` доказывает:
+## Runtime models and negative controls
 
-- каждый эффект имеет текущие login/key обеих сторон, нужного пользователя,
-  готового адресата, допустимые capabilities, размер и вид доставки;
-- точный ключ каждого адресата присутствовал среди запрошенных targets;
-- каждый допустимый запрошенный адресат представлен в эффектах;
-- адресаты не повторяются, message/size/kind/sender сохранены;
-- не-live отправитель не создаёт эффектов; ошибочный внутренний вызов с
-  `DeliveryKind::LegacyJson` не превращает адресный publish в broadcast.
+extensions.rs uses independent BTreeMap/BTreeSet intersections of live, ready,
+same-user, binary and requested sets, never production selectors/specs as oracle.
+It runs192 sequences of1–99 commands covering options, subscriptions, disconnect,
+fresh logins, generations, one/all revoke, saved snapshots and publications. Each
+step compares effects/discovery/control destinations and all saved token currentness.
+A matrix covers capabilities, JSON echo/CCB1 no-echo, duplicate/foreign/unknown/stale
+targets, None/zero/inclusive/u64::MAX sizes. Legacy models remain.
 
-`delivery_is_current` доказывает эквивалентность текущей допустимости эффекта,
-включая вид доставки. Она перепроверяет оба поколения и login, отзыв,
-готовность адресата, возможности и размер. Список targets не хранится повторно:
-точное членство было доказано в момент создания эффекта; его сохранённый ключ
-не заменяется ключом нового подключения.
+check_extended_mutations.py modifies only disposable real-package copies. A mutant
+must compile, show the intended incorrect runtime behavior and fail the related
+proof obligation. Syntax/compilation/timeout/unrelated failures do not count; source
+hashes are checked afterward. Thirteen controls remove sender/receiver capability,
+allow binary self-echo, ignore target generation, exceed receive limit, omit an
+eligible recipient, update without opt-in, discover before readiness, accept stale
+control after unsubscribe, accept binary without size, leak to foreign user, deliver
+to unsubscribed recipient or duplicate effects. Existing revoked-connect mutation
+now targets the delegated connect_with_capabilities body with the same obligation.
 
-`discover` доказывает полный и изолированный набор готовых peers. Метод
-`recipient_updates` возвращает токены текущих готовых адресатов с opt-in;
-он не отправляет bytes. `recipient_update_is_current` доказывает точную проверку
-поколения, login, готовности и capabilities токена. Адаптер вызывает эти методы
-после сериализованных изменений состояния, связывает токены с immutable snapshot
-и revision, учитывает очередь и выполняет сетевой допуск.
+## Recorded results
 
-Готовность Core означает наличие хотя бы одной текущей подписки для ключа.
-После unsubscribe и новой subscribe в том же поколении старый токен снова может
-удовлетворять этому предикату. Точная привязка ожидающего кадра к сохранённому
-SubscriptionId и контроль revision управляющего snapshot принадлежат адаптеру;
-доказательство Core не подменяет эти проверки.
+Pinned Verus 0.2026.11.29.f823b28, Rust 1.100.0, vstd 0.0.0-2026-11-29-0413,
+aarch64-apple-darwin; runner uses --no-cheating.
 
-Сохранение инвариантов всеми существующими изменяющими командами проверено вновь.
-Предыдущее доказательство отзыва применимо к новым путям: отозванный login не
-может образовать live key, а оба новых допуска требуют live key. Индукция
-охватывает произвольную конечную последовательность команд, не только небольшое
-число соединений или поколений. История идентичностей по-прежнему не собирается.
-
-## Runtime-модель и отрицательные контроли
-
-`server/tests/extensions.rs` добавляет независимую модель на BTreeMap/BTreeSet.
-Она вычисляет ожидаемые множества через пересечение живых, готовых, принадлежащих
-пользователю, способных принимать binary и явно запрошенных адресатов. Production
-selector/spec-предикаты не используются для вычисления ожиданий.
-
-Генератор проверяет 192 последовательности по 1–99 команд: capabilities,
-подписки, unsubscribe, disconnect, новые входы, поколения, отдельный и общий
-отзыв, сохранённые discovery snapshots и адресные публикации. После каждого
-перехода сравниваются delivery effects, discovery, control destinations и
-актуальность всех ранее сохранённых delivery/control tokens. Отдельная матрица
-проверяет capability combinations, JSON echo и CCB1 no-echo, duplicate/foreign/
-unknown/stale targets, отсутствие размера, ноль, включительную границу и
-`u64::MAX`. Старые независимые legacy/state-модели сохранены.
-
-`tools/check_extended_mutations.py` изменяет только временные копии настоящего
-пакета. Каждый mutant обязан скомпилироваться, показать ошибочное runtime-поведение
-и упасть на конкретном связанном proof obligation. Ошибки синтаксиса/компиляции,
-таймауты и несвязанные ошибки не засчитываются. Источники доказанного ядра
-сверяются с исходными hash после проверки.
-
-Новые отрицательные контроли: отсутствие sender capability, binary receiver
-capability, binary self-echo, игнорирование поколения target, превышение receive
-limit, потеря допустимого адресата, control без opt-in, discovery до подписки,
-устаревший control token после unsubscribe, binary без размера, чужой пользователь,
-адресат без подписки и дублирование эффекта. Existing state mutation
-`revoked-connect` теперь меняет `connect_with_capabilities`, куда делегирует
-legacy-метод; содержание ошибки и ожидаемое обязательство сохранены.
-
-## Фактическая проверка
-
-Версии: Verus `0.2026.11.29.f823b28`, Rust `1.100.0`, vstd
-`0.0.0-2026-11-29-0413`, target `aarch64-apple-darwin`; pin и runner прежние.
-Команда `python3 tools/verify_verus.py` использует `--no-cheating`.
-
-| Команда | Результат этого этапа |
+| Command | Stage result |
 | --- | --- |
-| `python3 tools/verify_verus.py` | 93 verified, 0 errors, exit 0 |
-| `cargo test --test extensions --test state --test recipients --locked` | 24 passed: 4 extended, 7 state, 13 legacy selector |
-| `cargo clippy --lib --test extensions --locked -- -D warnings` | exit 0 |
-| `python3 tools/check_extended_mutations.py` | 13/13: runtime witnesses exit 0, целевые proof obligations отвергнуты |
-| `python3 tools/check_verus_mutations.py` | 2/2 прежних selector mutations отвергнуты |
-| `python3 tools/check_state_mutations.py` | 5/5 прежних state mutations отвергнуты |
+| python3 tools/verify_verus.py |93 verified,0 errors, exit 0|
+| cargo test --test extensions --test state --test recipients --locked |24 passed:4+7+13|
+| cargo clippy --lib --test extensions --locked -- -D warnings |exit 0|
+| python3 tools/check_extended_mutations.py |13/13 runtime witnesses and intended proof failures|
+| python3 tools/check_verus_mutations.py |2/2|
+| python3 tools/check_state_mutations.py |5/5|
 
-Отчёт 13 новых отрицательных контролей:
-`reports/extended-mutations-3qfkgadm/summary.json`. Baseline — 93/0.
-Все 13 мутантов дали 92 verified, 1 error и exit 1 на связанных постусловиях,
-assertion completeness/discovery или инварианте отсутствия дублей, не на ошибке
-компиляции. Все 13 runtime witnesses завершились с exit 0.
-Отчёты прежних отрицательных контролей: `reports/verus-mutations-g2um7db1/summary.json`
-и `reports/state-mutations-8eip0554/summary.json`; baseline — 93/0, каждый mutant
-также дал runtime exit 0 и отказ соответствующего proof obligation.
-Финальные общие проверки записаны в итоговом отчёте этапа; этот локальный
-результат не заменяет сетевой контракт.
+Reports: `reports/extended-mutations-3qfkgadm/summary.json`,
+`reports/verus-mutations-g2um7db1/summary.json`, `reports/state-mutations-8eip0554/summary.json`.
+Baseline 93/0; new mutants92 verified/1 error, exit 1 at relevant postconditions,
+completeness/discovery assertions or uniqueness invariants; all witnesses exited0.
+These results do not substitute for [network validation](p2s-validation.md).
 
-## Доверенные границы
+## Trusted boundary
 
-Новых `assume`, `external_body`, аксиом, отключённых proof obligations или
-альтернативных исполняемых тел через `cfg` нет. Доверенная база остаётся прежней:
-Verus/frontend/erasure, SMT, vstd, Rust/standard library и исполнение. Ошибка
-allocator/OOM не исключается доказательствами.
+No new assume/external_body/axioms, disabled obligations or cfg-alternative bodies.
+Trust remains Verus/frontend/erasure, SMT, vstd, compiler/stdlib/execution; OOM is not
+excluded. Private state, verified constructors and mutators establish well_formed.
+Auth/adapter must supply identity, restart namespace, immutable bodies and correct
+external-ID mapping; discover receives a trusted UserId.
 
-`well_formed` — предусловие Core; его обеспечивают закрытое состояние,
-проверенный конструктор и сохранение инварианта всеми изменяющими методами.
-Идентичность пользователя/входа, namespace ключей между перезапусками,
-неизменность bytes за MessageId и корректный перевод внешних IDs — обязанности
-аутентификации и адаптера. Discovery получает уже доверенный UserId.
-
-Эти доказательства не охватывают STOMP/JSON/CCB1 parsing, header normalization,
-отправку control snapshots, revision/epoch, bounded queues, clock/TTL, HTTP,
-Tokio или сетевую интеграцию. Порядок, cleanup и interleavings writer/revoke
-проверяются отдельными runtime/network тестами. Snapshot — наблюдение, не
-вечное право доставки. Функция проверки актуальности должна быть согласована
-с `start_send` относительно отзыва; уже принятый sink кадр может дойти после
-отзыва. Формальная полнота выбора адресатов не обещает успешную запись каждому
-при overflow, disconnect или отсутствии прогресса транспорта.
+Proofs exclude codecs/normalization, snapshot serialization/revision/epoch,
+queues/clocks/TTL, HTTP/Tokio/network. Separate tests cover ordering/cleanup/writer
+interleavings. Snapshot is observation, not permanent authorization. Currentness
+must be coordinated with start_send; already admitted bytes may arrive later.
+Complete recipient selection does not guarantee successful writes under overflow,
+disconnect or absent transport progress.

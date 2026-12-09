@@ -96,7 +96,7 @@ def main():
     subprocess.run(["cargo", "build", "--workspace", "--locked"], cwd=ROOT, check=True)
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"], cwd=ROOT, text=True))
-    binary = Path(metadata["target_directory"]) / "debug" / "clipcascade-server"
+    binary = Path(metadata["target_directory"]) / "debug" / "clipcascade-rs"
     passed = []
     with tempfile.TemporaryDirectory(prefix="clipcascade-lifecycle-") as temporary:
         root = Path(temporary)

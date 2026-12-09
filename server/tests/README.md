@@ -1,110 +1,76 @@
-# Внутренние интеграционные тесты
+# Internal integration tests
 
-`recipients.rs` и `state.rs` вызывают реальную библиотеку сервера. Проверяются
-снимки и последовательные переходы синхронного ядра. HTTP/auth-тесты также
-компилируются в бинарный test target из `src/auth.rs` и `src/http_tests.rs`.
-Сетевой STOMP/JSON/CCB1-стенд запускается `tools/run_rust.py --suite all`.
-Актуальные результаты — [p2s-validation.md](../../docs/p2s-validation.md).
+These tests call the actual server library. `recipients.rs`, `state.rs` and
+`extensions.rs` cover snapshots and synchronous transitions. HTTP/auth tests compile
+into the binary from `src/auth.rs` and `src/http_tests.rs`. Network checks use
+`tools/run_rust.py --suite all` from the repository; stage results are in
+[the repository documentation](https://github.com/kramano/clipcascade-rs/blob/main/docs/p2s-validation.md).
 
-`extensions.rs` дополняет модель capabilities, readiness, discovery snapshots,
-targets, reconnect и отзывом. `src/ccb1.rs` проверяет независимые wire-векторы и
-произвольные bytes/длины; `src/delivery_extended_tests.rs` использует управляемый
-Sink и настоящий owner для JSON/CCB1/update очередей и admission.
-Ниже сохранено описание исходных внутренних наборов.
+Extensions model capabilities, readiness, discovery snapshots, targets, reconnect
+and revocation. CCB1 tests use independent wire vectors/arbitrary bytes/lengths;
+`delivery_extended_tests.rs` uses a controlled Sink and real owner for JSON/CCB1/update
+queues and admission. Historical original suites are described below.
 
-## Выбор получателей
-
-`recipients.rs` вызывает `select_legacy_recipients`.
+## Recipient selection
 
 ```sh
-cargo test -p clipcascade-server --test recipients --locked
+cargo test -p clipcascade-rs --test recipients --locked
 ```
 
-Девять конкретных сценариев проверяют пустой набор, принадлежность пользователю,
-несколько соединений, действительность отправителя/получателя, готовность подписки,
-echo/opt-out, неизвестный размер и границы receive limit. Пример размера 4 с лимитами
-1/3/4 соответствует независимому ожиданию общего Java-контракта.
+Nine scenarios cover empty input, ownership, multiple connections, login validity,
+subscription readiness, echo/opt-out, unknown size and receive-limit boundaries.
+Size4 against limits1/3/4 matches independently stated network expectations.
+Four properties use512 cases each: constructed recipient classes and reversed input
+order, arbitrary echo limits, unknown sizes and revoked-sender rejection. Expected
+results never call the implementation predicate. Generators bound size for runtime,
+not the function/proof domain. Sizes span u64 including 0,2^53−1, u64::MAX. Wire
+normalization belongs to separate adapter tests. Slice inputs do not require owned Vecs.
 
-Четыре property-based проверки используют по 512 случаев: генератор заранее
-помеченных классов получателей, обращение порядка снимка, произвольные лимиты echo,
-неизвестные размеры и запрет отправки отозванным входом. Ожидания не вызывают
-предикат реализации. Генераторы ограничивают число элементов ради времени теста;
-это не ограничение входа функции или доказательства Verus. Значения размеров
-проверяются во всём диапазоне `u64`, включая явные границы 0, `2^53-1` и `u64::MAX`;
-нормализация wire-полей проверяется в сетевом адаптере, вне этих core-тестов. Проверяются также
-вызовы со срезами: интерфейс не требует владения `Vec`.
-
-## Состояние и переходы
+## State transitions
 
 ```sh
-cargo test -p clipcascade-server --test state --locked
+cargo test -p clipcascade-rs --test state --locked
 ```
 
-`state.rs` содержит шесть конкретных сценариев и одну property-based проверку.
-Фактический отдельный прогон 4 декабря 2026: **7 passed, 0 failed**. Он проверяет:
+The original six scenarios plus one property passed7/7 on 2026-12-04. They cover
+empty/missing state and identity extremes; multiple users/logins/connections and
+subscriptions; limits/opt-out; reconnect/stale events/repeated disconnect; unchanged
+options on duplicate connect; terminal generation; one/all-login revoke; auth-event
+replay/conflict/fresh authentication; effect validity at both endpoints and wrong
+LoginIds; unsubscribe/resubscribe; missing/conflicting/future handles as explicit no-ops.
 
-- пустое состояние, отсутствующие команды и крайние значения идентичностей;
-- несколько входов одного пользователя, несколько его соединений, изоляцию
-  другого пользователя, множество подписок, opt-out и receive limits;
-- reconnect, старые события, повтор disconnect, неизменность options при
-  повторном connect и `Generation(u64::MAX)` без оборачивания successor;
-- отзыв одного входа и всех входов пользователя, повтор старого auth event,
-  конфликт event между пользователями и новый легитимный вход после отзыва;
-- свежесть эффектов по обоим концам, неверные login IDs и явно выбранную
-  семантику unsubscribe→новый subscribe в том же поколении;
-- отсутствующие, конфликтующие и будущие handles как явные no-op результаты.
+The independent oracle uses BTreeMap for logins/connections and BTreeSet for history
+and subscriptions. It intersects live same-user subscribers, removes opt-out and
+oversized recipients with echo exemption, and never calls selectors/specs/transitions
+or copies Vec traversal.
 
-Независимая модель использует `BTreeMap` для входов/соединений и `BTreeSet` для
-истории и активных подписок. Допустимые адресаты выводятся пересечением множеств
-живых соединений нужного пользователя и подписчиков, затем исключением opt-out
-и превышенных лимитов с исключением для echo. Oracle не вызывает selector,
-spec-предикаты или переходы реализации и не повторяет её обходы `Vec`.
+The property runs256 sequences of1–159 commands after an initial configuration of
+three logins, two users and four connections. Each case/shrink creates a new Core/model.
+Current/old/next handles come from the model, including maximal generation. Each
+step compares status, full observed state, effect sets and uniqueness. Mutations
+recheck saved Deliver effects; extra publishes from every slot's current/old handles
+observe routing even when the generated action was not publish. Limits/sizes include
+None, small values,2^53−1 and u64::MAX. Tests do not allocate usize::MAX tables or
+prove OOM recovery. They do not establish transport admission or actual clipboard delivery.
 
-Property-тест запускает **256 последовательностей по 1–159 сгенерированных
-команд** после общей начальной конфигурации: три входа, два пользователя и
-четыре соединения. Каждый случай и shrinking начинают с нового ядра и модели.
-Handles текущего, старого и следующего поколения вычисляются по независимой
-модели; генератор также выбирает максимальное поколение. После каждой команды
-сравниваются status, полное наблюдаемое состояние, набор эффектов и отсутствие
-дубликатов. После меняющих состояние команд перепроверяются все сохранённые
-Deliver. Дополнительные publish от текущих и старых поколений каждого слота
-наблюдают routing после каждого шага, даже если случайный генератор не выбрал
-publish.
-
-Размеры и лимиты включают `None`, небольшие значения, `2^53-1` и `u64::MAX`.
-Ограничения длины последовательности и числа генерируемых IDs — бюджет теста,
-не ограничения ядра или Verus. Тесты не выделяют таблицы длиной `usize::MAX`
-и не проверяют восстановление после OOM.
-
-Общий внешний контракт находится в `../../tests/contract/` и не импортирует crate.
-Доставка writer, атомарность допуска сетевой записи и фактические clipboard-сообщения
-здесь не проверяются. Негативные мутации и фактические результаты Verus
-описаны отдельно в `../../docs/verification.md`.
-
-## HTTP/auth и конкурентная граница
+## HTTP/auth concurrency
 
 ```sh
-cargo test --bin clipcascade-server --locked
+cargo test --bin clipcascade-rs --locked
 cargo test --workspace --locked
 ```
 
-Бинарный target содержит 15 тестов: десять auth-проверок и пять проверок Router.
-Девять auth-сценариев проверяют старый результат Argon2 после смены пароля,
-регистрацию до/после отзыва, logout одного входа, удаление пользователя,
-права/disabled/регистр имени, отказ SQLite без отзыва, сохранение credentials
-после рестарта, expiry на явных значениях времени и Java-семантику Unicode
-whitespace в username (30 случаев сверены с OpenJDK 25.0.2). Десятый — proptest с 128
-последовательностями по 1–99 действий: независимая модель epochs и действующих
-входов сравнивается с реальным Registry/Core после каждого шага.
+At the initial HTTP stage, the binary had10 auth and5 Router tests (later stages
+add more). Auth scenarios covered stale Argon2 results after password change,
+registration before/after revoke, logout, deletion, roles/disabled/case rules,
+SQLite failure without revoke, durable credentials/restart, explicit-time expiry
+and30 Java whitespace cases checked on OpenJDK 25.0.2. A property compares independent
+epoch/login state after 128 sequences of1–99 actions against real Registry/Core.
 
-Router-проверки охватывают cookie/config, приоритет CSRF header над формой,
-отсутствие создаваемых сессий на liveness/assets и две конкурентные ситуации.
-JSON body приостанавливается после настоящих auth/CSRF middleware; другой запрос
-завершает logout или смену пароля, затем body отпускается. Запоздавшая мутация
-отклоняется, старый session snapshot не возвращает доступ, пароль остаётся
-правильным. Порядок задаётся oneshot-барьерами, а не случайными sleeps.
-
-Эти проверки вызывают исполняемый Router, библиотеки сессий, SQLite и настоящее
-ядро. Они дополняют внешний прогон по TCP, но не являются доказательством Verus
-для Tokio, SQLx, HTTP или всей системы. Полная команда workspace включает также
-прежние 20 тестов selector/state.
+Router tests exercise cookies/config, header-over-form CSRF precedence, no sessions
+on health/assets, and bodies paused after real auth/CSRF middleware. Another request
+completes logout/password change, then a oneshot releases the body. The stale mutation
+must fail; saved old sessions cannot restore access or change the correct password.
+These exercise actual Router/session libraries/SQLite/Core without random sleeps,
+but are not Verus proofs of the async stack. Shared Python tests remain independent
+of this crate.

@@ -1,30 +1,33 @@
-# Работа с Rust ClipCascade
+# Working on Rust ClipCascade
 
-Цель — совместимый клиентский протокол при самостоятельной Rust-реализации.
-Границы компонентов: [docs/structure.md](docs/structure.md); контракт и покрытие:
-[docs/compatibility.md](docs/compatibility.md). Планы не равны реализованным функциям.
+The goal is a compatible client protocol with an independent Rust implementation.
+Component boundaries: [docs/structure.md](docs/structure.md); contract and coverage:
+[docs/compatibility.md](docs/compatibility.md). Plans are not implemented features.
 
-Java — источник наблюдаемого поведения, а не безусловный критерий правильности.
-Расхождение с Java само по себе не доказывает ошибку Rust. Подтверждённые ошибки
-Java не переносить: определить правильное поведение по требованиям и инвариантам,
-добавить регрессию и явно описать намеренное отклонение от эталона. Не ослаблять
-проверки ради одинакового результата и не исправлять Java reference.
+Java is a source of observable behavior, not an unconditional correctness oracle.
+A difference from Java does not by itself establish a Rust defect. Do not port
+confirmed Java bugs: determine correct behavior from requirements and invariants,
+add a regression and document the intentional deviation. Do not weaken checks to
+force equal results or modify the Java reference.
 
-## Проектные skills
+## Project skills
 
-Читать только относящиеся к задаче инструкции:
+Read only instructions relevant to the task:
 
-- Перенос поведения Java или проверка совместимости:
+- Porting Java behavior or checking compatibility:
   [.agents/skills/port-from-java/SKILL.md](.agents/skills/port-from-java/SKILL.md).
-- Спецификации, доказательства и интеграция Verus:
+- Verus specifications, proofs and integration:
   [.agents/skills/verus-verification/SKILL.md](.agents/skills/verus-verification/SKILL.md).
-- Запрошенное интерактивное объяснение diff/коммита/PR:
+- Requested interactive explanation of a diff, commit or PR:
   [.agents/skills/explain-diff-html/SKILL.md](.agents/skills/explain-diff-html/SKILL.md).
 
-Skills дополняют текущий запрос, а не запускают весь план разработки. Не создавать
-HTML-объяснение после каждого изменения автоматически. Если задача одновременно
-затрагивает протокол и доказательства, использовать первые два skill.
+Skills support the current request; they do not start the entire development plan.
+Do not automatically create an HTML explanation after each change. Use the first
+two skills when a task concerns both protocol behavior and proofs.
 
-Java-эталон сохраняется в `reference/java/`: не удалять и не исправлять submodule
-ради прохождения Rust-тестов. Общие black-box проверки не зависят от языка сервера.
-Verus проверяет реальный код ядра; сетевую интеграцию проверяют отдельные тесты.
+Keep the Java reference in `reference/java/`: do not delete or modify the submodule
+to make Rust tests pass. Shared black-box checks are independent of server language.
+Verus checks real core code; separate tests cover network integration.
+
+Maintain repository documentation and code comments in English. Preserve original
+third-party sources, licenses, recorded evidence and Unicode test inputs.

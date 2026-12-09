@@ -1,3 +1,3 @@
 interface:
-  display_name: "ClipCascade: Java → Rust"
-  short_description: "Перенос с проверкой общего протокольного контракта"
+  display_name: "ClipCascade: Java to Rust"
+  short_description: "Port behavior against the shared protocol contract"

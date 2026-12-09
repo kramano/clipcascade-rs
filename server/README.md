@@ -1,4 +1,4 @@
-# clipcascade-server
+# clipcascade-rs
 
 A Rust implementation of the ClipCascade P2S server, with a synchronous routing
 core whose executable bodies are also checked by Verus. This is an independent
@@ -25,7 +25,10 @@ No crates.io release has been published by this project yet. For a local install
 run `cargo install --path . --locked` from the `server/` directory or the extracted
 source package.
 
-The executable is `clipcascade-server`. Configure it using environment variables:
+Once a registry release exists, install with `cargo install clipcascade-rs --locked`.
+This command is not yet a verified registry installation.
+
+The executable is `clipcascade-rs`. Configure it using environment variables:
 
 | Variable | Default / meaning |
 | --- | --- |
@@ -35,7 +38,8 @@ The executable is `clipcascade-server`. Configure it using environment variables
 | `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE` | Required to bootstrap an empty database; path to a private UTF-8 password file |
 | `CLIPCASCADE_COOKIE_SECURE` | `false`; enable for HTTPS deployments |
 | `CLIPCASCADE_ALLOWED_ORIGINS` | `*`; WebSocket origin policy |
-| `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1` |
+| `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`; wire limit allows 2x overhead, capped at 16 MiB |
+| `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; inactivity TTL, range `1..=315576000` |
 
 The bootstrap file contains the exact password, including any newline, and on
 Unix must not be accessible to group or others (for example, mode `0600`).
@@ -55,3 +59,6 @@ Chen, Yi-Cyuan. Its original header is retained; the full notice is in
 [assets/js-sha3.LICENSE](assets/js-sha3.LICENSE). Cargo dependencies retain their
 own licenses. Preserve applicable notices and provide Corresponding Source
 when distributing GPL-covered binaries.
+
+Repository: [kramano/clipcascade-rs](https://github.com/kramano/clipcascade-rs).
+Additional attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

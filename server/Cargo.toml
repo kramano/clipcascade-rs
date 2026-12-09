@@ -1,13 +1,16 @@
 [package]
-name = "clipcascade-server"
+name = "clipcascade-rs"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "A Rust ClipCascade P2S server with a Verus-verified routing core"
 readme = "README.md"
-# Enable registry publication only for an explicitly prepared release.
-publish = false
+repository = "https://github.com/kramano/clipcascade-rs"
+publish = ["crates-io"]
+keywords = ["clipboard", "clipcascade", "websocket", "stomp", "server"]
+categories = ["network-programming", "command-line-utilities"]
+include = ["src/**", "tests/**", "migrations/**", "assets/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 [dependencies]
 vstd = "=0.0.0-2026-11-29-0413"

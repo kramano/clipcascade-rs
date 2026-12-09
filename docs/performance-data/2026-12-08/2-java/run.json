@@ -1,0 +1,58 @@
+{
+  "implementation": "java",
+  "repeat": 2,
+  "environment_before": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      1.92431640625,
+      2.0537109375,
+      2.3916015625
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=21233763)\t99%; finishing charge; 0:16 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  "settings": {
+    "CC_PORT": "50893",
+    "CC_P2P_ENABLED": "false",
+    "CC_SIGNUP_ENABLED": "false",
+    "CC_DONATIONS_ENABLED": "false",
+    "CC_SESSION_PERSISTENCE_ENABLED": "false",
+    "CC_EXTERNAL_BROKER_ENABLED": "false",
+    "CC_BFA_CACHE_ENABLED": "false",
+    "CC_MAX_MESSAGE_SIZE_IN_MiB": "1"
+  },
+  "health_s": 3.2945509999990463,
+  "ready_usage": {
+    "cpu_s": 6.268156666666667,
+    "rss_bytes": 334069760,
+    "footprint_bytes": 285066392
+  },
+  "generator_exit_code": 0,
+  "final_usage": {
+    "cpu_s": 43.62952491666666,
+    "rss_bytes": 907526144,
+    "footprint_bytes": 856114856
+  },
+  "server_stopped": true,
+  "server_exit_code": 143,
+  "forced_kill": false,
+  "shutdown_clean": true,
+  "stdout_log_bytes": 10811,
+  "file_log_bytes": 8245,
+  "environment_after": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      2.9443359375,
+      2.740234375,
+      2.63037109375
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=21233763)\t100%; finishing charge; 0:11 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  }
+}

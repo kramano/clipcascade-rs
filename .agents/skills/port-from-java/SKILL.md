@@ -1,98 +1,88 @@
 ---
 name: port-from-java
-description: Переносить поведение Java-сервера ClipCascade в Rust с сохранением HTTP/WebSocket/STOMP-контракта. Применять при реализации или проверке переноса endpoints, протокола, сессий и маршрутизации в этом репозитории.
-license: BSD-3-Clause; см. LICENSE
+description: Port ClipCascade Java server behavior to Rust while preserving the HTTP/WebSocket/STOMP contract. Use when implementing or reviewing endpoints, protocol, sessions or routing in this repository.
+license: BSD-3-Clause; see LICENSE
 ---
 
-# Перенос ClipCascade из Java в Rust
+# Porting ClipCascade from Java to Rust
 
-Работать в пределах запрошенной функции и профиля. Цель — самостоятельный
-Rust-сервер с совместимым клиентским протоколом. Переход на Rust не требует
-сохранять классы, Spring DI, JPA/H2 или создавать JNI-слой.
+Stay within the requested feature and profile. The goal is an independent Rust
+server with a compatible client protocol, not preservation of Java classes,
+Spring DI, JPA/H2 or a JNI layer.
 
-## Опорные документы
+## Project references
 
-Пути команд ниже считаются от корня репозитория.
-Перед изменениями прочитать [контракт](../../../docs/compatibility.md) и
-[архитектуру](../../../docs/architecture.md); для тестов —
-[стратегию](../../../docs/testing-strategy.md). Проверить реальный код и зависимости:
-план библиотеки не означает, что она уже подключена.
+Commands below run from the repository root. Before changes, read the
+[contract](../../../docs/compatibility.md) and [architecture](../../../docs/architecture.md);
+for tests, read the [strategy](../../../docs/testing-strategy.md). Inspect actual
+code/dependencies: a planned library is not necessarily installed.
 
-- Rust: `server/`; общие сценарии: `tests/contract/`; клиент: `tests/support/`.
-- Java: `reference/java/upstream/`, идентичность эталона:
-  `reference/java/manifest.json`. Исходный commit и JAR закреплены отдельно;
-  не утверждать, что JAR воспроизводимо собран из этого commit без проверки.
-- Сохранять Java-эталон: не править и не удалять submodule при переносе.
-  Изменение закрепления upstream — отдельная задача.
+- Rust: `server/`; shared scenarios: `tests/contract/`; independent client: `tests/support/`.
+- Java: `reference/java/upstream/`; identity: `reference/java/manifest.json`.
+  Source and JAR are pinned separately; do not claim a reproducible source-to-JAR
+  build without evidence.
+- Preserve the reference: do not edit/delete the submodule to make the port pass.
+  Changing upstream pins is a separate task.
 
-## Переносить наблюдаемое поведение
+## Port observable behavior
 
-Для выбранного сценария проследить endpoint/обработчик, фильтры безопасности,
-конвертацию данных и реальную доставку. Сопоставить исходники, общие тесты и,
-когда нужно, наблюдения одноразового Java-стенда. Записать, что должно совпадать:
-статус, redirect, cookie/CSRF, payload, допустимые получатели, порядок и ошибки.
+Trace the endpoint/handler, security filters, conversion and actual delivery.
+Compare source, shared tests and disposable Java observations as needed. Record
+what must match: status, redirects, cookies/CSRF, payload, recipients, order and errors.
 
-При расхождении определить, ошибочен ли тест, отсутствует ли часть реализации
-или обнаружена особенность эталона. Обоснованное изменение контракта фиксировать
-явно. Не ослаблять assertions для прохождения Rust и не копировать баги Java
-автоматически. Общие тесты не содержат ветвлений по языку сервера, импорта его
-кода или чтения БД. Особенности запуска относятся к `tools/`.
+Classify differences: incorrect tests, missing Rust behavior, reference defects or
+an unsettled contract. Document justified contract changes. Do not weaken assertions
+to pass Rust or automatically copy Java bugs. Shared tests have no server-language
+branches, server imports or database reads. Launch differences belong in `tools/`.
 
-Реализовывать небольшой проверяемый участок. Стандартную инфраструктуру брать
-из совместимых библиотек по архитектурному плану; собственный код сосредоточить
-на правилах ClipCascade. Синхронное ядро возвращает эффекты, сетевые адаптеры
-выполняют их. Не вводить собственный DI-контейнер или actor framework по аналогии
-со Spring. Изменение внутренней структуры допустимо в рамках внешнего контракта.
+Implement a small verifiable slice. Use compatible libraries for infrastructure;
+keep custom code focused on ClipCascade rules. The synchronous core emits effects
+and network adapters execute them. Do not reproduce Spring with a custom DI container
+or actor framework. Internal restructuring is allowed within the external contract.
 
-## Семантические ловушки
+## Semantic traps
 
-| Область | Что проверить в конкретном пути |
+| Area | Check in the actual path |
 | --- | --- |
-| Строки и bytes | Java считает UTF-16 code units; Rust `String` хранит UTF-8. Проверять emoji, NUL и байтовые длины STOMP. Бинарный CCB1 остаётся непрозрачными bytes. |
-| Числа | Проверять casts, знаковость, размеры около лимита и переполнение. Использовать явную checked/wrapping-семантику согласно контракту; не полагаться на различия debug/release. |
-| Отсутствующие поля | Различать JSON null, отсутствие поля, пустую строку и default; выбирать `Option` по смыслу. |
-| Коллекции | Проверять наблюдаемый порядок и семантику идентичности. Java `equals/hashCode` и Rust derive могут учитывать разные поля. |
-| Исключения | Проследить catch и framework handlers до внешнего ответа; ожидаемая ошибка клиента не должна превращаться в panic. |
-| Сессии | HTTP logout и открытый WebSocket — разные жизненные циклы; проверять отзыв входа, смену пароля и старые события соединения. |
+| Strings/bytes | Java UTF-16 units versus Rust UTF-8; emoji, NUL and STOMP byte lengths. CCB1 payload stays opaque. |
+| Numbers | Casts, signs, limit boundaries and overflow. Use explicit checked/wrapping semantics; do not depend on debug/release differences. |
+| Missing fields | Distinguish absent, null, empty and default; choose `Option` for its actual meaning. |
+| Collections | Observable order and identity; Java equals/hashCode and Rust derives may use different fields. |
+| Exceptions | Follow framework/catch handlers through to the response. Expected invalid input must not become a panic. |
+| Sessions | HTTP logout and open WebSockets have distinct lifecycles. Check revocation, password changes and stale connection events. |
 
-В P2S учитывать версии STOMP, частичные/несколько кадров, `content-length`,
-heartbeats, legacy echo, opt-out, capabilities и recipient updates по контракту.
-Не предполагать `ERROR`/закрытие на запрещённый destination: требуется отсутствие
-несанкционированной доставки. Отрицательное наблюдение имеет конечный deadline.
-Согласование только STOMP 1.2 не подтверждает совместимость 1.0/1.1.
+For P2S, account for STOMP versions, partial/multiple frames, `content-length`,
+heartbeats, echo/opt-out, capabilities and recipient updates. A forbidden destination
+need not produce ERROR/close; require absence of unauthorized delivery. Negative
+observations have finite deadlines. Testing only STOMP 1.2 does not establish 1.0/1.1 compatibility.
 
-## Проверки и результат
+## Validation and reporting
 
-Запускать проверки, соответствующие изменённой области. Уже существующие команды:
+Run checks appropriate to the changed area. Existing commands include:
 
 ```sh
 cargo check --workspace --locked
 cargo fmt --all -- --check
 .venv/bin/python -m pytest tests/harness
 .venv/bin/python tools/run_reference.py
+.venv/bin/python tools/run_rust.py --suite all
 ```
 
-Последняя команда запускает изолированный Java-эталон и полный текущий набор;
-она требует подготовленных JAR, Java и Python-зависимостей по README.
-Для реализованного Rust-сервера использовать те же `tests/contract` по URL
-одноразового экземпляра и тому же профилю, как описано в
-[README](../../../README.md). Каркас без слушающего сервера не является стендом.
-Не выполнять мутационные контрактные тесты на рабочих аккаунтах.
+Prepare the JAR, Java and Python dependencies as described in the
+[README](../../../README.md). Use disposable instances and the same profile;
+a non-listening scaffold is not a server test. Do not run account-mutating tests
+against real user accounts. Add internal tests/property/fuzz checks as appropriate.
+For proof work, read [verus-verification](../verus-verification/SKILL.md); a core proof
+does not replace the external contract.
 
-При появлении соответствующего кода дополнять внутренними Rust-тестами,
-proptest/fuzzing согласно стратегии. Для Verus-задачи прочитать
-[verus-verification](../verus-verification/SKILL.md); формальная проверка ядра
-не заменяет внешний контракт.
+Report behavior changed, profile, actual commands/results, reference deviations
+and untested areas. Do not recycle historical counts as fresh results. CPU/RAM
+claims require comparable measurements.
 
-В результате указать изменённое поведение, профиль, команды и фактические
-результаты, различия с эталоном и непроверенные области. Не переносить старое
-число прошедших тестов в отчёт нового прогона. Гипотезы об экономии CPU/RAM
-требуют сопоставимого измерения.
+## Provenance
 
-## Происхождение
-
-Проектная адаптация от 2026-12-04:
+Project adaptation dated 2026-12-04, translated and refreshed for publication:
 [rewrite-rs/skills, port-from-java](https://github.com/rewrite-rs/skills/blob/66e9ec0e1d0121eb9ec8165135e3bda435719fc6/skills/porting/port-from-java/SKILL.md).
-Сохранена лицензия в [LICENSE](LICENSE). Удалены зависимости от внешних skills,
-JNI-план и предположение о богатом JUnit-покрытии; добавлены правила нашего
-эталона, сетевого контракта и независимых тестов.
+The [BSD-3-Clause license](LICENSE) is retained. External skill dependencies,
+JNI planning and assumptions of rich JUnit coverage were removed; project reference,
+protocol and independent-test rules were added.

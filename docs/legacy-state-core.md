@@ -1,216 +1,138 @@
-# Состояние и переходы legacy JSON P2S
+# Legacy JSON P2S state and transitions
 
-Этот документ фиксирует legacy-поднабор и границы первоначального этапа.
-Текущая реализация дополнена [capabilities/targeted JSON/CCB1](p2s-extensions.md);
-новые свойства Core и актуальные проверки — [в документе верификации](p2s-verification.md)
-и [результатах этапа](p2s-validation.md). Указания ниже «вне этапа» относятся
-к исходному legacy-этапу, а не к отсутствию расширений в текущем сервере.
+This is the original legacy-core contract. Current [extensions](p2s-extensions.md),
+[proofs](p2s-verification.md) and [network execution](legacy-delivery-internals.md)
+add capabilities/targeting/CCB1 without making a core effect equivalent to delivery.
+`server/src/state.rs` owns logins, connections, subscriptions, commands and effects;
+Cargo and Verus use identical executable bodies. Core reads no network, database
+or clock, authenticates no credentials and parses no JSON/STOMP. MessageId refers
+to an already normalized immutable body owned by the adapter.
 
-Сетевое исполнение теперь реализовано: [legacy WebSocket](legacy-websocket.md),
-[допуск записи и отзыв](legacy-delivery-internals.md). Тела ядра не менялись.
-Упоминания будущего адаптера ниже фиксируют исходную границу ответственности.
+## Identity and lifetime
 
-`server/src/state.rs` содержит синхронное ядро `Core`: входы, соединения,
-подписки, команды и эффекты. Публикация вызывает существующий
-`recipients::select_legacy_recipients` по снимку, построенному из состояния.
-Обычный Rust и Verus используют одни исполняемые тела. Свойства, версии
-инструментов и фактические результаты проверок приведены в
-[verification.md](verification.md).
-
-Область — legacy JSON broadcast без `x-clipcascade-recipients`. Ядро не читает
-сеть, БД или часы, не проверяет credentials и не разбирает JSON/STOMP.
-`MessageId` обозначает уже нормализованный неизменяемый legacy envelope,
-которым владеет внешний слой. Эффект не означает ни сетевую запись, ни получение
-сообщения. HTTP-аутентификация уже связана с этим ядром; WebSocket/relay пока нет.
-
-## Идентичности и срок их жизни
-
-| Тип | Значение и источник |
+| Type | Meaning |
 | --- | --- |
-| `UserId(u64)` | Внутренняя идентичность пользователя; внешний auth-слой сохраняет равенство principals |
-| `AuthEventId(u64)` | Глобально уникальная идентичность одного успешного события аутентификации; повторы события используют тот же ID |
-| `LoginId(usize)` | Индекс записи входа, выдаваемый ядром; отличается от cookie и `AuthEventId` |
-| `ConnectionId(usize)` | Индекс слота соединения, выбираемый адаптером через следующий свободный ID |
-| `Generation(u64)` | Поколение подключения в слоте; новое подключение использует большее значение |
-| `ConnectionKey` | Полная идентичность подключения: `ConnectionId` и `Generation` |
-| `SubscriptionId(u64)` | Внутренний токен одной установки подписки, уникальный в пределах полного connection key |
-| `MessageId(u64)` | Ссылка адаптера на неизменяемое содержимое публикации |
+| UserId(u64) | Internal principal identity supplied by trusted auth |
+| AuthEventId(u64) | Globally unique successful-auth event; retries reuse the same ID |
+| LoginId(usize) | Core-issued login-table index, distinct from cookie/auth-event ID |
+| ConnectionId(usize) | Slot index, allocated using the next free ID |
+| Generation(u64) | Increasing connection generation in a slot |
+| ConnectionKey | Slot plus generation |
+| SubscriptionId(u64) | One subscription installation, unique within the full key |
+| MessageId(u64) | Adapter reference to immutable publication contents |
 
-Ядро хранит историю входов, слотов и подписок в дополняемых таблицах. Записи не
-удаляются с переиндексацией и не освобождают идентичности для повторного
-использования. Закрытые подключения, отозванные входы и удалённые подписки
-сохраняют сведения, необходимые для распознавания запоздалых команд. Поля
-состояния закрыты; наружу доступны только представления для чтения. Поле
-`active` исторической подписки означает, что не было её явной отписки;
-disconnect/reconnect/revoke не обязаны переписывать старые строки. Разрешение
-доставки требует одновременно открытого точного поколения, действующего входа
-и активной подписки с этим key. Старая строка сама по себе не даёт готовности
-новому или закрытому подключению.
+Append-only tables retain revoked logins, closed slots and removed subscriptions
+so delayed events remain recognizable. Fields are private; views are read-only.
+Historical active subscriptions mean no explicit unsubscribe, not present readiness:
+readiness also requires the exact open generation and a valid login. Reconnect/revoke
+need not rewrite old subscription rows.
 
-Новый слот имеет `ConnectionId`, равный текущей длине таблицы. Пропуск индексов
-не создаёт произвольные слоты. Первое поколение задаёт адаптер; дальнейшие
-попытки он формирует через `ConnectionKey::successor`. При максимальном
-поколении successor отсутствует: вместо переполнения нужен новый свободный
-слот. Исчерпание пространства ID даёт отказ, а не оборачивание или повторное
-использование. OOM/allocator abort и бюджеты памяти сюда не входят.
+New slots use table length, without skipped arbitrary indices. The adapter chooses
+the initial generation and uses `ConnectionKey::successor` thereafter. At u64::MAX,
+successor is None: allocate a new slot instead of wrapping. Exhaustion refuses
+allocation; OOM/allocator abort is outside these guarantees. A replacement Core
+must use a distinct namespace or terminate every old event/effect source. Removing
+last live state does not permit forgetting identity history and accepting stale events.
 
-Эти идентичности действуют внутри одного экземпляра ядра. Старые команды и
-эффекты нельзя адресовать вновь созданному `Core` с совпавшими числовыми ID.
-Адаптер должен завершить старые источники событий/эффектов либо различать
-экземпляры отдельным namespace. Удаление последней активной записи пользователя
-не разрешает забыть историю идентичностей и принять её старые события заново.
+## Commands and replay
 
-## Команды и повторения
-
-| Операция | Переход и результат |
+| Operation | Transition/result |
 | --- | --- |
-| `register_login(user, event)` | Новый event создаёт действующий вход. Повтор event того же пользователя возвращает прежний `LoginId`, сохраняя его действительность или отзыв. Тот же event для другого пользователя отклоняется |
-| `connect(login, key, options)` | Требует существующий действующий вход. Новый слот связывается с ним навсегда. Для существующего слота меньший generation устарел; равный — повтор с неизменными options; больший создаёт новое подключение и возвращает `Close` старого, если оно было открыто |
-| `subscribe(key, subscription)` | Устанавливает готовую clipboard-подписку существующего открытого подключения. Повтор ID не создаёт дубликат; ранее снятая подписка с тем же полным key и ID не активируется заново |
-| `unsubscribe(key, subscription)` | Снимает только указанную подписку точного поколения; отсутствующая или уже снятая подписка не меняет состояние |
-| `disconnect(key)` | Закрывает только текущее точное поколение. Повторное или старое событие не затрагивает новое подключение |
-| `revoke_login(login)` | Делает вход недействующим и закрывает его открытые подключения, возвращая `Close` для каждого |
-| `revoke_user(user)` | Отзывает все зарегистрированные входы пользователя и закрывает их открытые подключения |
-| `publish(sender, message, content_size)` | Для действующего открытого отправителя строит полный снимок, вызывает selector и возвращает `Deliver` для выбранных подключений; состояние не меняется |
+| register_login(user, event) | New event creates valid login; same-user replay returns original ID without reversing revocation; cross-user replay conflicts |
+| connect(login, key, options) | Valid login required; slot ownership fixed forever; lower generation stale, equal duplicate with unchanged options, higher replaces connection and closes previously open key |
+| subscribe(key, id) | Installs ready clipboard subscription; duplicate ID does not duplicate; previously removed same key/ID does not reactivate |
+| unsubscribe(key, id) | Removes only that exact-generation installation; missing/inactive is no-op |
+| disconnect(key) | Closes exact current generation only; repeats/stale events cannot affect replacement |
+| revoke_login(login) | Invalidates login and closes each open connection with Close effects |
+| revoke_user(user) | Invalidates all registered user logins and closes their open connections |
+| publish(sender, message, size) | Valid open sender: authoritative snapshot, selector and Deliver effects; no state mutation |
 
-У слота неизменны `login` и связанный с ним пользователь. Reconnect того же
-слота не может заменить владельца; для другого входа нужен новый слот.
-Connect с прежним key не открывает закрытое подключение повторно. Позднее
-подключение отозванного входа не возвращает ему действительность, даже если
-поколение больше. Отзыв отсутствующего входа или пользователя не создаёт новый
-вход; повтор отзыва не создаёт повторных закрытий уже закрытых подключений.
+A slot cannot change login/user; a different login needs a new slot. Duplicate connect
+does not reopen a closed key. Higher generations cannot revive revoked logins.
+Revocation of missing entities creates nothing; repeated revoke does not close twice.
 
-Подписка означает готовую установку `/user/queue/cliptext`. Для получения
-достаточно хотя бы одной активной подписки текущего поколения; снятие одной из
-нескольких сохраняет готовность. Новый легитимный subscribe после unsubscribe
-использует новый внутренний `SubscriptionId`. Повторное использование внешнего
-STOMP subscription ID допустимо только через отображение адаптера на новую
-внутреннюю установку. После reconnect старые записи подписок не относятся к
-новому key и не делают его подписанным.
+One active current-generation clipboard subscription is sufficient. Removing one
+of several preserves readiness. Legitimate resubscribe uses a new internal ID;
+the adapter may map a reused external STOMP ID to that new installation. Old
+generation subscriptions never make a replacement ready.
 
-Команды для отсутствующего, закрытого или устаревшего подключения не меняют
-новое подключение. Неуспешные операции не создают частично зарегистрированных
-сущностей. `Status` различает `Applied`, `Duplicate`, `Missing`, `Stale`,
-`Revoked`, `Conflict`, `Exhausted` и `Closed`. Для subscribe/unsubscribe проверка
-key идёт в таком порядке: отсутствующий слот — `Missing`, несовпадающее
-поколение — `Stale`, отозванный вход — `Revoked`, закрытое подключение —
-`Closed`. Disconnect превращает `Closed` в `Duplicate`. Connect дополнительно
-проверяет вход и неизменность владельца слота; повтор поколения возвращает
-`Duplicate`, даже если оно закрыто. RevokeUser без действующих входов возвращает
-`Duplicate`; revoke отсутствующего login — `Missing`. Publish для недействующего
-отправителя возвращает пустой набор эффектов. Это внутренние результаты,
-а не HTTP/STOMP-ответы.
+Status values are Applied, Duplicate, Missing, Stale, Revoked, Conflict, Exhausted
+and Closed. Subscribe/unsubscribe check missing slot, mismatched generation,
+revoked login, then closed connection, in that order. Disconnect maps Closed to
+Duplicate. Connect additionally checks login and immutable ownership; equal generation
+is Duplicate even if closed. RevokeUser with no valid logins is Duplicate; absent
+revoke_login is Missing. Invalid-sender publish returns no effects. Failed operations
+are atomic no-ops. These are internal statuses, not wire responses.
 
-## Публикация и эффекты
+## Publication and effects
 
-Publish не принимает `user_id`, `login_valid` или `no_self_echo` как доверенные
-флаги команды. Ядро получает их из записи отправителя и его входа. Receive
-limit и opt-out фиксируются в options при подключении. `content_size` —
-нормализованное объявленное `metadata.contentSizeBytes`; оно не вычисляется из
-длины JSON, Base64 или ciphertext и не удостоверяет действительный размер.
-Правила нормализации и сам selector описаны в
-[контракте выбора получателей](legacy-recipient-selection.md).
+Publish derives user, validity and no-self-echo from owned sender state; command
+flags cannot forge them. Receive limit/opt-out are connect options. Declared normalized
+content_size is not ciphertext/JSON/Base64 length and does not authenticate real size.
+See [selector contract](legacy-recipient-selection.md).
 
-Снимок охватывает реестр ядра: принадлежность пользователю, действительность
-входа, открытое текущее подключение и готовность его подписок получаются из
-одного состояния. Connection IDs однозначны. Поэтому условие уникальности
-входных ID существующего selector обеспечивается состоянием, а не произвольным
-обещанием publish-команды. Полнота относится к реестру ядра; незарегистрированные
-во внешнем слое сокеты не становятся частью доказательства.
+Snapshot uniqueness/completeness come from Core, not arbitrary command promises.
+The original snapshot covered all slots; the current per-user index preserves
+relevant completeness without scanning other users. Unregistered external sockets
+are outside the model.
 
-`Deliver` содержит message ID и объявленный размер, полный key и login ID
-отправителя и адресата. Чистая `delivery_is_current` повторно проверяет:
+Deliver records message/size and full sender/recipient keys and LoginIds.
+`delivery_is_current` rechecks exact open generations, matching valid logins, same
+user, current recipient subscription and delivery policy. Revoking/disconnecting
+either endpoint or reconnecting either invalidates old effects. There is no executed-message
+ledger, so repeated validity checks do not establish exactly-once.
 
-- оба подключения существуют, открыты и имеют точные поколения;
-- их login IDs совпадают с эффектом, оба входа действительны и пользователь один;
-- у адресата есть действующая подписка, а echo/opt-out и receive limit по-прежнему
-  допускают эту доставку.
+Core readiness is current: removing the last subscription invalidates an effect;
+a new internal subscription in the same generation can make connection-level policy
+valid again. The adapter additionally binds frames to the original STOMP installation.
+Close contains the old full key and must never close its replacement.
 
-Отзыв как отправителя, так и адресата делает ожидающий эффект недействительным.
-Disconnect отправителя также делает его ожидающие эффекты недействительными.
-Reconnect любого из двух подключений не переносит старый эффект на новое
-поколение. Проверка не ведёт журнал исполненных сообщений: повторная проверка
-одного эффекта не доказывает exactly-once доставку.
+The adapter must atomically coordinate validity with write admission against state
+changes. A check followed by an unguarded write is insufficient. Already admitted
+bytes cannot be revoked. Queue policy, effect deduplication, writer ordering,
+eventual close and fairness are not established by these synchronous contracts.
 
-Семантика подписок при исполнении — по текущей готовности. Unsubscribe последней
-подписки делает эффект недопустимым, но новый subscribe с новым ID в том же
-подключении может снова сделать его допустимым. Эффект адресован подключению,
-а не конкретной старой STOMP-подписке. Политику кадров для нескольких подписок
-задаст адаптер. `Close` всегда содержит полный key старого подключения;
-исполнитель не должен применять его к новому поколению того же слота.
+## Authentication trust boundary
 
-Адаптер обязан атомарно согласовать успешную проверку актуальности с допуском
-сетевой отправки относительно connect/disconnect/revoke. Вызов проверки, затем
-незащищённый сетевой write не обеспечивает эту границу. Уже переданные транспорту
-bytes не отзываются. Очереди, дедупликация эффектов, порядок writer, eventual
-close и fairness пока не реализованы и не доказаны.
+Only trusted application commands may invoke Core. Numeric IDs are not credentials
+or unforgeable capabilities. The auth layer checks credentials/session and binds
+principal, LoginId and ConnectionKey; clients cannot select these via JSON/STOMP.
+AuthEventId must remain stable for retry and globally unique for fresh authentication,
+without reuse on exhaustion. Core remembers seen event/user/login associations.
 
-## Доверенная граница аутентификации
+Core has no credential version or password check. Auth must serialize successful
+verification/registration against revoke_user: a pre-barrier credential result
+cannot register a fresh event afterward without revalidation. The HTTP adapter
+uses SQLite account ID/credential_version, verifies Argon2 outside the owner, then
+rechecks account/version/enabled before register_login. Durable password change/delete
+precede synchronous revoke and acknowledgment. Owner awaits local SQLite only;
+accepted mutations survive HTTP cancellation. See [HTTP/auth](http-auth.md).
 
-Ядро принимает только команды от доверенного слоя приложения. Числовые типы
-не являются credentials или capabilities и сами не запрещают подделку. Auth-слой
-обязан проверить credentials/сессию, сохранить principal identity и правильно
-привязать входящий сокет к выданным `LoginId` и `ConnectionKey`. Клиент не
-выбирает эти идентичности из JSON или произвольного STOMP-заголовка.
+Replaying an already revoked event is intrinsically safe: it returns its old invalid
+login. A truly new event is accepted on the trusted claim of fresh authentication.
+Logout/expiry/password change/deletion explicitly revoke. Cookies/stores remain
+outside Core; persistent sessions and multi-process coordination are unsupported.
+MessageId must refer to one immutable body while effects remain possible.
 
-`AuthEventId` стабилен для повторов одного события, глобально уникален для новых
-событий и не переиспользуется при исчерпании пространства. Создание нового event
-означает новую успешную аутентификацию, а не повтор старого callback. Это
-предположение внешней границы; ядро хранит и проверяет соответствие уже виденных
-events пользователям и входам.
+## Java source observations
 
-В ядре нет auth epoch, проверки пароля или версии credential. Поэтому auth-слой
-должен сериализовать успешную аутентификацию вместе с регистрацией относительно
-`revoke_user`. Проверка credentials, начатая до барьера отзыва, не может после
-барьера зарегистрировать новый event без повторной проверки действительности.
-HTTP-адаптер реализует эту границу через SQLite account ID и
-`credential_version`: снимок проверяется Argon2 вне owner-задачи, а перед
-`register_login` owner повторно проверяет account/версию/enabled. Durable
-смена пароля и удаление завершаются до синхронного Core revoke и ответа
-инициатору. Владелец ожидает только локальную SQLite, не сетевой I/O;
-отмена HTTP-запроса не прерывает уже принятую mutation. Подробности и
-конкурентные границы — в [http-auth.md](http-auth.md).
-Повтор уже зарегистрированного отозванного event безопасен сам по себе: ядро
-возвращает прежний недействующий вход. Полностью новый event после отзыва
-принимается по доверию к успешной новой аутентификации.
+Source commit: `2f027d88b2a6b4f77d2b100840072df17343d3d8`; JAR independently pinned.
+Paths below are under the pinned backend `com/acme/clipcascade/` package.
 
-HTTP-адаптер явно вызывает revoke для logout, expiry, смены credential
-и удаления пользователя. Библиотечное хранение cookie остаётся вне ядра;
-постоянные сессии и синхронизация нескольких процессов не реализованы.
-Message ID должен ссылаться на одно неизменяемое тело, пока
-возможны эффекты его доставки; поздняя подмена содержимого под тем же ID не
-покрыта проверкой актуальности.
-
-## Связь с закреплённым Java-эталоном
-
-Проверен source commit `2f027d88b2a6b4f77d2b100840072df17343d3d8` из
-`reference/java/manifest.json`. Все пути таблицы относительны к
-`reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/`.
-Релизный JAR закреплён отдельно; воспроизводимая сборка JAR из исходников не
-установлена.
-
-| Наблюдаемое правило | Источник |
+| Observed rule | Source |
 | --- | --- |
-| Routing user получается из аутентифицированного Principal | `controller/ClipCascadeController.java:181–202` |
-| Logout инвалидирует HTTP-вход и закрывает только его сокеты | `config/SecurityConfiguration.java:86–99`, `service/LiveWebSocketService.java:75–78` |
-| Отзыв пользователя инвалидирует все его входы и закрывает его сокеты | `service/SessionService.java:63–89`, `service/LiveWebSocketService.java:68–72` |
-| Смена пароля отзывает все входы | `service/FacadeUserService.java:114–128` |
-| Несколько подписок учитываются множеством; только снятие последней убирает готовность | `service/P2SDeliveryService.java:107–131` |
-| Готовность устанавливается после установки подписки брокером | `config/StompWebSocketConfig.java:84–95` |
-| Закрытие помечает общие attributes, чтобы поздняя подписка не воскресила закрытый сокет | `service/P2SDeliveryService.java:94–98,107–113` |
-| Echo, opt-out и исключение echo из receive limit | `service/P2SDeliveryService.java:218–250` |
+| Authenticated Principal determines user | controller/ClipCascadeController.java:181–202 |
+| Logout closes only that login's sockets | config/SecurityConfiguration.java:86–99; service/LiveWebSocketService.java:75–78 |
+| User revoke invalidates all logins/sockets | service/SessionService.java:63–89; LiveWebSocketService.java:68–72 |
+| Password change revokes all logins | service/FacadeUserService.java:114–128 |
+| Subscription set loses readiness only at last removal | service/P2SDeliveryService.java:107–131 |
+| Broker installation precedes readiness | config/StompWebSocketConfig.java:84–95 |
+| Close prevents late subscription resurrection | service/P2SDeliveryService.java:94–98,107–113 |
+| Echo/opt-out and limit exemption | service/P2SDeliveryService.java:218–250 |
 
-В Java состояние распределено между HTTP-сессиями, транспортами, Spring registry
-и брокером. `LiveWebSocketService.java:39–48` повторно проверяет HTTP-вход после
-upgrade только для JDBC sessions. `P2SDeliveryService.send` не перечитывает
-состояние HTTP-входа каждого адресата. Сериализованные переходы и повторная
-проверка эффекта Rust задают явную внутреннюю границу отзыва; доказательство этой
-границы не устанавливает эквивалентность всех конкурентных исходов Java.
-
-Общие HTTP black-box тесты logout/password-change и удаления пользователя
-добавлены в `tests/contract/test_http_sessions.py`. Они не импортируют ядро
-и не получают ветвлений Java/Rust. Старые WebSocket-сценарии в
-`tests/contract/test_contract.py` сохранены и не входят в marker `http`.
-STOMP, CCB1, targeted JSON, recipient updates, writer-очереди и бюджеты памяти
-остаются отдельными этапами. Внутренние доказательства и тесты переходов
-не объявляются прохождением полного профиля `p2s-memory-sessions`.
+Java distributes state across sessions/transports/Spring registry/broker.
+LiveWebSocketService:39–48 rechecks post-upgrade login only for JDBC sessions;
+P2SDeliveryService.send does not reread every HTTP login. Rust's explicit serialized
+boundary does not prove identical Java concurrent outcomes. Shared HTTP session
+tests and separate WebSocket cases remain language-independent. Core proofs/tests
+alone are not a full-profile network pass.

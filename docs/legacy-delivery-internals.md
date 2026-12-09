@@ -1,144 +1,102 @@
-# Сетевой адаптер legacy: бюджеты и отзыв
+# Legacy delivery adapter: budgets and revocation
 
-Этот документ фиксирует legacy-поднабор и границы первоначального этапа.
-Текущая реализация дополнена [capabilities/targeted JSON/CCB1](p2s-extensions.md);
-новые свойства Core и актуальные проверки — [в документе верификации](p2s-verification.md)
-и [результатах этапа](p2s-validation.md). Указания ниже «вне этапа» относятся
-к исходному legacy-этапу, а не к отсутствию расширений в текущем сервере.
+This records the original legacy boundary; [P2S extensions](p2s-extensions.md)
+reuse the writer/owner with separately documented proofs/tests. `delivery.rs`
+executes Core effects, while `auth.rs` owns mutations. Writers do not keep a
+second recipient-policy implementation.
 
-`delivery.rs` исполняет эффекты существующего `state::Core`; selector и тела
-переходов не изменены. `auth.rs` остаётся единственным владельцем изменений
-Core. Writer не хранит вторую копию правил выбора получателей.
+## Identity and ownership
 
-## Идентичности и владение
+Before upgrade, Backend::open_socket takes authenticated LoginId, rechecks it,
+registers pending transport and returns opaque SocketHandle. Pre-CONNECT upgrades
+are revocable. connect_socket rechecks before creating Core key/options. Clients
+cannot provide trusted Core/user identities. Socket IDs never repeat within an
+owner, and `Sender::same_channel` rejects foreign-Backend handles even when numeric
+IDs match. STOMP `socket-N` is informational and instance-local.
 
-HTTP-путь перед upgrade вызывает `Backend::open_socket` с login ID из
-аутентифицированного principal. Владелец повторно проверяет текущий вход,
-сохраняет незавершённый сокет и выдаёт непрозрачный `SocketHandle`. Отзыв
-закрывает также upgrade, ещё не получивший STOMP CONNECT. `connect_socket`
-снова проверяет вход и только затем создаёт Core connection key с options,
-полученными из CONNECT. Клиент не передаёт Core key или доверенный user ID.
+Each subscription installation gets a monotonic internal ID. Active duplicate
+external ID is idempotent; unsubscribe/resubscribe gets fresh identity. Pending
+MESSAGEs stay bound to the old installation. Core's connection effect expands to
+one frame per active subscription with its external ID.
 
-Socket IDs не переиспользуются в течение жизни owner. Методы Backend проверяют,
-что handle относится к тому же каналу владельца (`Sender::same_channel`);
-совпавшие числовые IDs другого экземпляра не дают доступ к его Core. STOMP
-session ID `socket-N` — информационное имя внутри данного экземпляра сервера.
+MessageIds are monotonic and each Delivery holds immutable Bytes directly, avoiding
+mutable ID-to-payload reuse. Recipients/subscriptions share body allocation, but
+STOMP/WebSocket frame encoding can still allocate/copy.
 
-Каждая новая установка подписки получает монотонный внутренний SubscriptionId.
-Повтор активного внешнего ID идемпотентен; unsubscribe/resubscribe с тем же
-внешним ID получает новую внутреннюю идентичность. Ожидающий MESSAGE относится
-к прежней установке и не переносится на новую. Для нескольких активных
-подписок одного подключения эффект Core разворачивается в отдельный MESSAGE
-для каждой подписки, с её внешним ID.
+## Queue accounting
 
-Каждая публикация получает монотонный MessageId. Неизменяемый JSON envelope
-передаётся вместе с Delivery как `Bytes`; таблицы MessageId → заменяемый payload
-нет. Поэтому cleanup не может освободить ID и привязать к ожидающему эффекту
-другое тело. Для получателей и подписок разделяется allocation тела, но отдельные
-STOMP/WebSocket кадры всё равно кодируются транспортным адаптером.
-
-## Очереди и область бюджетов
-
-| Область | Сообщения | Удерживаемые bytes |
+| Scope | Messages | Retained bytes |
 | --- | ---: | ---: |
-| Одно подключение | 64 | 4 MiB |
-| Один account во всех его HTTP-входах | 256 | 16 MiB |
-| Один процесс / Backend | 4096 | 64 MiB |
+| Connection |64|4 MiB|
+| Account across all logins |256|16 MiB|
+| Process/Backend |4096|64 MiB|
 
-Лимиты включают кадр, снятый writer из канала, до окончания его flush или отмены.
-Управляющие STOMP кадры используют те же бюджеты. Для MESSAGE начисляется длина
-JSON body + удвоенная длина внешнего subscription ID + 256 bytes на framing; для готового
-управляющего кадра — его полная длина. Разделяемое тело начисляется каждому
-ожидающему кадру, поэтому учёт консервативен относительно общей allocation,
-а не обещает точный RSS.
+Permits include the dequeued in-flight frame through flush/cancellation. Control
+frames use the same budgets. MESSAGE charge is body length +2×external subscription
+ID length +256 framing bytes; encoded control frames charge full length. Shared
+bodies are charged per pending frame, conservatively rather than as an RSS estimate.
+The double-ID term covers escaping; ID is capped at 256 bytes.
 
-Это бюджеты выходящих удерживаемых сообщений, а не всей памяти процесса.
-Входной WebSocket/STOMP buffer, JSON-декодирование, временное кодирование
-выходящего кадра и транспортный write buffer имеют отдельные ограничения.
-Заголовки, структуры каналов, allocator overhead и история Core не входят
-в byte-счётчик. Удвоенная длина subscription ID покрывает header escaping, а 256 bytes
-резервируют остальные фиксированные headers и длины; subscription ID
-ограничен 256 bytes.
-Сервер не обещает отсутствие копий при JSON/STOMP/WebSocket сериализации.
+These are outbound retained-message limits, not process memory limits. Input buffers,
+JSON parsing, temporary encoding, transport buffers, channel structures, allocator
+overhead and Core history are separate. At most1024 sockets/Backend and64/account,
+including pre-CONNECT, with 64 clipboard subscriptions/socket. These caps do not
+compact append-only identity history.
 
-Одновременно допускается не более 1024 сокетов на Backend и 64 на account,
-включая сокеты до CONNECT. Активных clipboard-подписок — не более 64 на сокет.
-История закрытых входов/соединений/подписок в Core остаётся дополняемой,
-как в предыдущем этапе; эти лимиты не превращают её в ограниченный кеш.
+Any budget overflow closes the recipient whose enqueue failed. It does not choose
+the globally slowest client, wait for capacity or replace a queued body. Other
+recipients proceed without network waits. Account budgets survive while old closed
+writers retain permits, preventing reconnect from resetting them.
 
-Переполнение любого из трёх бюджетов закрывает соединение, которому не удалось
-поставить очередной кадр. Тело не заменяется новым и очередь не ждёт свободного
-места. Остальные получатели обрабатываются далее без ожидания сети. Когда
-лимит account/process занят другими соединениями, может закрыться именно
-получатель текущей доставки: политика не вычисляет «самого медленного» клиента.
-Бюджет account сохраняется, пока старые закрытые очереди/writers удерживают
-permits, и повторное подключение не создаёт новый обходной бюджет.
+## Admission boundary
 
-## Точка допуска записи и ответ отзыва
+1. Writer awaits Sink::poll_ready outside the gate.
+2. Owner checks both logins, delivery_is_current and subscription installation,
+   then issues a one-use revision ticket.
+3. Under the short synchronous gate, writer checks revision and both deadlines,
+   then calls start_send; changed revision requires fresh owner validation.
+4. Flush runs outside the gate, in that connection's writer.
 
-У владельца Core и writer общий короткий синхронный revision gate:
+Connect/subscribe/unsubscribe/disconnect/revoke mutate Core and revision under the
+same gate. Thus a pre-revoke ticket cannot authorize a post-revoke new start_send.
+After logout/password-change acknowledgment, revoked sender or recipient cannot
+admit a new frame. Socket activity/heartbeats and inspecting an old message do not
+extend HTTP TTL.
 
-1. Writer ждёт `Sink::poll_ready` без gate.
-2. Owner проверяет действительность входов и `delivery_is_current`, включая
-   точное поколение и текущую идентичность подписки, и выдаёт одноразовый ticket.
-3. Writer захватывает gate, сравнивает revision ticket и deadlines обоих входов, затем вызывает синхронный
-   `Sink::start_send`. При изменившейся revision он повторяет проверку у owner.
-4. `flush` выполняется без gate, в отдельном writer конкретного соединения.
+Admission is sink acceptance; for Axum SplitSink it may be an internal slot before
+TCP transmission. A frame admitted before revoke may flush afterward. No promise
+is made that clients see no bytes after the HTTP response.
 
-Connect, subscribe, unsubscribe, disconnect и revoke меняют Core и revision под тем же
-gate. Это исключает последовательность «проверили до revoke, начали новую
-запись по старому ticket после revoke». После ответа logout/password change
-не может начаться новый `start_send`, допущенный через отозванный вход, ни
-как отправитель, ни как получатель. Перед допуском проверяются также deadlines
-обоих входов; socket-команды и outgoing heartbeat не продлевают HTTP login TTL; просмотр старого сообщения не продлевает истёкший вход отправителя.
+Close/revoke uses priority watch, not the data-queue tail. Ready/flush waits select
+it first and drop a stalled transport without waiting for close handshake. Writer's
+absolute10-second operation timeout includes ready, admission retries and flush;
+it is not Java/Tomcat's no-progress timeout.
 
-Точка допуска — принятие кадра `start_send` в sink, для Axum `SplitSink` это
-может быть его внутренний slot. Она не означает, что bytes уже ушли в TCP.
-Flush кадра, допущенного до отзыва, может отправить bytes позже. Уже допущенные
-или переданные транспорту bytes отозвать нельзя; отсутствие bytes у клиента
-после HTTP-ответа не обещается.
+Cancellation releases current frame, queue and permits. Last-handle RAII signals
+close/disconnect; a full mailbox is handled by owner reap. The60-second sweep also
+reaps canceled open replies before RAII creation. Fully idle expiry waits for sweep
+and owner progress; admission is already prohibited at deadline. Shutdown forbids
+new upgrades and closes all registered sockets, including pre-CONNECT, before
+finishing HTTP/auth lifecycle.
 
-Close/revoke передаётся отдельным watch-сигналом, а не хвостом payload-очереди.
-Ожидание готовности и flush выбирают этот сигнал с приоритетом. Застрявший
-transport сбрасывается без ожидания WebSocket close handshake. Дополнительно
-на одну операцию writer установлен timeout 10 секунд, включая ready,
-admission retries и flush. Это абсолютный deadline операции, а не эквивалент
-Java/Tomcat timeout отсутствия прогресса.
+## Executable boundary tests
 
-Отмена writer освобождает текущий кадр, очередь и permits. Последний handle
-через RAII устанавливает close и посылает disconnect; при заполненном mailbox
-следующая итерация owner замечает закрытую очередь при reap. Периодический
-60-секундный sweep также выполняет reap, включая отмену open_socket между
-доставкой ответа owner и созданием RAII handle. Полностью idle сокет закрывается
-на следующем sweep после истечения входа при условии прогресса owner;
-новые записи запрещены уже по deadline. Shutdown сначала
-запрещает новые upgrades и закрывает все зарегистрированные сокеты, включая
-pre-CONNECT, затем завершает HTTP/auth lifecycle.
+```sh
+cargo test --workspace --locked delivery::tests
+```
 
-## Исполняемые проверки этой границы
+Real owner/Core/queues/run_writer use a controlled Sink that pauses ready/flush
+and resumes via explicit events. Covered: pre-CONNECT revoke and late CONNECT;
+ticket before revoke/start after; sender/recipient revoke; ready/flush stalls;
+writer cancellation; count/byte overflow; a fast recipient surviving a slow one;
+in-flight permits; resubscribe identity and stale generations; shared immutable
+body across subscriptions; reconnect account budget; account/process limits;
+foreign Backend handles; sender expiry and ticket-to-start deadline; shutdown
+rejecting late upgrades.
 
-`cargo test --workspace --locked delivery::tests` проверяет реальный owner,
-реальный writer и управляемый тестовый `Sink`, а также синхронные операции
-очереди/бюджетов. Тестовый sink позволяет остановить `poll_ready` или `flush`
-и возобновить их явным событием без случайного sleep.
-
-Покрыты: отзыв pre-CONNECT; поздний CONNECT; ticket до revoke и start после;
-отзыв получателя при зависшем ready/flush; отзыв отправителя перед допуском
-ожидающей доставки при сохранении работоспособности получателя; отмена writer;
-переполнение count/bytes и сохранение работоспособности быстрого получателя;
-удержание permits на in-flight кадре; unsubscribe/resubscribe и старые поколения;
-несколько подписок с одним неизменяемым телом; account budget после reconnect;
-account/process limits; чужой Backend с совпавшим SocketId; истечение входа
-отправителя до допуска; deadline, прошедший между выдачей ticket и start;
-shutdown, запрещающий поздние upgrades.
-
-Дополнительный review-тест использует настоящий `futures_util::SplitSink`,
-как путь `WebSocket::split`: остановленный inner `poll_ready` возобновляется
-после завершения отзыва отправителя. Ранее допущенный в slot кадр проходит
-во внутренний транспорт, а следующий ещё не допущенный кадр того же
-отправителя отбрасывается. Живой адресат затем получает контрольный barrier.
-Это проверяет различие admission и фактической передачи в транспорт;
-не обещает отменять уже допущенный кадр другого действующего соединения.
-
-Эти управляемые async-тесты дополняют Verus-проверку синхронного Core и не
-объявляются доказательством Tokio, WebSocket, библиотечного sink или всей сети.
+A separate real futures_util::SplitSink test resumes inner poll_ready after sender
+revoke: the already admitted slot reaches transport, the next unadmitted sender
+frame is dropped, and the live recipient receives a control barrier. It demonstrates
+admission versus physical transmission, not cancellation of another connection's
+already admitted frame. These controlled tests complement Core proofs; they are
+not formal verification of Tokio, WebSocket, sink libraries or the entire network.

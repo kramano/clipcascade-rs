@@ -24,7 +24,7 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use axum_login::{AuthUser, AuthnBackend};
-use clipcascade_server::state::{AuthEventId, Capabilities, Core, UserId};
+use clipcascade_rs::state::{AuthEventId, Capabilities, Core, UserId};
 use sha3::{Digest, Sha3_512};
 use sqlx::{ConnectOptions, Row, SqlitePool, sqlite::SqliteConnectOptions};
 use tokio::{

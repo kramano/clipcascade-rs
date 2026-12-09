@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tools/verify_verus.py"
 SOURCE = ROOT / "server/src/state.rs"
 
-PRELUDE = '''use clipcascade_server::state::*;
+PRELUDE = '''use clipcascade_rs::state::*;
 fn key(id: usize, generation: u64) -> ConnectionKey {
     ConnectionKey { id: ConnectionId(id), generation: Generation(generation) }
 }
@@ -238,7 +238,7 @@ def main():
                 PRELUDE + mutation["witness"] + "}\n")
             runtime, runtime_info = run(
                 ["cargo", "test", "--manifest-path", str(checkout / "Cargo.toml"),
-                 "--locked", "--offline", "-p", "clipcascade-server", "--test", "state_mutation_witness"],
+                 "--locked", "--offline", "-p", "clipcascade-rs", "--test", "state_mutation_witness"],
                 report / f"{name}-runtime.log", env)
             if runtime.returncode != 0:
                 raise SystemExit(f"Mutant did not compile/show wrong runtime behavior: {name}; {report}")

@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderMap, header},
 };
 use bytes::Bytes;
-use clipcascade_server::state::{Capabilities, DeliveryKind};
+use clipcascade_rs::state::{Capabilities, DeliveryKind};
 use futures_util::{Stream, StreamExt};
 use tokio::{sync::watch, time::Instant};
 

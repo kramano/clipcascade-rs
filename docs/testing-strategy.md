@@ -1,186 +1,125 @@
-# Стратегия тестирования
+# Testing strategy
 
-Проверки индексов маршрутизации и counts на 4–1024 соединениях:
-[user-routing.md](user-routing.md), свежие результаты —
-[routing-performance.md](routing-performance.md).
+Agreed on 2026-11-25. This is a development strategy, not a claim that every listed
+test exists. Current coverage: [compatibility](compatibility.md), [P2S validation](p2s-validation.md)
+and [user routing](user-routing.md). Scaling checks span 4–1024 connections;
+measured results are in [routing performance](routing-performance.md).
 
-Актуальное расширение: [targeted JSON/CCB1](p2s-extensions.md),
-[выполненные проверки](p2s-validation.md). Добавлены общий расширенный контракт,
-CCB1 proptest, независимая модель capabilities/targets/snapshots и управляемые
-writer/revoke тесты с настоящим owner.
-Исторические количества в таблице ниже относятся к HTTP-этапу; текущие — в отчёте.
+## Tools and boundaries
 
-Принято 25 ноября 2026. Документ фиксирует выбранный подход, а не наличие
-всех перечисленных тестов. Текущее покрытие описано в [compatibility.md](compatibility.md).
+| Layer | Tool | Status and purpose |
+| --- | --- | --- |
+| External contract | Python/pytest | Same HTTP/STOMP/P2S expectations for Java and Rust |
+| Client/runners | pytest | Independent parsing, selection, report completeness and cleanup checks |
+| External generated tests | Hypothesis/pytest | Selected, not implemented: data and independent protocol state machine |
+| Internal generated tests | Rust/proptest | Implemented: recipient, transition, capability/target/snapshot models and arbitrary CCB1 bytes |
+| HTTP/auth integration | Rust, SQLite/Core, Tower | Real backend, middleware and controlled verify/admit/revoke ordering |
+| Rust fuzzing | cargo-fuzz | Selected, not implemented |
+| Formal verification | Verus | Actual synchronous core; see proof reports for scope and assumptions |
 
-## Выбранные инструменты и границы
+Historical HTTP-stage counts were 51 shared HTTP cases, 19 harness checks, 20
+core tests, 13 auth tests and 9 HTTP/router tests (42 Rust tests after inaccessible-name
+regressions). Verus then checked 66 obligations with zero errors; seven mutations
+were detected. These are dated stage results, not current counts. Later reports
+record extended protocol and routing checks.
 
-| Уровень | Инструменты | Что проверяем | Статус |
-| --- | --- | --- | --- |
-| Внешний контракт | Python + pytest | Наблюдаемое поведение HTTP/WebSocket на Java и Rust | 51 HTTP case прошёл на Java и Rust после review; отчёты в http-auth-review.md; 11 WebSocket cases не входят в HTTP subset |
-| Клиент и runners | pytest | Независимый HTTP/STOMP-драйвер, полнота результата и cleanup | 4 проверки парсера и 15 регрессий runners прошли |
-| Внешние property-based тесты | Hypothesis + pytest | Данные, последовательности действий, независимая модель протокола | Выбрано, ещё не реализовано |
-| Внутренние property-based тесты | Rust + proptest | Выбор получателей и переходы состояния legacy P2S | Selector: 9 сценариев + 4 property по 512 случаев; состояние: 6 сценариев + 1 property по 256 последовательностей; отдельные прогоны прошли |
-| HTTP/auth интеграция | Rust unit tests с SQLite/Core и Tower router | Порядок verify/admit/revoke, ошибки хранения, expiry и middleware composition | 13 auth и 9 HTTP/router; вместе с 20 core — 42 теста. Дополнительные регрессии отклоняют недоступные имена, допускаемые Java |
-| Фаззинг Rust | cargo-fuzz | Обработка произвольных байтов, ошибки парсинга, отсутствие panic | Выбрано, ещё не реализовано |
-| Формальная верификация | Verus; Kani, TLA+/TLC и Loom по необходимости | Выбор получателей и инварианты переходов состояния ядра | Вся библиотека: 66 verified, 0 errors, включая Default; 2 selector и 5 state мутаций обнаружены |
+Formal verification does not prove middleware, SQLite, Tokio or network delivery.
+The actual owner and controlled writer interleavings cover async admission/revocation
+separately. Runtime scenarios and independent expectations are documented in
+[server/tests/README.md](../server/tests/README.md).
 
-Границы доказательств, дополнительные инструменты и порядок экспериментов описаны
-в [документе верификации](verification.md). Verus и Rust-тесты используют одни
-исполняемые тела selector и переходов состояния. HTTP/auth-адаптер реализован
-в бинарнике, вне области Verus-библиотеки. Сетевой relay и конкурентная доставка
-реализованы и проверяются отдельно; доказательство ядра не доказывает middleware/SQLite/Tokio.
-
-Текущие внутренние проверки: `cargo test --workspace --locked`; их сценарии и
-независимые ожидания описаны в [server/tests/README.md](../server/tests/README.md).
-Версии, команды Verus и результаты мутационных проверок фиксируются отдельно
-в [verification.md](verification.md). Ядро и HTTP/auth повторно проверены
-5 декабря 2026. Исходный внешний контракт проверялся на Java 25 ноября,
-расширенный HTTP subset — 5 декабря. Новый отчёт не превращает старый
-WebSocket-прогон в текущий результат.
-
-Общий набор тестов получает URL, credentials и профиль. Он не импортирует код
-серверов, не читает их БД и не содержит ветвлений Java/Rust. Управление процессами
-и различия настройки принадлежат адаптерам в `tools/`.
+Shared tests receive a URL, credentials and profile. They do not import server
+code, inspect its database or branch on implementation language. Process setup
+belongs to `tools/`:
 
 ```sh
-# Одинаковые сценарии и assertions, разные одноразовые процессы.
 .venv/bin/python tools/run_reference.py --http-only
 .venv/bin/python tools/run_rust.py --http-only
 .venv/bin/python -m pytest tests/harness
 ```
 
-Маркер `http` явный и зарегистрирован с `--strict-markers`; нет автоматических
-skip для нереализованного WebSocket или для упавших HTTP-сценариев.
-Auth unit-тесты управляют этапами snapshot/verify/admit/commit напрямую и
-проверяют реальный backend с SQLite/Core, а HTTP-тесты композиции проходят
-через router/middleware. Для гонки устаревшего password result используется
-заданный порядок событий, а не случайные sleep. Параметры и ограничения —
-в [http-auth.md](http-auth.md).
+Markers are explicit and strict; unimplemented paths or failures are not hidden
+by automatic skips. Auth tests control snapshot/verify/admit/commit order directly;
+random sleeps are not evidence of a revocation race being handled. The external
+oracle must not call the algorithm or parser it is testing. Internal tests may call
+real implementation functions while deriving expectations independently.
 
-Независимость внешней модели важна: нельзя использовать серверный алгоритм
-выбора получателей или его парсер как oracle для проверки того же алгоритма.
-Внутренние Rust-тесты могут вызывать реальные функции реализации; внешние
-проверки используют отдельный клиент и модель требований.
+## Generated wire data
 
-## Три направления property-based проверок
+Generate Unicode, empty fields, binary NUL bodies, boundary sizes, malformed
+lengths, headers and stream partitions. Properties should establish:
 
-### Данные и представление на проводе
+- Partitioning a valid STOMP stream across WebSocket messages preserves processing;
+  several STOMP frames may share a WebSocket message.
+- `content-length` counts bytes, and an embedded binary NUL is not an early terminator.
+- Valid JSON/CCB1 preserves contract-defined contents.
+- Invalid input causes no panic, cross-user disclosure or unbounded accumulation.
+  Resource claims need explicit budgets, metrics and bounded observation time.
 
-Генерировать Unicode, пустые значения, бинарные тела с NUL, размеры около границ,
-заголовки, некорректные длины и разные способы разбиения входного потока.
+Round trips alone are insufficient: encoder and decoder can share a bug. Use
+independent vectors and real servers. The client covers 1.0/1.1/1.2; see the
+[codec evaluation](stomp-codec-evaluation.md).
 
-Основные свойства:
+## Multi-client model
 
-- Разбиение одного корректного STOMP-потока между WebSocket-сообщениями не меняет
-  результат обработки; несколько STOMP-кадров могут прийти вместе.
-- `content-length` измеряется в байтах; NUL внутри бинарного тела не завершает
-  кадр раньше объявленной длины.
-- Допустимые JSON/CCB1-сообщения сохраняют предусмотренное контрактом содержимое.
-- Некорректный ввод не вызывает panic, утечки данных другому пользователю или
-  неограниченного накопления входных данных. Проверки ресурсов требуют явных
-  бюджетов, метрик и ограниченного времени, одного fuzz-target недостаточно.
+The planned external Hypothesis `RuleBasedStateMachine` models users, HTTP logins,
+connections, subscriptions, capabilities and limits. Actions include login,
+connect, subscribe, publish, unsubscribe, disconnect/reconnect, logout and password
+change/revocation. Check recipient sets, echo/opt-out, user isolation, limits,
+revocation and recipient updates. Distinguish an open socket from a ready subscription,
+and deliver stale events after replacement connections.
 
-Round-trip `decode(encode(x)) == x` полезен, но не достаточен: кодировщик и
-декодировщик могут иметь согласованную ошибку. Нужны также независимые примеры,
-проверки требований протокола и прогоны через реальные серверы.
+Every attempt, including shrinking, needs a known initial state: fresh accounts
+and connections, or a new disposable server when otherwise impossible to isolate.
+A fixture scoped to the entire property test is not sufficient by itself.
 
-Тестовый драйвер теперь проверяет 1.0/1.1/1.2; выбор кодека зафиксирован
-[исполняемым экспериментом](stomp-codec-evaluation.md).
+The existing internal legacy model uses `BTreeMap` for logins/connections and
+`BTreeSet` for subscriptions. Its oracle uses set operations, not implementation
+selectors or spec predicates. Six scenarios cover auth replay, multiple logins and
+subscriptions, reconnect, repeated disconnect, one/all-login revocation, stale
+events and pending effects. A property executes 256 fresh sequences of 1–159
+commands; every step compares status, state, unique effects and saved-effect
+validity, and probes current and old handles. These budgets limit test duration,
+not the implementation domain. Extended models add capabilities/targets/snapshots.
 
-### Модель взаимодействия нескольких клиентов
+## Differential execution
 
-Для будущей внешней проверки использовать Hypothesis `RuleBasedStateMachine`.
-Модель хранит пользователей,
-HTTP-входы, соединения, подписки, capabilities и лимиты. Генерируемые действия:
-login, connect, subscribe, publish, unsubscribe, disconnect, reconnect, logout,
-смена пароля/отзыв сессий.
+Generate a scenario first, then execute it against both servers under the same
+profile and compare normalized observations. Use symbolic clients/logins instead
+of random session IDs. Independently assert required properties such as isolation.
+Classify differences as test bugs, Rust incompatibilities, reference bugs or
+unspecified behavior; do not copy Java behavior automatically.
 
-Проверять допустимое множество получателей, legacy echo и opt-out, изоляцию
-пользователей, receive limits, отзыв доступа и обновления списка получателей.
-Различать открытое соединение и готовую подписку. Отдельно проверять запоздавшие
-события старого соединения после нового подключения.
+## Time, concurrency and replay
 
-Каждая попытка, включая повторения при shrinking, начинается с известного
-состояния. Нужен явный reset: отдельные тестовые аккаунты/соединения либо новый
-одноразовый сервер для сценариев, состояние которых иначе не изолировать.
-Обычной pytest fixture на весь property-тест для этого недостаточно.
+Start with sequential stateful actions with confirmed completion boundaries;
+add concurrent schedules explicitly. Confirm subscriptions and use bounded deadlines.
+Do not require a global order across independent senders unless the contract does.
+State allowed race outcomes. The current 0.5-second negative-observation window
+cannot exclude every delayed message. A random seed does not reproduce OS/network
+scheduling: retain actions, inputs and synchronization points.
 
-Внутренняя модель переходов legacy-ядра уже реализована в
-`server/tests/state.rs`: `BTreeMap` для входов/соединений и `BTreeSet` для
-подписок. Oracle вычисляет получателей через операции над множествами,
-не вызывает selector или spec-предикаты реализации. Шесть сценариев проверяют
-replay аутентификации, несколько входов/подписок, reconnect, повторный disconnect,
-отзыв одного/всех входов, устаревшие события и актуальность ожидающих эффектов.
+A versioned JSON corpus with replay is planned under `tests/corpus/`, but the
+format and runner are not implemented. Include format version, profile, symbolic
+clients/actions and Base64 binary payloads. Substitute fresh test credentials;
+never retain real cookies, passwords or run-specific random IDs. Failure reports
+should include scenario, tool/server identities, profile and normalized trace.
+Permanent regressions must not depend solely on Hypothesis's private database format.
 
-Одна proptest-проверка выполняет 256 независимых последовательностей длиной
-1–159 сгенерированных команд. После каждого шага сравниваются статусы,
-состояние, эффекты и их уникальность; сохранённые доставки перепроверяются
-после изменения состояния. Дополнительные publish наблюдают каждый текущий
-и старый handle. Новое ядро и новая модель создаются для каждого случая и shrinking.
-Эти границы ограничивают время тестов, а не область реализации. Точные сценарии
-и ограничения описаны в [server/tests/README.md](../server/tests/README.md).
+## Next additions
 
-### Сравнение Java и Rust
+Preserve the current contract while adding Hypothesis generators to `tests/contract/`
+and support in `tests/support/`; install/pin Hypothesis when implemented. Add an
+independent external state machine, isolation and portable replay. Extend proptest
+with semantics and place future fuzz targets in `server/fuzz/` when implemented.
+Expand profiles separately for durable sessions, P2P and stock-client E2E; a signaling
+test does not prove WebRTC or client encryption. Split fast checks from longer
+property/fuzz runs after measuring runtime and stability. Update pytest discovery
+when adding new test directories; do not create empty placeholders in advance.
 
-Сначала сгенерировать сценарий, затем выполнить его на обеих реализациях с
-одинаковым профилем и сопоставить нормализованные наблюдения. Использовать
-символические имена клиентов и входов вместо сравнения случайных session IDs.
+## Sources
 
-Совпадение с Java не заменяет проверку требований: обязательные свойства,
-например изоляция пользователей, проверяются независимо. Расхождение сначала
-классифицируется: ошибка теста, несовместимость Rust, ошибка эталона или область
-с неопределённым контрактом. Поведение эталона не копируется автоматически.
-
-## Время, конкурентность и воспроизведение
-
-- Сначала последовательные stateful-сценарии с подтверждёнными границами действий;
-  конкурентные сценарии добавляются отдельным этапом.
-- Использовать подтверждение готовности подписок и ограниченные deadlines.
-  Случайные sleeps не заменяют синхронизацию.
-- Не требовать глобального порядка независимых отправителей, если контракт
-  гарантирует только порядок конкретного потока. Допустимые исходы гонок
-  определять явно.
-- Отсутствие сообщения проверяется в ограниченном окне наблюдения. Текущее окно
-  0.5 s не исключает любую позднюю доставку.
-- Seed не воспроизводит расписание сети/ОС. Для устойчивого регрессионного
-  сценария сохранять явные действия, входные данные и точки синхронизации.
-
-Помимо локальной базы Hypothesis, сохранять минимизированные сценарии в
-версионируемом JSON-корпусе с replay. Предлагаемое место — `tests/corpus/`.
-Сценарий содержит версию формата, профиль, символические имена клиентов, действия
-и payload (Base64 для bytes). Подставлять новые тестовые credentials при replay;
-не сохранять реальные cookies, пароли и случайные ID конкретного запуска.
-Формат корпуса и replay-команда ещё не реализованы.
-
-Отчёт о сбое должен содержать сценарий, версии инструментов, идентичность серверов,
-профиль и нормализованную трассу. Постоянные регрессии не должны зависеть только
-от внутреннего формата базы Hypothesis.
-
-## Размещение и порядок работ
-
-1. Сохранить существующий контракт и расширить его проверками STOMP 1.0/1.1,
-   бинарных кадров и потоковых границ для выбора библиотеки.
-2. Добавить Hypothesis-стратегии и проверки данных в `tests/contract/`; общие
-   генераторы/драйверы разместить в `tests/support/`. Установить совместимую версию
-   Hypothesis и обновить requirements на этом этапе, не считать её уже установленной.
-3. Добавить независимую state machine, изоляцию каждой попытки и JSON replay.
-4. Внутренние proptest selector и переходов ядра реализованы рядом с Rust-кодом.
-   Расширять их вместе с новой семантикой; fuzz-targets разместить отдельно
-   в `server/fuzz/`, когда появится кодек.
-5. Расширять профили: персистентные сессии/рестарт, медленные получатели и лимиты,
-   P2P-сигналинг, затем E2E со штатными клиентами. Серверный тест сигналинга не
-   доказывает работу WebRTC-канала и клиентского шифрования.
-6. Разделить быстрый прогон для изменений и длительный property/fuzz-прогон.
-   Конкретные бюджеты выбрать после измерения времени и стабильности.
-
-Изменение pytest discovery потребуется, если новые тестовые каталоги окажутся
-вне нынешних `tests/contract` и `tests/harness`. Пустые каталоги и заглушки заранее
-не создаются.
-
-## Источники
-
-- [Hypothesis: stateful testing](https://hypothesis.readthedocs.io/en/latest/stateful.html)
-- [Hypothesis: replay и ограничения базы примеров](https://hypothesis.readthedocs.io/en/latest/tutorial/replaying-failures.html)
-- [proptest: state machines](https://proptest-rs.github.io/proptest/proptest/state-machine.html)
+- [Hypothesis stateful testing](https://hypothesis.readthedocs.io/en/latest/stateful.html)
+- [Replay and example-database limits](https://hypothesis.readthedocs.io/en/latest/tutorial/replaying-failures.html)
+- [proptest state machines](https://proptest-rs.github.io/proptest/proptest/state-machine.html)
 - [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html)

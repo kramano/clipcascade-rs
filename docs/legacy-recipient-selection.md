@@ -1,48 +1,34 @@
-# Выбор получателей legacy JSON P2S
+# Legacy JSON P2S recipient selection
 
-Этот документ фиксирует legacy-поднабор и границы первоначального этапа.
-Текущая реализация дополнена [capabilities/targeted JSON/CCB1](p2s-extensions.md);
-новые свойства Core и актуальные проверки — [в документе верификации](p2s-verification.md)
-и [результатах этапа](p2s-validation.md). Указания ниже «вне этапа» относятся
-к исходному legacy-этапу, а не к отсутствию расширений в текущем сервере.
+This document covers the original legacy subset. [P2S extensions](p2s-extensions.md)
+and [extended proofs](p2s-verification.md) describe current targeted JSON/CCB1/discovery.
+Network execution is implemented separately in the [WebSocket adapter](legacy-websocket.md)
+and [delivery layer](legacy-delivery-internals.md). A selected connection is an
+eligible snapshot address, not proof of receipt.
 
-Сетевое исполнение теперь реализовано: [legacy WebSocket](legacy-websocket.md),
-[допуск записи и отзыв](legacy-delivery-internals.md). Тела ядра не менялись.
-Упоминания будущего адаптера ниже фиксируют исходную границу ответственности.
-
-Область первого ядра — один уже принятый legacy JSON publish без заголовка
-`x-clipcascade-recipients`. Результат — идентификаторы соединений, которым
-допустимо адресовать сообщение в предоставленном снимке состояния. HTTP/STOMP
-адаптера и сетевой доставки в этой реализации ещё нет.
-
-Источники сверены с `reference/java/manifest.json` и checkout исходников
-`2f027d88b2a6b4f77d2b100840072df17343d3d8`. Release JAR v3.5.1 закреплён
-отдельным SHA-256; это не утверждение о его воспроизводимой сборке из исходников.
-Все Java-пути ниже относительны к `reference/java/upstream/`.
-
-## Правила и их происхождение
-
-| Правило | Источник в закреплённой Java-реализации | Представление в ядре |
-| --- | --- | --- |
-| Получатель принадлежит аутентифицированному пользователю отправителя | `ClipCascade_Server/API.md:520–525`; `ClipCascade_Backend/.../controller/ClipCascadeController.java:181–202`; `service/P2SDeliveryService.java:225–237` | Сравнение внутренних идентификаторов пользователей |
-| Доставка возможна только через действующий вход | `config/SecurityConfiguration.java:65–78,86–99`; `service/SessionService.java:75–89`; `service/LiveWebSocketService.java:68–88` | Явная проверка действительности входа отправителя и кандидата на момент снимка |
-| Есть готовая подписка `/user/queue/cliptext` | `ClipCascade_Server/API.md:467–480,520–521`; `config/StompWebSocketConfig.java:67–95,113–125`; `service/P2SDeliveryService.java:104–131` | Отдельный флаг готовности подписки, а не просто наличия сокета |
-| По умолчанию отправитель получает собственное сообщение; opt-out исключает только его соединение | `service/P2SDeliveryService.java:218–244`; `ClipCascade_Server/API.md:545,588–590` | Проверка совпадения идентификаторов соединений и opt-out отправителя |
-| Receive limit исключает другого получателя только при известном размере, известном конечном лимите и `size > limit` | `service/P2SDeliveryService.java:206–215,224–244` | Включительная граница `size <= limit`; отсутствие размера или лимита разрешает доставку |
-| Собственный echo не ограничивается receive limit | `service/P2SDeliveryService.java:242–244`; `ClipCascade_Server/API.md:588–590` | Для sender сравнение размера и лимита пропускается; проверка входа, пользователя и подписки сохраняется |
-
-Сокращённые Java-пути `config/`, `controller/` и `service/` в таблице находятся в
+The selector handles one accepted legacy JSON publish without
+`x-clipcascade-recipients`. Source observations use commit
+`2f027d88b2a6b4f77d2b100840072df17343d3d8`; the release JAR is pinned independently.
+A reproducible source-to-JAR build is not established. Java paths below are relative
+to `reference/java/upstream/`; abbreviated config/controller/service paths are under
 `ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/`.
 
-В Java общий legacy broadcast при отсутствии фильтров выполняется через
-`convertAndSendToUser(username, ...)`; в фильтрующей ветке перебираются сессии
-пользователя и сообщение адресуется конкретному session ID. Подписки применяет
-брокер. Rust-ядро объединяет эти условия в явное решение по каждому кандидату,
-не воспроизводя Spring registry, broker или распределённые коллекции.
+## Rules and provenance
 
-## Снимок и границы доверия
+| Rule | Pinned Java source | Core representation |
+| --- | --- | --- |
+| Recipient belongs to sender's authenticated user | API.md:520–525; controller/ClipCascadeController.java:181–202; service/P2SDeliveryService.java:225–237 | Internal user-ID equality |
+| Delivery requires valid logins | config/SecurityConfiguration.java:65–78,86–99; service/SessionService.java:75–89; service/LiveWebSocketService.java:68–88 | Explicit sender/candidate validity at snapshot time |
+| Ready `/user/queue/cliptext` subscription | API.md:467–480,520–521; config/StompWebSocketConfig.java:67–95,113–125; P2SDeliveryService.java:104–131 | Readiness separate from socket presence |
+| Default sender echo; opt-out removes only sender connection | P2SDeliveryService.java:218–244; API.md:545,588–590 | Connection-ID and sender-option check |
+| Receive limit excludes others only when known size exceeds known finite limit | P2SDeliveryService.java:206–215,224–244 | Inclusive size<=limit; missing size/limit does not filter |
+| Sender echo is exempt from receive limit | P2SDeliveryService.java:242–244; API.md:588–590 | Skip size comparison only; keep login/user/subscription checks |
 
-Публичный API находится в `server/src/recipients.rs`:
+Java's unfiltered path uses `convertAndSendToUser`, while filtered delivery enumerates
+user sessions and addresses session IDs; the broker applies subscriptions. Rust
+combines these conditions explicitly without reproducing Spring's distributed registries.
+
+## Snapshot and trust boundary
 
 ```rust
 select_legacy_recipients(
@@ -51,121 +37,68 @@ select_legacy_recipients(
 ) -> Vec<ConnectionId>
 ```
 
-`ConnectionSnapshot` содержит `id`, `user_id`, `login_valid`, `subscribed` и
-`receive_limit: Option<u64>`. `LegacyPublish` содержит `user_id`, `sender_id`,
-`sender_login_valid`, `no_self_echo` и `content_size: Option<u64>`.
-`UserId` и `ConnectionId` в этом модуле снимка являются aliases для `u64`;
-они не представляют HTTP login ID или subscription ID. `state::Core` использует
-отдельные типы входов, пользователей, слотов и поколений, преобразуя их в этот
-снимок при публикации. Это не заранее вычисленный `eligible`:
-все правила допуска применяет сама проверяемая функция.
+`ConnectionSnapshot`: id, user_id, login_valid, subscribed, receive_limit:Option<u64>.
+`LegacyPublish`: user_id, sender_id, sender_login_valid, no_self_echo,
+content_size:Option<u64>. Snapshot UserId/ConnectionId are u64 aliases, not HTTP
+login/subscription IDs. Core has distinct identity types and converts owned state.
+Eligibility is computed by the verified function, not supplied as a trusted flag.
 
-Функция принимает любые значения этих Rust-типов без `requires`, включая
-недействующие входы, повторяющиеся IDs и все значения `u64`. Soundness и
-completeness безусловны относительно переданного снимка; отсутствие дубликатов
-сформулировано условно: уникальные входные IDs влекут уникальный результат.
-Повторяющиеся IDs не отклоняются и не дедуплицируются. При неоднозначном снимке
-soundness означает наличие подходящей допустимой записи с данным ID, а не
-исправление противоречивой идентичности. Уникальные, авторитетные записи нужны
-для переноса этой гарантии на реальные соединения.
+There are no `requires`: revoked logins, duplicate IDs and all u64 values are accepted.
+Soundness/completeness concern the supplied snapshot. Unique input IDs imply unique
+output; duplicate inputs are neither rejected nor deduplicated. With contradictory
+same-ID records, soundness means an eligible matching record exists. Applying this
+to actual connections requires authoritative unambiguous input.
 
-`state::Core` уже строит снимок из принадлежащего ему состояния:
+Core derives sender identity/options and validity from connection/login records.
+Disconnect/revoke exclude affected connections. Readiness belongs to the exact
+current generation and requires an active clipboard subscription; socket presence,
+binary capability and update opt-in cannot substitute. The original snapshot covered
+all slots; [per-user indexing](user-routing.md) now constructs an equivalent relevant
+snapshot without foreign/history scans. Completeness never covers unregistered sockets.
 
-- Пользователь и действительность входа отправителя извлекаются из записи
-  подключения и входа. Publish-команда не подставляет их произвольными флагами.
-- Записи соединений связаны с конкретными входами. Выполненные disconnect,
-  revoke-login и revoke-user исключают соответствующие подключения из доставки.
-- Наличие активной подписки вычисляется для точного текущего поколения.
-  Снятие последней подписки исключает получение; наличие сокета, capability
-  `binary` или recipient-update opt-in готовность не заменяет.
-- Снимок содержит весь реестр ядра с уникальными connection IDs. Completeness
-  selector относится к этому реестру; она не охватывает неучтённые внешние сокеты.
+The adapter authenticates, binds external sockets to internal identities, normalizes
+fields, installs/removes subscriptions and emits logout/expiry/password revocation.
+Core reads no clocks/session store. A username in JSON cannot select routing identity.
+Multiple STOMP subscriptions require adapter frame expansion; unique connection
+selection is not exactly-once delivery.
 
-Контракт переходов, replay событий и поколений описан в
-[legacy-state-core.md](legacy-state-core.md). Будущий адаптер остаётся ответственным
-за проверку аутентификации, привязку внешних сокетов к внутренним идентичностям,
-нормализацию полей и подачу команд только после успешной установки/снятия
-подписок. Logout, expiry и смена пароля должны вызвать соответствующий отзыв;
-ядро не читает часы или session store. Username из JSON не задаёт routing
-identity, а числовые внутренние IDs не меняют строковый STOMP-контракт.
-Если у соединения несколько STOMP-подписок, адаптер отдельно решает отправку
-кадров по подпискам. Уникальный список соединений не доказывает exactly-once
-доставку сообщений.
+Java's send path does not reread each recipient's HTTP session; authentication and
+revocation occur in other layers. A snapshot proof therefore does not establish
+all Java race outcomes or validity until an eventual write. `delivery_is_current`
+checks both endpoints; the adapter atomically coordinates it with transport admission.
+Already admitted bytes cannot be recalled.
 
-Проверка действующего входа в ядре — явное правило внутренней модели. В Java
-`P2SDeliveryService.send` не перечитывает состояние HTTP-входа для каждого
-получателя: аутентификация, отзыв и закрытие сокетов реализованы другими слоями.
-Поэтому доказательство по снимку не означает доказанную эквивалентность Java
-при гонках и не гарантирует, что вход останется действующим между выбором и
-сетевой записью. `Core::delivery_is_current` уже проверяет актуальность
-ожидающего эффекта по обоим подключениям и входам. Атомарность этой проверки
-с допуском сетевой записи и само исполнение эффектов входят в следующие задачи.
-Уже переданные транспорту байты такой функцией не отзываются.
+## Wire normalization
 
-## Нормализация внешних полей
+- CONNECT/STOMP no-self-echo is enabled only by exact string `true`
+  (P2SDeliveryService.java:60–79). It is the sender's preference, not a candidate's
+  refusal of other messages.
+- Receive limit accepts `unlimited` or1–16 decimal digits with value<=9007199254740991.
+  Missing/invalid/unlimited means no finite limit;0 is a real limit
+  (lines46–48,68–76,241–244).
+- `metadata.contentSizeBytes` accepts integer0..9007199254740991 only. Negative,
+  fractional, string, oversized and missing values mean unknown. Java accepts
+  integral number types, not floating-point (lines206–215); JSON4.0 must not become4.
+- Size describes original UTF-8 text, image bytes or summed file contents, without
+  JSON/Base64/encryption overhead. It is sender-declared and unverified; receivers
+  must validate decoded size (API.md:584–592).
 
-Ни JSON-парсер, ни STOMP-парсер сейчас не реализованы. Будущая адаптация должна
-сохранять следующие правила, а не подставлять длину сериализованного payload:
+The safe-JSON-integer domain is an adapter rule, not a connection-count bound or
+proof precondition. Core handles wider u64 values without making them wire-valid.
+Transport/buffer/memory limits are separate from receive limits
+(StompWebSocketConfig.java:162–230).
 
-- `x-clipcascade-no-self-echo` задаётся при CONNECT/STOMP и включается только
-  точной строкой `true` (`P2SDeliveryService.java:60–79`). Это предпочтение
-  отправителя для его echo, а не opt-out кандидата от чужих сообщений.
-- `x-clipcascade-receive-limit` принимается как `unlimited` либо строка из
-  1–16 десятичных цифр, значение которой не больше `9007199254740991`.
-  Отсутствующее или некорректное значение, как и `unlimited`, означает отсутствие
-  применимого конечного лимита. `0` — настоящий лимит, не unlimited
-  (`P2SDeliveryService.java:46–48,68–76,241–244`).
-- `metadata.contentSizeBytes` учитывается только как целое значение в диапазоне
-  `0..9007199254740991`. Отрицательные, дробные, строковые, слишком большие и
-  отсутствующие значения дают неизвестный размер. В Java принимаются Byte,
-  Short, Integer, Long и BigInteger, но не floating-point значения
-  (`P2SDeliveryService.java:206–215`). В будущей Rust-десериализации нельзя
-  превращать JSON `4.0` в целое `4` для применения этого фильтра.
-- Размер описывает исходные content bytes: UTF-8 текста, байты image file или
-  сумму содержимого файлов, без JSON/Base64/encryption overhead. Он объявлен
-  отправителем; ядро не проверяет его истинность. Сервер не расшифровывает
-  payload; получатели должны проверять фактический декодированный размер
-  (`ClipCascade_Server/API.md:584–592`).
+## Independent checks and exclusions
 
-Диапазон безопасных JSON integers — правило будущего адаптера, а не
-ограничение числа соединений или искусственное предусловие доказательства.
-Ядро сравнивает и более широкие значения `u64`; их нельзя считать валидными
-значениями внешнего протокола только потому, что функция их принимает.
+`tests/contract/test_contract.py` covers legacy echo/user isolation, Unicode/NUL,
+no-self-echo, size4 against limits1/3/4, logout of one login and password-change
+revocation. It does not import Rust. Standard fixtures confirm readiness by updates;
+legacy fixtures use observable clipboard probes. Core tests add unknown/malformed
+sizes, zero limits, absent subscriptions and rule combinations with independent expectations.
 
-Серверные ограничения размера WebSocket/STOMP, буферов и памяти отличны от
-receive limit и остаются за пределами функции (`StompWebSocketConfig.java:162–230`).
-
-## Существующие общие проверки
-
-`tests/contract/test_contract.py` уже задаёт внешние ожидания:
-
-- `test_legacy_echo_and_user_isolation` (строки 90–100): echo, второй вход того же
-  пользователя, отсутствие доставки другому пользователю, Unicode/NUL payload.
-- `test_no_self_echo` (112–118): sender opt-out сохраняет доставку второму входу.
-- `test_receive_limit_preserves_sender_echo` (121–131): размер 4 исключает лимит 3,
-  допускает лимит 4 и сохраняет echo sender с лимитом 1.
-- `test_logout_closes_only_current_login` (177–187) и
-  `test_password_change_revokes_all_logins` (190–206): сетевой контракт отзыва.
-
-Общие tests/contract не импортируют Rust-ядро и остаются независимыми от языка
-сервера. Их выполнение против Java не является выполнением против Rust.
-Готовность подписки в обычном тестовом клиенте подтверждается recipient update
-(`tests/support/client.py:196–203`); legacy-путь проверяется отдельно.
-Существующий black-box набор не исчерпывает неизвестные/некорректные размеры,
-нулевые лимиты, отсутствие подписки и все сочетания условий; для ядра нужны
-отдельные runtime/property-based проверки с независимыми ожиданиями.
-
-## Что не охвачено
-
-JSON с `x-clipcascade-recipients` является дополнительным режимом: заголовок
-требует binary opt-in отправителя, ограничивает список адресатов и может
-исключить sender независимо от no-self-echo
-(`P2SDeliveryService.java:174–184,223,240`; `ClipCascade_Server/API.md:573–590`).
-Такой publish нельзя передавать в текущую функцию как обычный broadcast;
-его поддержку следует добавить отдельным изменением контракта ядра.
-
-CCB1, P2P, capability discovery, recipient updates, формирование JSON envelope,
-порядок кадров, очереди, writer, backpressure, полная аутентификация, интеграция
-HTTP logout/expiry и гонки с сетевой доставкой не реализованы этим модулем.
-Синхронные переходы отзыва и проверка эффектов реализованы отдельно в `state`.
-Выбранное соединение — допустимый адресат снимка, а не подтверждение получения.
+Targeted JSON requires binary opt-in and restricts recipient IDs, potentially excluding
+sender independently of no-self-echo (P2SDeliveryService.java:174–184,223,240;
+API.md:573–590). It must not be passed to the legacy selector as ordinary broadcast.
+CCB1, discovery, envelope parsing, ordering, queues, writers, backpressure, auth and
+network races are outside this selector. State transitions/effect validation and
+later extension modules cover their own explicitly documented scopes.

@@ -1,242 +1,155 @@
-# План Rust-сервера и выбор стека
+# Rust server architecture and stack
 
-Зафиксировано 25 ноября 2026 по обсуждению проекта; HTTP-этап добавлен 5 декабря.
-Реализованы синхронное ядро legacy JSON P2S, совместно проверяемое обычной
-Rust-сборкой и Verus, и HTTP-бинарник с аутентификацией, SQLite и сессиями в памяти.
-Авторизованный WebSocket/STOMP, legacy JSON relay и bounded writer реализованы;
-их контракт — в [legacy-websocket.md](legacy-websocket.md). Конкретный HTTP-контракт,
-выбранные версии и граница отзыва — в [http-auth.md](http-auth.md).
+The direction was agreed on 2026-11-25; HTTP integration followed on December 5.
+The synchronous core, HTTP authentication and P2S WebSocket adapters are now
+implemented. See [HTTP/auth](http-auth.md), [legacy wire contract](legacy-websocket.md)
+and [P2S extensions](p2s-extensions.md) for exact scope.
 
-## Граница совместимости
+## Compatibility boundary
 
-Сохраняется наблюдаемый клиентами контракт ClipCascade: HTTP endpoints, формы
-входа, cookies/CSRF, redirects, статусы и структуры ответов, WebSocket, STOMP,
-P2P-сигналинг, capabilities, правила доставки и отзыв сессий.
+Preserve the client-visible contract: endpoints, forms, cookies/CSRF, redirects,
+statuses, response structures, WebSocket/STOMP, capabilities, delivery rules and
+revocation. P2P signaling is a future profile, not an implemented feature.
 
-Внутреннее устройство выбирается самостоятельно. Таблицы H2/JPA, Spring Session,
-Java-классы и механизм брокера воспроизводить не требуется. Перенос старой БД,
-импорт BCrypt-хешей и сохранение старых HTTP-сессий — отдельные задачи миграции.
-Входящий SHA3-512 digest от штатного клиента остаётся частью протокола; формат
-хранения credential можно выбрать отдельно. Криптографические примитивы берутся
-из библиотек. Ключ шифрования clipboard серверу не нужен.
+Internal Java classes, Spring DI, JPA/H2 tables and broker mechanisms need not be
+reproduced. Database migration, BCrypt import and old HTTP-session preservation
+are separate tasks. The incoming SHA3-512 digest remains part of the stock-client
+protocol; stored credentials can use a different format. Use library cryptography.
+The server does not need the clipboard encryption key.
 
-Совместимость развивается по явным профилям. Первый — `p2s-memory-sessions`.
-Реализованы HTTP, legacy/targeted JSON, capabilities/recipient updates и CCB1.
-[Контракт расширений](p2s-extensions.md) отличает объявление capability, готовность
-подписки и право доставки. P2P и полная поверхность продукта вне профиля.
+The current profile is `p2s-memory-sessions`: HTTP, legacy/targeted JSON,
+capabilities, recipient updates and CCB1. Capability declaration, subscription
+readiness and permission to receive are distinct conditions.
 
-## Выбранное направление стека
+## Library choices
 
-Стандартная инфраструктура берётся из библиотек. Собственный код сосредоточен
-на правилах ClipCascade и адаптации внешнего контракта.
-
-| Область | Направление | Что остаётся приложению |
+| Area | Choice/direction | Application responsibility |
 | --- | --- | --- |
-| Async runtime | Tokio | запуск и завершение задач приложения |
-| HTTP/WebSocket | Axum, Tower/tower-http по необходимости | маршруты, совместимые ответы, параметры транспорта |
-| HTTP-сессии | tower-sessions | настройки cookie/expiry и связь входа с соединениями |
-| Аутентификация и права | axum-login | backend пользователей, проверка credentials, роли и особенности ответов |
-| БД и миграции | SQLx; первоначально SQLite | схема, запросы и транзакционные границы |
-| Персистентные сессии | tower-sessions-sqlx-store | подключение store и очистка истёкших записей; позже отдельный профиль |
-| JSON и общие буферы | Serde, bytes::Bytes | модели сообщений и проверка envelope |
-| Каналы, таймеры, отмена | Tokio, tokio-util | бюджеты и политика переполнения/отключения |
-| Диагностика | tracing | события, метрики и контекст без содержимого буфера/credentials |
+| Async runtime | Tokio | Application task startup/shutdown |
+| HTTP/WebSocket | Axum, Tower | Routes, compatible responses, transport parameters |
+| HTTP sessions | tower-sessions | Cookie/expiry policy and connection/login binding |
+| Authentication | axum-login | User backend, credentials, roles and response adaptation |
+| Database | SQLx with SQLite | Schema, queries and transaction boundaries |
+| Persistent sessions | tower-sessions-sqlx-store, future | Store integration and expiry cleanup |
+| JSON/buffers | Serde, bytes::Bytes | Envelope models and validation |
+| Channels/timers | Tokio; tokio-util if needed | Budgets and overflow/disconnect policy |
+| Diagnostics | tracing, future | Events/metrics without clipboard contents or credentials |
 
-Для HTTP подобраны и закреплены Tokio 1.54.1, Axum 0.8.9, axum-login 0.19.0,
-tower-sessions 0.15.0, SQLx 0.9.1/SQLite, Argon2 0.6.0 и CSRF 0.1.4;
-полный набор transitive dependencies находится в Cargo.lock. In-memory store
-с библиотечной expiry — tower-sessions-moka-store 0.16.0. Сервер — один процесс
-и один crate; библиотека содержит только проверяемое ядро, инфраструктура —
-модули бинарника. PostgreSQL, внешний брокер и несколько узлов не реализованы.
-tracing, tokio-util и persistent session store в таблице остаются направлением,
-а не утверждением о подключённых зависимостях.
+Pinned HTTP dependencies include Tokio 1.54.1, Axum 0.8.9, axum-login 0.19.0,
+tower-sessions 0.15.0, SQLx 0.9.1, Argon2 0.6.0 and CSRF 0.1.4. In-memory sessions
+use tower-sessions-moka-store 0.16.0 and library expiry. `Cargo.lock` pins the full
+graph. The process and crate are single-instance; PostgreSQL, external brokers,
+multiple nodes, tracing, tokio-util and persistent session storage are not claimed
+as implemented merely because they appear in this direction table.
 
-`axum-login` имеет `session_auth_hash` для проверки действительности авторизации
-при загрузке сессии. Дополнительно HTTP backend проверяет LoginId по Core
-и сериализует допуск/отзыв относительно credential version. Сетевой адаптер закрывает
-уже открытые и ожидающие CONNECT сокеты, повторно проверяя вход перед записью.
-Server-side session store сохраняет возможность отзыва; cookie-only store
-не является эквивалентной заменой без дополнительного механизма отзыва.
+`axum-login` checks `session_auth_hash` when loading authorization. The backend
+also checks Core LoginId and serializes admission/revocation against credential
+version. Open and pre-CONNECT sockets are closed on revocation; writers recheck
+login validity before transport admission. Cookie-only sessions would not preserve
+this revocation behavior without another mechanism.
 
-## Выбор библиотек, который ещё открыт
+## STOMP codec decision
 
-### STOMP: выполненный выбор
+An [executable evaluation](stomp-codec-evaluation.md) tested `stomp-parser 0.8.0`
+and `iridium-stomp 0.6.0` with the pinned Rust toolchain. Fixing observed defects
+would require an application framing/header scanner ahead of the library, so the
+server implements a bounded, version-aware byte codec. `upwell-axum` was a
+server-component candidate, not a completed evaluation.
 
-[Исполняемый эксперимент](stomp-codec-evaluation.md) проверил `stomp-parser 0.8.0`
-и `iridium-stomp 0.6.0` на закреплённом Rust. Исправление выявленных дефектов
-потребовало бы собственного framing/header scanner перед библиотечным. Поэтому
-реализован bounded byte codec; [поднабор 1.0/1.1/1.2](legacy-websocket.md).
-Ниже сохранены первоначальные критерии выбора.
+The acceptance criteria remain: STOMP 1.0/1.1/1.2 negotiation; partial/multiple
+frames; LF/CRLF and escapes; byte `content-length`; NUL/non-UTF-8 binary bodies;
+opaque CCB1; heartbeats and errors; connection-specific routing and destination
+authorization; bounded buffers/order; compatible dependencies and usable APIs.
+A 1.2-oriented client library is not by itself a compatible server implementation.
 
-Сначала оценить готовый парсер/кодек, затем решать, нужен ли собственный.
-Кандидаты, просмотренные по документации:
+## CSRF and ownership
 
-- `stomp-parser`: модели клиентских и серверных кадров, разбор/сериализация bytes.
-- `iridium-stomp`: клиентская библиотека с отдельно экспортируемым StompCodec.
-  Наличие кодека не делает её готовым сервером.
-- `upwell-axum`: серверный STOMP pub/sub-компонент; оценивать, если его модель
-  подписок и маршрутизации подходит без больших обходных решений.
+`axum-tower-sessions-csrf 0.1.4` generates, stores and validates session tokens.
+The adapter promotes URL-encoded `_csrf` into a header before library validation;
+an explicit client header wins. HTML and `/csrf-token` use that mechanism, and
+login rotates token and session ID. Anonymous CSRF failures preserve Java's
+redirect behavior. Safe requests do not create CSRF sessions unnecessarily.
 
-Документация кандидатов ориентирована на STOMP 1.2. До выбора проверить:
-
-1. STOMP 1.0/1.1/1.2 и согласование версии со штатными клиентами.
-2. Частичные и несколько кадров, LF/CRLF, escapes и content-length в байтах.
-3. Бинарные тела с NUL и non-UTF-8, CCB1 без перекодирования payload.
-4. Heartbeats, подписки, идентификаторы и обработку ошибочного ввода.
-5. Возможность адресовать конкретное соединение, проверять destinations,
-   ограничивать буферы и сохранять порядок.
-6. Совместимость зависимостей, ограничения API, состояние поддержки и тесты.
-
-Python-драйвер и общий legacy-набор проверяют STOMP 1.0/1.1/1.2.
-Это проверка серверного протокола; E2E со штатными клиентами остаётся отдельной работой.
-
-### Выбранный CSRF-адаптер
-
-`axum-tower-sessions-csrf 0.1.4` генерирует, хранит и проверяет session token.
-HTTP-адаптер переносит `_csrf` из URL-encoded формы в заголовок перед библиотечной
-проверкой; заданный клиентом header имеет приоритет. HTML-форма и `/csrf-token`
-используют тот же механизм, при входе token заменяется вместе с session ID.
-Отдельно воспроизводится Java redirect при анонимном отказе CSRF. Собственной
-криптографии нет; form/header и отсутствие побочного эффекта покрывает общий
-HTTP-набор. Безопасные запросы не создают CSRF-сессию без необходимости.
-
-### Actor framework
-
-В HTTP-этапе один владелец account registry/Core реализован как Tokio task
-и ограниченный канал на 128 команд, без собственного actor framework.
-`ractor` остаётся кандидатом только
-при появлении потребности в supervision/расширенном жизненном цикле. Его
-подключение и соответствие требованиям ограниченных очередей не проверены.
-
-## Устройство приложения
+One Tokio owner task and a bounded 128-command channel own the account registry
+and Core. There is no custom actor framework. `ractor` remains a candidate only
+if supervision/lifecycle requirements justify it; its suitability is untested.
 
 ```text
 HTTP forms/API -> auth/session libraries -> application commands
-WebSocket -> STOMP or P2P adapter        -> application commands
-application commands -> user state -> effects -> connection writers
+WebSocket -> STOMP adapter              -> application commands
+application commands -> Core -> effects -> connection writers
                        storage <-> account/session services
 ```
 
-Сетевой адаптер переводит протокол во внутренние команды, например Subscribe,
-Publish, Disconnect и RevokeLogin. LoginId, ConnectionId, SubscriptionId и
-PeerId — различные типы/сущности, даже если снаружи представлены строками.
+LoginId, ConnectionId, SubscriptionId and PeerId represent different identities.
+Core has no I/O or hidden clock reads. The owner serializes authentication admission
+and revocation and awaits only local SQLite operations. Argon2 runs outside it,
+with at most four concurrent calculations; account ID and credential version are
+rechecked before admitting a result.
 
-Реализованный `Core` последовательно обрабатывает состояние нескольких
-пользователей без async runtime. HTTP auth-владелец содержит этот Core,
-сериализует регистрацию/отзыв и await только локальные SQLite-операции.
-Argon2 работает вне владельца с лимитом четырёх одновременных вычислений;
-перед допуском результата повторно проверяются account ID и credential version.
-При разделении состояния по пользователям нельзя
-терять историю входов, поколений и подписок, пока возможны старые события или
-эффекты. Новый экземпляр ядра требует отдельного namespace либо завершения
-всех источников старых событий. Собственный actor framework не требуется.
-
-Изменение состояния выделяется в синхронное ядро:
+Durable password changes/deletion finish before synchronous Core revocation and
+command acknowledgment, without intervening network I/O. Canceling an HTTP request
+does not cancel an already accepted mutation. Splitting state by user must preserve
+login/generation/subscription history while stale events remain possible. Replacing
+Core requires an independent namespace or terminating every old event/effect source.
 
 ```text
-authenticated commands -> Core transitions -> Deliver / Close effects
-effect + current Core -> delivery_is_current -> adapter transport admission
+authenticated commands -> Core transitions -> Deliver / Close
+effect + current Core -> delivery_is_current -> transport admission
 ```
 
-Ядро не выполняет сетевые отправки, запросы к БД и скрытые обращения к часам.
-Поколения соединений и явные переходы нужны, чтобы старый callback/timer не
-удалил новое подключение. Связь HTTP-сессий с ядром и порядок revoke/connect
-должны иметь определённые границы действия и отдельные тесты. Одна очередь
-команд сама по себе не решает все гонки.
+Core distinguishes authentication replay from a fresh login, preserves revocation,
+rejects stale generations and derives publishing identity from owned state. Selector
+policy checks ownership, login validity, subscription readiness, echo/opt-out and
+receive limits. A revision ticket and short gate around `start_send` make writer
+admission atomic against state changes, without awaiting the network under the gate.
+A check followed by an unprotected write would not establish that boundary.
 
-`Core` владеет входами, слотами соединений и подписками. Он различает повтор
-auth-события и новый вход, сохраняет отзыв, отклоняет события старого поколения,
-возвращает эффекты закрытия и строит снимок для `select_legacy_recipients`.
-Publish извлекает пользователя, действительность входа и options отправителя
-из состояния. Контракт команд, история идентичностей и предположения auth-слоя
-описаны в [legacy-state-core.md](legacy-state-core.md).
+See [state contract](legacy-state-core.md), [recipient policy](legacy-recipient-selection.md)
+and [delivery internals](legacy-delivery-internals.md). Verus proves selected
+synchronous bodies; Kani, TLA+/TLC and Loom remain optional tools, not completed checks.
 
-Selector проверяет владельца, действительность входов, подписку, echo/opt-out
-и применимые receive limits; его [контракт](legacy-recipient-selection.md)
-сохраняется. Чистая `delivery_is_current` проверяет актуальность обоих концов
-ожидающей доставки. Адаптер обязан атомарно согласовать эту проверку с допуском
-сетевой записи относительно отзыва. Криптографическая HTTP-аутентификация
-и сериализация auth/registration/revoke реализованы; исполнение сетевых эффектов
-и атомарность writer реализованы через revision-ticket и короткий gate
-вокруг `start_send`, без ожидания сети под gate. Durable смена пароля/удаление завершаются
-до синхронного Core revoke и подтверждения команды, без промежуточного
-сетевого I/O. Отмена HTTP-запроса не отменяет принятую владельцем mutation.
+## Delivery and resources
 
-Свойства переходов, доверенные границы, версии и фактические проверки находятся
-в [verification.md](verification.md). Kani, TLA+/TLC и Loom рассматриваются
-по необходимости; проверка синхронного ядра не верифицирует весь async-стек.
+Each connection has one ordered writer and bounded queues. The owner never waits
+for a slow network write. Overflow closes the slow connection; silently replacing
+queued messages with the latest value would change delivery semantics. Budgets
+account for message count and bytes per connection, user and process. Shared
+`Bytes` do not imply zero copies during all serialization/transmission steps.
+Revocation must not wait behind large queued payloads. Already admitted bytes
+cannot be recalled.
 
-Реализованный сетевой этап: у каждого соединения один последовательный writer
-с ограниченной очередью.
-Обработчик пользователя не ждёт медленный сетевой write. Начальная политика
-переполнения — завершить медленное соединение; пороги и close semantics описаны в
-[legacy-delivery-internals.md](legacy-delivery-internals.md). Молча заменять сообщения последним
-значением нельзя без отдельного решения о доставке.
+Java already preserves receive/publication order, bounds outbound buffers and
+closes revoked sockets. These are not new Rust advantages. Java/Tomcat write timeout
+tracks transmission progress; a whole-message timeout can terminate a slow but
+progressing transfer and is not automatically equivalent. Timeout and failure
+semantics require explicit tests.
 
-Учитывать количество сообщений и объём bytes на соединение, пользователя и
-процесс. Общее тело можно разделять через Bytes, но это не обещание отсутствия
-всех копирований при сериализации и отправке. Сигнал отзыва/завершения не должен
-ждать за очередью больших payload. Уже переданные сети bytes отозвать невозможно;
-контракт отзыва должен различать новое действие и данные в полёте.
+The core makes transitions deterministically testable without a network. Resource
+claims need comparable measurements: see [measured Java/Rust results](performance.md)
+and [routing A/B](routing-performance.md), with their exact revisions and limits.
+P2P would be a separate signaling adapter sharing accounts, sessions and revocation;
+it does not require a server-side WebRTC data channel.
 
-P2P — отдельный адаптер сигналинга и набор команд. Общими остаются пользователи,
-сессии, лимиты соединений и отзыв. Реализация WebRTC на сервере не требуется.
+## Delivery sequence and remaining work
 
-## Что сохранить из Java и что проверить измерением
+1. Legacy snapshot selection, Verus and independent property tests: implemented.
+2. Login/connect/subscribe/disconnect/revoke/publish state transitions: implemented.
+3. HTTP library integration, accounts, sessions and administrative subset: implemented.
+4. STOMP and legacy relay with bounded writer/revocation interleavings: implemented.
+5. Capabilities, recipient updates, targeted JSON and CCB1: implemented.
+6. Stock desktop checks and selected benchmarks: recorded in separate reports.
+7. Persistent sessions/restart recovery, P2P, remaining administration, signup/CAPTCHA,
+   mobile E2E and wider deployment/load coverage: separate future tasks.
 
-В Java уже есть сохранение порядка приёма/публикации, ограничения исходящего
-буфера и закрытие сокетов при отзыве сессии. Не считать эти функции новыми
-преимуществами Rust. В Java P2S часть состояния распределена между реестрами
-Spring и собственными коллекциями; предложенное ядро делает владение явным.
+## Sources considered
 
-Таймаут записи Java/Tomcat учитывает продвижение передачи. Фиксированный timeout
-всего большого сообщения может оборвать медленную, но работающую передачу и
-не является автоматически эквивалентной заменой. Семантику таймаутов, очередей
-и отказа нужно зафиксировать тестами до выбора реализации.
-
-Ожидаемая польза ядра — возможность детерминированно проверять переходы без
-сети. Меньшие RAM/latency, больший throughput и лучшая изоляция медленных клиентов
-пока гипотезы. Измерять на сопоставимых профилях и нагрузках после совместимости.
-Архитектура не требует переписывать инфраструктуру Spring вручную: её стандартные
-части заменяются библиотеками Rust, а отличия контракта — адаптерами.
-
-## Последовательность реализации
-
-1. Синхронный выбор получателей legacy JSON по снимку, доказательства Verus
-   и внутренние runtime/property-based тесты реализованы.
-2. Состояние и переходы legacy-ядра реализованы перед сетевой интеграцией:
-   регистрация входов, connect/subscribe/disconnect, отзыв и publish через selector.
-   Фактические результаты проверок — в [verification.md](verification.md).
-3. HTTP-библиотеки выбраны и интегрированы; версии и результаты проверок
-   фиксируются в [http-auth.md](http-auth.md). STOMP framing/версии описаны в [оценке кодеков](stomp-codec-evaluation.md).
-4. HTTP-аутентификация, служебные endpoints, минимальные административные
-   операции и auth/registration/revoke реализованы. Общий subset выбирается
-   через `-m http`; его отдельные результаты не означают прохождение WebSocket.
-5. STOMP и сетевой legacy JSON relay реализованы через переходы ядра и проверку
-   актуальности эффектов. Echo, изоляция, порядок и отзыв проверяются на сети
-   и управляемыми writer interleavings; [контракт](legacy-websocket.md).
-6. CCB1, capabilities/recipient updates и targeted JSON реализованы через расширенный
-   Core. Очереди и отзыв общие с legacy; [проверки этапа](p2s-validation.md).
-7. Расширять отдельно: persistent sessions/restart, P2P, админские операции,
-   signup/CAPTCHA и остальная поверхность API, E2E штатных клиентов.
-8. Сравнить потребление ресурсов, запуск и поведение под нагрузкой с Java.
-
-Полная стратегия тестов: [testing-strategy.md](testing-strategy.md).
-Структура репозитория: [structure.md](structure.md).
-
-## Источники выбора библиотек
-
-- [Axum 0.8.9](https://docs.rs/axum/0.8.9/axum/)
-- [tower-sessions 0.15.0](https://docs.rs/tower-sessions/0.15.0/tower_sessions/)
-- [axum-login 0.19.0](https://docs.rs/axum-login/0.19.0/axum_login/)
+- [Axum 0.8.9](https://docs.rs/axum/0.8.9/axum/), [tower-sessions 0.15.0](https://docs.rs/tower-sessions/0.15.0/tower_sessions/), [axum-login 0.19.0](https://docs.rs/axum-login/0.19.0/axum_login/)
 - [SQLx 0.9.1](https://docs.rs/sqlx/0.9.1/sqlx/), [session stores](https://docs.rs/crate/tower-sessions-sqlx-store/latest/features)
-- [Tokio bounded channels](https://docs.rs/tokio/latest/tokio/sync/mpsc/), [CancellationToken](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html)
-- [Bytes](https://docs.rs/bytes/latest/bytes/struct.Bytes.html)
+- [Tokio channels](https://docs.rs/tokio/latest/tokio/sync/mpsc/), [CancellationToken](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html), [Bytes](https://docs.rs/bytes/latest/bytes/struct.Bytes.html)
 - [stomp-parser](https://docs.rs/stomp-parser/latest/stomp_parser/), [iridium-stomp](https://docs.rs/iridium-stomp/latest/iridium_stomp/), [upwell-axum](https://docs.rs/crate/upwell-axum/latest)
-- [Просмотренная CSRF-проверка](https://docs.rs/axum-tower-sessions-csrf/latest/src/axum_tower_sessions_csrf/validation.rs.html)
-- [ractor](https://docs.rs/ractor/latest/ractor/)
+- [CSRF validation](https://docs.rs/axum-tower-sessions-csrf/latest/src/axum_tower_sessions_csrf/validation.rs.html), [ractor](https://docs.rs/ractor/latest/ractor/)
 
-RustDesk изучался как источник отдельных приёмов relay: управление соединениями,
-таймауты, поколение ожидающего подключения. Его парная пересылка не заменяет
-правила рассылки ClipCascade. Использованный источник:
-[relay_server.rs, commit 680b6039](https://github.com/rustdesk/rustdesk-server/blob/680b60395ecf99a76f74a1d934e453bb6e5e0aa2/src/relay_server.rs).
+RustDesk was consulted for connection lifecycle, timeouts and pending-generation
+techniques, not as a substitute for ClipCascade fan-out rules:
+[relay_server.rs at 680b6039](https://github.com/rustdesk/rustdesk-server/blob/680b60395ecf99a76f74a1d934e453bb6e5e0aa2/src/relay_server.rs).

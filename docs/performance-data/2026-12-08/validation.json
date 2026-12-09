@@ -1,0 +1,27 @@
+{
+  "timestamp_unix": 1796783045.093565,
+  "harness": {
+    "passed": 73,
+    "skipped": 0,
+    "warnings": [
+      "urllib3 LibreSSL; benchmark used HTTP/WS, no TLS"
+    ]
+  },
+  "raw_validation": {
+    "java_deliveries": 247539,
+    "rust_deliveries": 247539,
+    "missing": 0,
+    "duplicates": 0,
+    "unexpected_recipients": 0,
+    "payload_errors": 0,
+    "recomputed_percentiles_match": true,
+    "workload_settings_equal": true,
+    "all_six_clean_shutdowns": true
+  },
+  "cleanup": {
+    "benchmark_processes_remaining": 0,
+    "private_runtime_directories_remaining": 0
+  },
+  "server_source_changed": false,
+  "original_desktop_worktree_clean": true
+}

@@ -1,6 +1,6 @@
 //! Independent set/map oracle for extended routing and lifecycle sequences.
 //! It never calls production predicates/selectors to calculate expectations.
-use clipcascade_server::state::*;
+use clipcascade_rs::state::*;
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -1,88 +1,66 @@
-# Структура и границы
+# Structure and boundaries
 
-Архитектурное направление и выбранные/открытые библиотеки описаны в
-[architecture.md](architecture.md), развитие тестов — в
-[testing-strategy.md](testing-strategy.md). Перечисленные ниже модули не означают
-собственную реализацию стандартной инфраструктуры: сессии, авторизация,
-транспорт и хранение опираются на библиотеки.
+See [architecture](architecture.md) for stack decisions and [testing strategy](testing-strategy.md)
+for test development. Module boundaries do not imply hand-written replacements
+for standard infrastructure: sessions, authentication, transport and storage use libraries.
 
-Корневой Cargo workspace содержит единственный серверный crate
-`clipcascade-server` в `server/`. `Cargo.lock` хранится в Git как lockfile
-приложения. `publish = false` исключает случайную публикацию crate в registry.
-Библиотечная часть `server/src/lib.rs` экспортирует `recipients`, `routing` и `state`.
-`server/src/recipients.rs` выбирает получателей legacy JSON по явному снимку.
-`server/src/state.rs` владеет историей входов, соединений и подписок, выполняет
-синхронные переходы, строит снимок для selector и возвращает `Deliver`/`Close`.
-Live-индекс по пользователю, direct targeted lookup и cached readiness описаны
-в [user-routing.md](user-routing.md); снимки больше не обходят весь сервер.
-Чистая проверка актуальности эффекта относится к текущему состоянию ядра;
-его исполнение принадлежит `delivery.rs` с отдельной границей допуска записи.
+The Cargo workspace contains one package, `clipcascade-rs`, in `server/`.
+`Cargo.lock` is committed as an application lockfile. Registry publication is
+restricted to crates.io; preparation and publication are separate actions.
+The library exports `recipients`, `routing` and `state`. Their executable bodies
+and Verus specifications live in the same files; there is no separate proved copy.
 
-Исполняемый код и спецификации Verus находятся в тех же файлах; отдельной
-доказанной копии алгоритма нет. Runtime/property-based тесты располагаются
-в `server/tests/`. Контракты модулей — [выбор получателей](legacy-recipient-selection.md)
-и [переходы состояния](legacy-state-core.md). HTTP-бинарник запускается из
-`server/src/main.rs`; `auth`, `config`, `http` принадлежат бинарнику и не входят
-в Verus-библиотеку. Он вызывает те же `Core::register_login`, `revoke_login`
-и `revoke_user`, что проверяются Verus; условной подмены тел нет.
+`recipients` selects legacy JSON recipients from an explicit snapshot. `state::Core`
+owns login, connection and subscription history, performs synchronous transitions,
+builds snapshots and emits `Deliver`/`Close`. The per-user live index, direct target
+lookup and cached readiness are described in [user-routing](user-routing.md).
+Snapshots no longer scan the entire server. A pure effect-validity check concerns
+current core state; `delivery` implements the separate transport-admission boundary.
 
-Области внутри crate и их текущий статус:
-
-| Область | Ответственность и статус |
+| Area | Implemented responsibility |
 | --- | --- |
-| `config` | env-параметры и приватный bootstrap-файл, реализовано |
-| `auth` | backend axum-login, Argon2, роли, SQLite, owner-задача и связь входов с Core, реализовано |
-| `http` | HTTP-маршруты, HTML, CSRF/form-адаптер, библиотечные сессии, реализовано |
-| `server/migrations/` | SQLite-схема пользователей и credential version, исполняется SQLx |
-| `server/assets/` | браузерная форма: js-sha3 и небольшой login adapter |
-| `stomp` | bounded byte framing/encoding и версии 1.0/1.1/1.2 |
-| `websocket` | handshake, STOMP-команды JSON/CCB1, capabilities, heartbeat и destinations |
-| `legacy` | JSON envelope и нормализация внешних размеров |
-| `ccb1` | ограниченный разбор envelope, пересылка исходных opaque bytes |
-| `routing` | реальные чистые правила targeted JSON/CCB1/discovery с Verus |
-| `delivery` | ограниченные writer-очереди, effects, admission gate и cleanup |
+| `src/main.rs` | HTTP startup and process shutdown |
+| `config` | Environment configuration and private bootstrap file |
+| `auth` | axum-login backend, Argon2, roles, SQLite, owner task and Core login binding |
+| `http` | Routes, HTML, CSRF/form adapter and library sessions |
+| `migrations/` | SQLx account schema and credential version |
+| `assets/` | Browser login adapter and attributed js-sha3 asset |
+| `stomp` | Bounded byte framing/encoding for STOMP 1.0/1.1/1.2 |
+| `websocket` | Authorized handshake, STOMP JSON/CCB1 commands, capabilities, heartbeats and destinations |
+| `legacy` | JSON envelope and wire-size normalization |
+| `ccb1` | Bounded envelope parsing and relay of original opaque bytes |
+| `routing` | Executable targeted JSON, CCB1 and discovery policy checked by Verus |
+| `delivery` | Bounded writer queues, effects, admission gate and cleanup |
 
-CCB1/capabilities/recipient updates реализованы; [wire-контракт](p2s-extensions.md).
-`routing` и расширенный `state` входят в proof target; JSON/CCB1/STOMP codecs,
-auth и writer — нет. Admission update проверяет revision, установку подписки,
-Core token и сроки авторизации всех перечисленных peers.
+The binary's HTTP/auth, codecs and writer modules are outside the Verus library.
+They call the same `Core::register_login`, `revoke_login` and `revoke_user` bodies
+as verification. Recipient-update admission checks revision, subscription installation,
+Core token and authorization deadlines of all listed peers.
 
-Пустые модули и фиктивные тесты не создаются. Rust unit-тесты размещаются рядом
-с кодом; внутренние интеграционные тесты — в `server/tests/`. HTTP/auth-сценарии
-рядом с модулями бинарника проверяют реальный backend и композицию middleware.
-Границы отзыва, хранение и endpoints описаны в [http-auth.md](http-auth.md).
+Unit tests live beside implementation modules; internal integration/property models
+are in `server/tests/`. HTTP/auth tests exercise real SQLite/backend/middleware
+composition. Do not add empty modules or placeholder tests ahead of implementation.
 
-`tests/contract/` — единая спецификация наблюдаемого поведения. Она использует
-независимый клиент `tests/support/client.py` и fixtures из
-`tests/support/fixtures.py`, подключённые через `tests/conftest.py`.
-`tests/harness/` проверяет клиент отдельно, без работающего сервера.
-Pytest discovery ограничен `tests/contract` и `tests/harness`, поэтому исходники
-upstream и внутренние Rust-тесты не попадают в Python-набор.
+`tests/contract/` specifies observable behavior using the independent client in
+`tests/support/client.py` and fixtures registered through `tests/conftest.py`.
+`tests/harness/` tests that client and the runners without a server. Default pytest
+discovery includes only contract and harness directories, excluding upstream and Rust tests.
 
-`tools/` содержит управление эталоном и стендом. В сценариях нет адаптации
-под Java или Rust. `run_reference.py --http-only` и `run_rust.py --http-only`
-поднимают одноразовые экземпляры и выбирают один `tests/contract -m http`;
-`--suite legacy` выбирает общий сетевой legacy-поднабор, `--suite all`
-запускает полный общий Java/Rust-набор. `--suite extended` выбирает новые сетевые случаи. `--suite regressions` отдельно воспроизводит
-случаи ошибок Java negotiation/старых версий STOMP, discovery readiness и CCB1 envelope и проверяет правильное поведение Rust. Тот же HTTP-контракт можно
-вызывать по URL через pytest. WebSocket-тесты этим subset не запускаются.
+`tools/` owns process setup, not assertions that vary by implementation.
+Both runners support `--suite http|legacy|extended|all|regressions`; `--http-only`
+selects the same `tests/contract -m http`. Regressions separately check correct
+behavior violated by Java negotiation, older STOMP versions, readiness and CCB1
+handling. HTTP selection does not execute WebSocket cases. The same tests also
+accept an external disposable-server URL.
 
-`tools/verify_verus.py` устанавливает закреплённый Verus и проверяет библиотечный
-crate. Версии, targets и SHA-256 архивов — в `tools/verus-toolchain.json`,
-Rust закреплён в `rust-toolchain.toml`, зависимости — в Cargo manifest/lockfile.
-Инструменты скачиваются в исключённый из Git `target/verus/`.
-`tools/check_verus_mutations.py` проверяет ошибки soundness/completeness
-в удаляемых временных копиях; `check_state_mutations.py` проверяет пять ошибок
-переходов. Копируется настоящий пакет `server/`, включая compile-time migrations
-и assets; runtime witnesses не используют упрощённую копию ядра. Логи сохраняются
-в `reports/`.
-Команды, свойства и доверенные границы — в [verification.md](verification.md).
+`verify_verus.py` installs pinned tools under ignored `target/verus/` and verifies
+the library. Pins and archive SHA-256 values are in `tools/verus-toolchain.json`.
+Mutation runners copy the real `server/` package, including embedded assets and
+migrations, into disposable directories. Runtime witnesses do not use a simplified
+core. Logs go to `reports/`; see [verification](verification.md).
 
-`reference/java/upstream/` — оригинальные исходники как Git submodule;
-`reference/java/manifest.json` — независимые привязки исходников и бинарника;
-`reference/java/artifacts/` — локальные проверенные бинарники, исключённые из Git.
-Submodule нельзя редактировать при разработке Rust-сервера. Обновление эталона
-требует отдельного решения, новых проверок и явного изменения закреплений.
-
-`reports/`, `target/`, `.venv/`, caches, `.env*`, локальные runtime-данные и БД
-исключены из Git. Корневой репозиторий локальный; удалённый origin не требуется.
+`reference/java/upstream/` is an unchanged Git submodule. `manifest.json` pins
+source and binary independently; ignored `artifacts/` holds verified JARs. Updating
+these pins requires an explicit task and new checks. Do not edit upstream to fix
+a Rust failure. `reports/`, `target/`, `.venv/`, caches, `.env*`, runtime data and
+databases are ignored. GitHub publication is not required for local development.

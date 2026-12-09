@@ -1,0 +1,17 @@
+2026-12-08 22:19:34,105 - INFO - Login successful: 200
+2026-12-08 22:19:34,216 - INFO - Websocket connected
+2026-12-08 22:19:53,250 - ERROR - Connection to remote host was lost. - goodbye
+2026-12-08 22:19:53,252 - INFO - WebSocket reconnect attempt 1 in 0.0s
+2026-12-08 22:19:53,253 - ERROR - Error during GET request to http://127.0.0.1:62443/server-mode: HTTPConnectionPool(host='127.0.0.1', port=62443): Max retries exceeded with url: /server-mode (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=62443): Failed to establish a new connection: [Errno 61] Connection refused"))
+2026-12-08 22:19:53,254 - WARNING - Server discovery/connection failed: HTTPConnectionPool(host='127.0.0.1', port=62443): Max retries exceeded with url: /server-mode (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=62443): Failed to establish a new connection: [Errno 61] Connection refused"))
+2026-12-08 22:19:53,254 - INFO - WebSocket reconnect attempt 2 in 10.3s
+2026-12-08 22:20:03,576 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-08 22:20:03,577 - INFO - WebSocket reconnect attempt 3 in 10.6s
+2026-12-08 22:20:14,189 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-08 22:20:14,190 - INFO - WebSocket reconnect attempt 4 in 11.3s
+2026-12-08 22:20:25,513 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-08 22:20:25,514 - INFO - WebSocket reconnect attempt 5 in 10.2s
+2026-12-08 22:20:35,695 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-08 22:20:35,696 - INFO - WebSocket reconnect attempt 6 in 10.0s
+2026-12-08 22:20:45,743 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-08 22:20:45,743 - INFO - WebSocket reconnect attempt 7 in 12.0s

@@ -1,95 +1,92 @@
 ---
 name: verus-verification
-description: Писать и проверять Verus-спецификации реального синхронного ядра Rust ClipCascade. Применять к выбору получателей, инвариантам переходов состояния, предположениям и разбору ошибок доказательств; не ко всем изменениям Rust автоматически.
-license: MIT; см. LICENSE
+description: Write and check Verus specifications for the actual synchronous Rust ClipCascade core. Use for recipient selection, state-transition invariants, assumptions and proof failures; not automatically for every Rust change.
+license: MIT; see LICENSE
 ---
 
-# Verus для ядра ClipCascade
+# Verus for the ClipCascade core
 
-Прочитать [план верификации](../../../docs/verification.md) и относящийся к функции
-[контракт](../../../docs/compatibility.md). Первый эксперимент — реальный выбор
-получателей; следующий — переходы состояния. Kani не является обязательным
-предварительным этапом. Не расширять задачу до проверки всего сервера.
+Read the [verification plan](../../../docs/verification.md) and relevant
+[contract](../../../docs/compatibility.md). Recipient selection and state transitions
+are integrated; Kani is not a prerequisite. Do not expand the task to verifying
+the entire server.
 
-## Связь с исполняемым кодом
+## Link to executable code
 
-Найти функцию, её вызывающий код, типы и существующие спецификации в `server/`.
-Сверить изменения с выбранной базой diff. При добавлении доказательства сохранять
-исполняемую семантику, если задача не включает исправление поведения.
+Locate the function, callers, types and existing specifications in `server/`.
+Compare against the chosen diff base. Adding a proof must preserve executable
+semantics unless the task includes a behavior fix.
 
-Доказательство должно относиться к телу, вызываемому сервером. Не давать обычной
-сборке и Verus разные тела через conditional compilation. Математическая модель
-допустима как спецификация, но её связь с реальным представлением и функцией
-должна быть обоснована. Проверенная копия алгоритма не доказывает основной код.
-Держать proof/spec рядом с реализацией; ghost-вычисления не превращать в runtime
-работу только ради удобства решателя.
+Prove the body the server calls. Do not conditionally compile different runtime
+and Verus bodies. A mathematical specification is appropriate only with an
+established link to the actual representation/function. Proving a copy does not
+prove production code. Keep spec/proof adjacent; do not add runtime ghost work
+merely to satisfy the solver.
 
-## Контракт до доказательства
+## Contract before proof
 
-Формулировать смысл результата независимо от шагов реализации. Указать область
-входов, все значимые варианты успеха/ошибки и происхождение предусловий.
-Для выбора получателей требуются:
+Specify results independently of implementation steps. State the input domain,
+meaningful success/error cases and the origin of preconditions. Recipient selection
+requires soundness (every selected connection is eligible, including ownership),
+completeness (every eligible candidate is selected) and no duplicates under a
+justified unique-input-ID condition.
 
-- soundness: выбранное соединение допустимо, в том числе принадлежит отправителю;
-- completeness: каждый допустимый получатель входного набора выбран;
-- отсутствие дубликатов при обоснованной уникальности входных идентификаторов.
+Eligibility includes the implemented profile's valid logins, ready subscriptions,
+echo/opt-out, capabilities and sizes. Do not extend a simplified proof's claims
+to uncovered rules. Use processed-prefix invariants and a decreasing measure;
+do not bound connection count for solver convenience.
 
-Предикат допустимости учитывает реализуемый профиль: действующий вход, готовую
-подписку, echo/opt-out, а по мере включения — capabilities и размеры. Доказательство
-упрощённого предиката не распространять на ещё не охваченные правила.
-Цикл обосновывать через обработанный префикс, сохранение инварианта и убывающую
-меру. Не ограничивать число соединений лишь для удобства доказательства.
+Cover empty input, all/none eligible, sender echo, foreign users and boundary sizes.
+Do not exclude valid cases through `requires`. Identify the adapter check or caller
+invariant establishing each precondition. For state transitions, prove initialization
+and invariant preservation for every covered command; name uncovered transitions.
+Stale generations must not modify replacements; revocation forbids new admission,
+not recall of bytes already sent. Fairness, queues, writers and effect execution
+need separate arguments/tests.
 
-Проверять пустой набор, всех допустимых/недопустимых получателей, sender echo,
-чужого пользователя и граничные размеры. Не прятать допустимые случаи за
-`requires`. Для каждого предусловия назвать проверку в адаптере или инвариант
-вызывающего кода, который его обеспечивает.
+## Trust boundaries and failures
 
-Для переходов состояния доказать начальный инвариант и его сохранение каждой
-включённой командой. Указать, какие переходы ещё не доказаны. Старое поколение
-не изменяет новое соединение; отзыв запрещает новое разрешение доставки.
-Это не обещание отозвать уже отправленные bytes. Fairness, сетевые очереди,
-writer и выполнение эффектов требуют отдельных аргументов и тестов.
+Prefer existing vstd/specifications to new axioms. Distinguish verified bodies,
+`external_body`, external specifications and unchecked code. Explain the reason,
+scope and consequence of each assumption; remove trust replaced by a body proof.
 
-## Доверенные границы и ошибки
+Do not fix failures by weakening `ensures`, using `assume(false)`, excluding valid
+inputs or moving the whole target to `external_body`. Check concrete inputs,
+machine arithmetic, representation links and helper contracts. Minimize unsupported
+code; call an unknown cause unknown. Reproduce translation failures on the pinned
+version with the offending operation/type. A passing simplification is not a reproduction.
 
-Использовать существующие спецификации/vstd, прежде чем добавлять новые аксиомы.
-Различать доказанное тело, `external_body`, внешнюю спецификацию и непроверенный
-код. Каждое допущение снабдить причиной, областью действия и влиянием на результат.
-При доказательстве тела убрать заменённое доверенное допущение.
+## Running and reporting
 
-Не исправлять провал ослаблением `ensures`, `assume(false)`, исключением валидных
-входов или выносом всей целевой функции в `external_body`. Сначала проверить
-конкретный вход, машинную арифметику, связь представлений и контракты помощников.
-Минимизировать неподдержанный участок; неизвестную причину назвать неизвестной.
-Проблему трансляции воспроизводить на закреплённой версии, сохраняя вызывающий
-ошибку оператор/тип. Упрощённый пример, который проходит, не воспроизводит сбой.
+Inspect checkout runners, pins and proof targets first. The integrated commands are:
 
-## Запуск и доказательства результата
+```sh
+python3 tools/verify_verus.py --install  # explicit tool installation only
+python3 tools/verify_verus.py
+python3 tools/check_verus_mutations.py
+python3 tools/check_state_mutations.py
+python3 tools/check_extended_mutations.py
+```
 
-Сначала проверить, какие runner, pins и proof targets уже есть в checkout.
-На дату адаптации инструмент ещё не подключён. Не выдавать команды `cargo xtask`
-или `cargo verus` из Regorus за доступные команды этого репозитория.
-В первой задаче интеграции закрепить Verus, совместимый Rust toolchain/target
-и записать воспроизводимую команду запуска; обычная сборка должна использовать
-тот же проверяемый код. Отсутствие инструмента означает «не запускалось».
+Pins are in `tools/verus-toolchain.json` and `rust-toolchain.toml`. Normal verification
+is offline. Do not substitute Regorus-specific `cargo xtask`/`cargo verus` commands.
+An unavailable tool means the check was not run.
 
-Запустить узкую проверку после изменения контракта/доказательства. Проверить
-обычную сборку и релевантные runtime-тесты. Для первого свойства и существенных
-его изменений сделать негативную мутацию в изолированной копии: допуск чужого
-пользователя должен нарушать soundness, возврат пустого списка при наличии
-получателя — completeness. Убедиться, что падает нужное обязательство, а не
-компиляция. Не оставлять мутацию в рабочем коде.
+Run a focused proof after changing a contract/body and also ordinary Rust builds
+and relevant runtime tests. For first or substantially changed properties, make
+isolated negative mutations: admit a foreign user to break soundness; return an
+empty result despite an eligible recipient to break completeness. Ensure the
+intended obligation fails, not compilation. Never leave mutations in production.
 
-Отчёт содержит функцию и commit/diff, свойство, предусловия, доверенные границы,
-версии/target, команду и exit status, проверенные обязательства и ограничения.
-Timeout/unknown/пропуск не считать доказательством. Не объявлять совместимость
-HTTP/STOMP или всего async-сервера по успешной проверке синхронного ядра.
+Report function and revision/diff, properties, preconditions, trust boundary,
+versions/target, command/exit status, obligations and limitations. Timeout, unknown
+or skipped work is not proof. Successful core verification is not HTTP/STOMP or
+whole-async-server compatibility.
 
-## Происхождение
+## Provenance
 
-Проектная адаптация от 2026-12-04:
+Project adaptation dated 2026-12-04, translated and refreshed for publication:
 [Microsoft Regorus, verus-verification](https://github.com/microsoft/regorus/blob/a9b1eea2ff3ce64d07e042135c5de3c0bde8a137/.github/skills/verus-verification/SKILL.md).
-Сохранена MIT-лицензия в [LICENSE](LICENSE). Убраны Number/BigInt-специфика,
-локальные пути и команды Regorus; добавлены получатели, сессии, поколения и
-критерии первого эксперимента ClipCascade.
+The [MIT license](LICENSE) is retained. Regorus Number/BigInt details, local paths
+and commands were replaced with ClipCascade recipients, sessions, generations and
+verification criteria.

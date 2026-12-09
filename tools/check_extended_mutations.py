@@ -15,7 +15,7 @@ import tempfile
 
 from check_state_mutations import ROOT, RUNNER, run, specific_proof_failure, replace_once
 
-PRELUDE = '''use clipcascade_server::state::*;
+PRELUDE = '''use clipcascade_rs::state::*;
 fn key(id: usize, generation: u64) -> ConnectionKey {
     ConnectionKey { id: ConnectionId(id), generation: Generation(generation) }
 }
@@ -80,7 +80,7 @@ MUTATIONS = [
         "witness": '''    let core = setup(true, true, false, None);
     // The indexed Core now rejects a stale generation before this helper too.
     // Exercise the helper's own exact-membership contract directly.
-    assert!(clipcascade_server::routing::target_requested(&[key(1, 99)], key(1, 0)));
+    assert!(clipcascade_rs::routing::target_requested(&[key(1, 99)], key(1, 0)));
     assert!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 99)], DeliveryKind::Ccb1).is_empty());
 ''',
     },
@@ -193,7 +193,7 @@ def main():
             (checkout / "server/src" / mutation["file"]).write_text(mutated)
             (checkout / "server/tests/extended_mutation_witness.rs").write_text(PRELUDE + mutation["witness"] + "}\n")
             runtime, runtime_info = run(["cargo", "test", "--manifest-path", str(checkout / "Cargo.toml"), "--locked", "--offline",
-                "-p", "clipcascade-server", "--test", "extended_mutation_witness"], report / f"{name}-runtime.log", env)
+                "-p", "clipcascade-rs", "--test", "extended_mutation_witness"], report / f"{name}-runtime.log", env)
             if runtime.returncode != 0:
                 raise SystemExit(f"Mutant did not compile/show intended behavior: {name}; {report}")
             proof, proof_info = run([sys.executable, str(RUNNER), "--source", str(checkout / "server/src/lib.rs")], report / f"{name}-proof.log", env)

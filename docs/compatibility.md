@@ -1,150 +1,102 @@
-# Правила совместимости
+# Compatibility rules
 
-Здесь описан текущий набор. План property-based тестов, независимой модели,
-дифференциальных прогонов и replay зафиксирован в
-[testing-strategy.md](testing-strategy.md).
+Current implementation includes synchronous legacy/extended Core, HTTP/auth with
+SQLite and in-memory sessions, authorized STOMP, legacy/targeted JSON, CCB1,
+capabilities and recipient updates. See [HTTP/auth](http-auth.md),
+[legacy contract](legacy-websocket.md), [extensions](p2s-extensions.md) and
+[validation](p2s-validation.md). Core proofs do not imply a network-contract pass.
 
-4 декабря 2026 добавлены внутренние Rust-модули выбора получателей legacy JSON
-и состояния/переходов входов, соединений и подписок. [Контракт снимка](legacy-recipient-selection.md)
-и [контракт переходов](legacy-state-core.md) отделены от внешнего протокола;
-версии и фактические результаты Verus/runtime-проверок — в
-[verification.md](verification.md). 5 декабря добавлен HTTP-сервер с аутентификацией,
-SQLite, сессиями в памяти и связью с Core. Его endpoints и границы —
-[http-auth.md](http-auth.md). Авторизованный WebSocket/STOMP legacy теперь реализован;
-[контракт и ограничения](legacy-websocket.md), [исходные проверки](legacy-websocket-results.md),
-[независимое review и исправления](legacy-websocket-review.md).
-Внутренние доказательства не означают прохождение сетевого контракта.
+## Profile and test boundary
 
-Ядро публикует legacy JSON только через авторитетное состояние, отзывает входы
-и возвращает `Deliver`/`Close` с идентичностью подключения. Его проверка
-актуальности ожидающих доставок связана с сетевым допуском через revision gate.
-HTTP/auth-адаптер проверяет credentials и повторно проверяет account version
-при регистрации входа относительно отзыва; STOMP/writer-адаптер
-выполняет подписки и сетевые эффекты с ограниченными очередями.
-CCB1, targeted JSON и recipient updates реализованы; [wire-контракт](p2s-extensions.md),
-[сетевые результаты](p2s-network-results.md), [весь этап](p2s-validation.md).
+The supported profile `p2s-memory-sessions` means P2S, built-in routing/broker,
+in-memory sessions,1 MiB message metadata and disabled signup. Rust wire limits allow
+2x overhead with 16 MiB hard cap; HTTP body cap64 KiB is separate. `--profile` selects
+expectations, not external-process configuration; unknown profiles fail. Runners
+configure their disposable processes appropriately.
 
-Единый профиль `p2s-memory-sessions`: P2S, встроенный брокер, сессии в памяти,
-лимит сообщения 1 MiB, signup выключен. Обе реализации проходят
-один общий P2S-набор, включая recipient updates и CCB1; конкретные результаты
-и намеренные отличия от Java приведены в отчёте этапа.
-`--profile` выбирает согласованный контракт, но не настраивает внешний сервер.
-Единственный поддерживаемый профиль пока задан как default; другие значения
-pytest отклоняет. Адаптеры настраивают соответствующие параметры при запуске.
-В Rust metadata задаёт базовый размер, WebSocket/STOMP wire limit учитывает
-2× overhead и отдельный hard cap 16 MiB; HTTP body limit 64 KiB сохранён.
+Tests receive URL/credentials and use HTTP/WebSocket only: no implementation imports,
+server-database reads or Java/Rust branches. Launch differences belong in tools.
+Explicit markers/suites are http, legacy, extended and all; all also retains the
+original11 extended WebSocket cases and harness. Separate regressions assert correct
+behavior broken by Java, without skip/xfail or weakened assertions.
 
-Тесты получают URL и credentials, взаимодействуют только по HTTP/WebSocket,
-не импортируют сервер, не читают его БД и не имеют ветвлений Java/Rust.
-Различия запуска принадлежат инструментам/адаптерам в `tools/`. Эти же HTTP-сценарии
-запускаются по URL Rust-сервера без изменения assertions. Marker `http` выбирает HTTP cases, `legacy` — независимый legacy-набор
-без recipient updates, `extended` — новые адресные сценарии. `all` сохраняет
-исходные 11 расширенных WebSocket-сценариев и запускает весь общий набор.
-`regressions` — отдельные проверки правильного поведения, нарушаемого Java;
-они не скрываются как skip/xfail в общем наборе.
+Only disposable instances are appropriate: fixtures create/delete contract_* users
+and close sockets. Java may retain deleted-user reservations until restart. Source
+and release-JAR pins are independent; their reproducible-build relationship is not
+established. Do not modify upstream to make a test pass.
 
-Использовать только одноразовые тестовые серверы. Fixtures создают собственные
-аккаунты `contract_*`, закрывают сокеты и удаляют аккаунты в teardown. В Java
-информация об удалённых пользователях может оставаться до перезапуска.
+Core derives identities/options from authoritative state, emits Deliver/Close and
+checks pending-effect currentness. Auth serializes credential-version admission
+against revoke; the bounded writer coordinates effect validity with transport
+admission through a revision gate.
 
-Исходники (`source_commit`) и релизный JAR (`release`, `url`, `sha256`) закреплены
-отдельно в `reference/java/manifest.json`. Воспроизводимость сборки этого JAR
-из этого commit не установлена. Upstream не редактируется; возможные особенности
-эталона фиксируются в контракте и документации, а не патчами в submodule.
+## Correctness versus reference behavior
 
-## Правильность и поведение Java
+Java is evidence of client-visible behavior, not an unconditional oracle. A difference
+alone is not a Rust defect. Check requirements, safety/integrity invariants and actual
+client reliance. Error wording and Unicode-account policy need justification.
 
-Java служит источником наблюдений и клиентского контракта. Отличие от неё само
-по себе не является ошибкой Rust. Для каждого спорного случая отдельно проверяем
-требования, инварианты безопасности/целостности и зависимость реальных клиентов
-от прежнего поведения. Выбор текста ошибки или политики Unicode-имён требует
-обоснования; совпадение с Java не делает его единственно правильным.
+Do not port confirmed Java bugs. Preserve the reference, document reproduction and
+correct behavior, add a Rust regression and explicitly record deviation. A correctness
+check failing on Java is reference evidence, not a reason to weaken it, hide failure
+or branch on language. Shared compatibility and defect-regression suites have explicit
+separate boundaries.
 
-Подтверждённые ошибки Java не переносим. Сохраняем исходный эталон, описываем
-воспроизведение и правильное поведение, добавляем регрессию Rust и явно отмечаем
-намеренное отклонение. Если проверка правильного поведения падает на Java, это
-результат проверки эталона, а не основание ослабить assertion, скрыть failure
-или добавить ветку по языку сервера. Общий набор совместимости и дополнительные
-проверки исправленных ошибок имеют явно описанные границы.
+## Covered behavior
 
-## Что зафиксировано
-
-Таблица охватывает реализованный Java/Rust контракт. Новые детали capabilities,
-recipient updates, targeted JSON и CCB1 — в [расширении](p2s-extensions.md).
-
-| Область | Проверки |
+| Area | Checks |
 | --- | --- |
-| HTTP | Health/ping, запрет анонимного доступа, вход и неверный пароль, identity, настройки размера |
-| Права | Отсутствующий/неверный CSRF, запрет пользователю менять чужой пароль; проверяется отсутствие эффекта |
-| P2S JSON | Echo старому клиенту, два входа одного пользователя, изоляция пользователей, Unicode/NUL, пустой payload, default type, metadata |
-| Управление доставкой | No-self-echo, receive limit включая границу и сохранение echo отправителю |
-| STOMP | Части кадров между WebSocket-сообщениями, несколько кадров в сообщении, порядок серии, запрет посторонних destinations |
-| CCB1 | Discovery, opaque binary bytes, исключение sender/legacy/чужого пользователя из бинарной доставки |
-| Сессии HTTP | Logout отзывает один вход; смена пароля и удаление пользователя отзывают все его HTTP-входы; чужие остаются действующими |
-| Сессии WebSocket | Существующие Java-сценарии закрытия сокетов после logout/password change сохранены, дополнены общими legacy-проверками Java/Rust |
-| Тестовый клиент | Парсинг бинарных кадров на каждой границе разделения, CRLF, повторные заголовки, неверные длины |
+| HTTP |Health/ping, anonymous denial, login/wrong password, identity, size settings|
+| Permissions |Missing/invalid CSRF and forbidden account changes, including absence of effects|
+| JSON |Legacy echo, multiple logins, user isolation, Unicode/NUL/empty payload, default type, metadata, targeting|
+| Delivery policy |No-self-echo, inclusive receive limits and echo exemption|
+| STOMP |Versions, escapes, partial/coalesced frames, order, unauthorized destinations, outgoing heartbeat|
+| CCB1/discovery |Ready peers, opaque bytes, no sender/legacy/foreign-user binary delivery, envelopes/limits|
+| HTTP sessions |One-login logout; all-login password/delete revoke; unrelated users survive|
+| WebSockets |Logout/password/delete and pre-CONNECT/open-socket revocation|
+| Independent client |Binary split boundaries, CRLF, duplicate headers and invalid lengths|
 
-Для положительных ожиданий используются ограниченные deadlines. Готовность
-подписки в расширенных fixtures подтверждается recipient updates; явный legacy
-fixture не запрашивает updates и использует наблюдаемый обмен clipboard probe. Отсутствие доставки проверяется в течение 0.5 s
-после подтверждённой положительной доставки. Это ограниченное временное
-наблюдение, не доказательство отсутствия любой запоздалой доставки.
+Positive expectations use deadlines. Extended fixtures confirm readiness by recipient
+updates; legacy fixtures use clipboard probes without opting into updates. Negative
+delivery windows are0.5s after positive confirmation, not proof of eternal silence.
+A forbidden destination need not produce Java ERROR/close; require no unauthorized access.
 
-## Воспроизведение HTTP-поднабора
+## Historical HTTP evidence
 
 ```sh
 .venv/bin/python tools/run_reference.py --http-only
 .venv/bin/python tools/run_rust.py --http-only
 ```
 
-Оба runner запускают `tests/contract -m http`. Новый набор проверяет HTML/CSRF,
-rotation cookie, header/form transports, logout, отзыв всех HTTP-входов, права,
-создание/удаление пользователей, disabled/case-sensitive login и отсутствие
-побочного эффекта при отказе. Исходный прогон до review: Java: **40 passed, 11 deselected**, отчёт
-`reports/java-80zudbfu/java.xml` от 5 декабря, включая browser-session cookie.
-Rust: **40 passed, 11 deselected**,
-`reports/rust-http-7qalfe4j/rust.xml`, чистый shutdown. Остальные проверки
-и границы описаны в [http-auth.md](http-auth.md). После независимого review
-добавлены 11 общих случаев: form semantics, null credentials и Unicode names.
-Повторно Java и Rust прошли **51/51**, без skips; результаты и исправления —
-[в отчёте review](http-auth-review.md).
+Both select tests/contract -m http. Before review on 2026-12-05, each passed40 cases,
+11 deselected (Java reports/java-80zudbfu/java.xml; Rust reports/rust-http-7qalfe4j/rust.xml).
+After form/null/Unicode review additions, both passed51/51 without skips; see
+[HTTP review](http-auth-review.md). Newer counts belong to their own reports.
 
-## Границы первого набора
+## Intentional deviations and limits
 
-Текущий legacy-набор проверяет явное согласование 1.0/1.1/1.2, escapes,
-frame boundaries и outgoing heartbeat. Java молчит при отсутствии accept-version
-и при неподдержанной версии; отдельные regressions сохраняют правильные assertions
-(fallback 1.0 и ERROR+close для CONNECT/STOMP), без xfail/skip/веток по языку.
-Ещё три регрессии проверяют literal CR в headers 1.0/1.1 и игнорируемое тело
-SUBSCRIBE 1.0: Java их отклоняет, Rust сохраняет правильное поведение.
-Rust проходит все шесть регрессий; подробности — в отчёте review.
+Legacy review recorded six regressions passing Rust/failing Java: missing-version
+fallback1.0, unsupported-version ERROR/close through CONNECT and STOMP, internal
+literal CR in1.0/1.1 and ignored SUBSCRIBE1.0 body. Extended review adds readiness
+and UTF-8 CCB1 boundary corrections; see [P2S review](p2s-review.md).
 
-Это начальный контракт, не полное покрытие API. Пока не проверяются P2P/WebRTC,
-персистентные сессии и рестарт, внешний брокер, CAPTCHA/регистрация, полная
-матрица админских операций, полный reconnect/E2E, расширенная нагрузка, TLS/reverse proxy, штатные мобильные/desktop-клиенты.
-Шифрование здесь не реализуется: серверный контракт проверяет сохранность
-непрозрачных bytes; совместимость клиентского шифрования требует отдельного E2E.
+Rust rejects registration/bootstrap names altered by login's edge U+0000..U+0020
+trim, because Java can create such accounts but cannot log into them. Router/backend
+regressions separately check this intentional fix; [details](http-auth-review.md#java-bugs-are-not-the-contract).
+Selected odd public responses, such as400 Forbidden for a particular admin operation,
+remain intentional compatibility choices. Changes require an explicit contract decision.
 
-Ожидания заданы явно по исходникам и API.md закреплённого commit, а не сняты
-автоматически со всех ответов Java. Cookies, session IDs, timestamps, порядок
-JSON-ключей и версия реализации не сравниваются буквально. Некоторые странности
-существующего публичного контракта сохранены сознательно: например, `400 Forbidden`
-для конкретной административной операции. Решение менять такое поведение должно
-быть отдельным, с изменением теста, а не условием `if java / if rust`.
+Expectations come from pinned API/source and independent requirements, not automated
+snapshotting of every Java response. Cookies/session IDs/timestamps, JSON key order
+and implementation version are normalized rather than compared literally.
 
-В первом прогоне эталон не присылал `ERROR` и не закрывал сокет после запрещённого
-STOMP-направления (отказ был в серверном логе). Поэтому контракт проверяет
-отсутствие доступа к чужой очереди, не навязывая отсутствующий error-response.
+Coverage is not the full API: P2P/WebRTC, durable sessions, external broker,
+CAPTCHA/signup, full admin matrix, TLS/reverse proxy, mobile clients and sustained
+production load remain outside established claims. [Desktop E2E](desktop-e2e.md)
+and [benchmarks](performance.md) cover specified clients/workloads only. Server
+contract tests preserve opaque bytes; only separate E2E can establish client encryption
+interoperability. See [future test strategy](testing-strategy.md).
 
-Источники:
-
-- [API и протоколы закреплённого commit](https://github.com/Sathvik-Rao/ClipCascade/blob/2f027d88b2a6b4f77d2b100840072df17343d3d8/ClipCascade_Server/API.md)
-- [pytest: запуск и выбор тестов](https://docs.pytest.org/en/stable/how-to/usage.html)
-- [websocket-client: транспорт и cookies](https://websocket-client.readthedocs.io/en/latest/examples.html)
-
-Известное намеренное отклонение: Rust отклоняет регистрацию/bootstrap имён,
-изменяемых login trim (краевые U+0000..U+0020). Java допускает часть таких имён,
-но созданный аккаунт недоступен для входа. Это воспроизведено на обоих серверах
-до исправления; дополнительные Router/backend-регрессии проверяют правильное
-поведение Rust отдельно от общего набора. Подробности —
-[уточнение review](http-auth-review.md#уточнение-ошибки-java-не-являются-контрактом).
+Sources: [pinned API](https://github.com/Sathvik-Rao/ClipCascade/blob/2f027d88b2a6b4f77d2b100840072df17343d3d8/ClipCascade_Server/API.md),
+[pytest selection](https://docs.pytest.org/en/stable/how-to/usage.html),
+[websocket-client](https://websocket-client.readthedocs.io/en/latest/examples.html).

@@ -1,0 +1,41 @@
+{
+  "reference": {
+    "repository": "https://github.com/Sathvik-Rao/ClipCascade",
+    "release": "v3.5.1",
+    "url": "https://github.com/Sathvik-Rao/ClipCascade/releases/download/v3.5.1/ClipCascade-Server-JRE_21.jar",
+    "sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+    "note": "Release artifact tested directly; this is not a claim of a reproducible build from source.",
+    "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+    "artifact": "ClipCascade-Server-v3.5.1.jar"
+  },
+  "jar_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+  "rust_binary_sha256": "fa2da61d639ae8b8da044c458363db462f33a94890e36597e33dda961758e928",
+  "cargo_lock_sha256": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+  "runner_sha256": "1d7fe96a6b7addc921e1eba23ab35f43b827fc7d6be2d12d1eba80d389b06077",
+  "source_commit": "b93bdab2a796bf94e72a42e85dfcd5de25b70aff",
+  "server_tree": "2758601ea63e9425c4992636c632bccf6d2f2d8c",
+  "server_diff": "",
+  "java": "openjdk version \"25.0.2\" 2026-01-20\nOpenJDK Runtime Environment Homebrew (build 25.0.2)\nOpenJDK 64-Bit Server VM Homebrew (build 25.0.2, mixed mode, sharing)",
+  "java_defaults": "-XX:-AOTInvokeDynamicLinking -XX:-AOTRecordTraining -XX:-AOTReplayTraining -XX:ConcGCThreads=2 -XX:G1ConcRefinementThreads=9 -XX:InitialHeapSize=402653184 -XX:MarkStackSize=4194304 -XX:MaxHeapSize=6442450944 -XX:MinHeapSize=6815736 -XX:+PrintCommandLineFlags -XX:ReservedCodeCacheSize=251658240 -XX:+SegmentedCodeCache -XX:+UseCompressedOops -XX:+UseG1GC \nopenjdk version \"25.0.2\" 2026-01-20\nOpenJDK Runtime Environment Homebrew (build 25.0.2)\nOpenJDK 64-Bit Server VM Homebrew (build 25.0.2, mixed mode, sharing)",
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+  "python": "3.9.6 (default, Apr 30 2025, 02:07:17) \n[Clang 17.0.0 (clang-1700.0.13.5)]",
+  "dependencies": "certifi==2026.11.20\ncharset-normalizer==3.5.3\nexceptiongroup==1.3.2\nidna==3.20\niniconfig==2.1.0\npackaging==26.3\npluggy==1.6.0\nPygments==2.21.0\npytest==8.4.2\nrequests==2.32.5\ntomli==2.5.0\ntyping_extensions==4.16.0\nurllib3==2.6.3\nwebsocket-client==1.8.0\nwsaccel==0.6.7",
+  "environment": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      2.9287109375,
+      2.53369140625,
+      2.64306640625
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=21233763)\t97%; charging; 0:25 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  "pilot": false,
+  "repeats": 3,
+  "build_command": "cargo build --release --workspace --locked --offline",
+  "RUSTFLAGS": "",
+  "timestamp_unix": 1796781061.0946171
+}

@@ -1,0 +1,54 @@
+{
+  "implementation": "rust",
+  "repeat": 2,
+  "environment_before": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      1.86083984375,
+      2.40185546875,
+      2.6337890625
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=21233763)\t99%; finishing charge; 0:19 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  "settings": {
+    "CLIPCASCADE_BIND": "127.0.0.1:50701",
+    "CLIPCASCADE_BOOTSTRAP_USERNAME": "admin",
+    "CLIPCASCADE_MAX_MESSAGE_SIZE_MIB": "1",
+    "CLIPCASCADE_COOKIE_SECURE": "false"
+  },
+  "health_s": 0.02845600002910942,
+  "ready_usage": {
+    "cpu_s": 0.022567375,
+    "rss_bytes": 26148864,
+    "footprint_bytes": 22085968
+  },
+  "generator_exit_code": 0,
+  "final_usage": {
+    "cpu_s": 9.75872625,
+    "rss_bytes": 114147328,
+    "footprint_bytes": 25690664
+  },
+  "server_stopped": true,
+  "server_exit_code": 0,
+  "forced_kill": false,
+  "shutdown_clean": true,
+  "stdout_log_bytes": 68,
+  "file_log_bytes": 0,
+  "environment_after": {
+    "platform": "macOS-15.3-arm64-arm-64bit",
+    "architecture": "arm64",
+    "logical_cpus": 10,
+    "loadavg": [
+      1.96630859375,
+      2.0732421875,
+      2.40478515625
+    ],
+    "hardware": "hw.model: Mac16,12\nhw.memsize: 25769803776\nhw.physicalcpu: 10\nhw.logicalcpu: 10",
+    "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=21233763)\t99%; finishing charge; 0:16 remaining present: true",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  }
+}

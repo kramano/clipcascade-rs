@@ -1,6 +1,6 @@
 //! Stateful tests use an independent map/set model, never the production
 //! selector, its spec predicates, or a second copy of the vector transitions.
-use clipcascade_server::state::*;
+use clipcascade_rs::state::*;
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 

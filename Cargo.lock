@@ -293,7 +293,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "clipcascade-server"
+name = "clipcascade-rs"
 version = "0.1.0"
 dependencies = [
  "argon2",

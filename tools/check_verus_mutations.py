@@ -20,7 +20,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tools/verify_verus.py"
 
-WITNESS = '''use clipcascade_server::recipients::*;
+WITNESS = '''use clipcascade_rs::recipients::*;
 #[test]
 fn mutation_really_changes_delivery() {
     let publish = LegacyPublish {
@@ -91,7 +91,7 @@ def main():
                 WITNESS.replace("USER", user).replace("EXPECTED", expected))
             runtime, runtime_info = run(
                 ["cargo", "test", "--manifest-path", str(checkout / "Cargo.toml"),
-                 "--locked", "--offline", "-p", "clipcascade-server", "--test", "mutation_witness"],
+                 "--locked", "--offline", "-p", "clipcascade-rs", "--test", "mutation_witness"],
                 report / f"{name}-runtime.log", env)
             if runtime.returncode != 0:
                 raise SystemExit(f"Mutant did not compile/demonstrate its wrong behavior: {name}; {report}")

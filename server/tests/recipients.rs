@@ -1,6 +1,6 @@
 //! Tests of the real Rust body. Expected recipients come from explicit examples
 //! or construction labels, never from the implementation's `eligible` predicate.
-use clipcascade_server::recipients::{ConnectionSnapshot, LegacyPublish, select_legacy_recipients};
+use clipcascade_rs::recipients::{ConnectionSnapshot, LegacyPublish, select_legacy_recipients};
 use proptest::prelude::*;
 use std::collections::HashSet;
 

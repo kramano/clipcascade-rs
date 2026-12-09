@@ -1,121 +1,99 @@
-# Capabilities, recipient updates и адресная доставка P2S
+# Capabilities, recipient updates and targeted P2S delivery
 
-Контракт этапа зафиксирован до реализации 5 декабря 2026. Реализация и
-фактические проверки описаны в [отчёте этапа](p2s-validation.md); wire-контракт
-ниже отделён от результатов проверок.
+Contract recorded before implementation on 2026-12-05; [validation](p2s-validation.md)
+records executed checks separately. Sources: pinned Java P2SDeliveryService,
+BinaryClipboardController, STOMP configuration, mobile RelayRecipients.js/BinaryProtocol.js
+and desktop relay code. Source and release-JAR pins are independent.
 
-Источник: закреплённый commit в `reference/java/manifest.json`, Java
-`P2SDeliveryService`, `BinaryClipboardController`, STOMP конфигурация;
-мобильные `RelayRecipients.js`, `BinaryProtocol.js` и desktop relay-клиент.
-Java release JAR закреплён отдельно от исходников.
+## Capability declaration and readiness
 
-## Объявление возможностей и готовность
+CONNECT/STOMP uses the first native-header value. Names/values are case-sensitive:
 
-В CONNECT/STOMP читается первое значение каждого native header, согласно
-существующему STOMP codec. Имена и значения чувствительны к регистру:
-
-| Header | Включающее значение | Default и прочие значения |
+| Header | Enabling value | Default/other values |
 | --- | --- | --- |
-| `x-clipcascade-binary` | `ccb1` | binary=false |
-| `x-clipcascade-recipient-updates` | `1` | updates=false |
-| `x-clipcascade-no-self-echo` | `true` | echo включён |
-| `x-clipcascade-receive-limit` | 1–16 ASCII цифр, число 0..2^53−1 | без ограничения; `unlimited` также без ограничения |
+| x-clipcascade-binary |ccb1|binary=false|
+| x-clipcascade-recipient-updates |1|updates=false|
+| x-clipcascade-no-self-echo |true|echo enabled|
+| x-clipcascade-receive-limit |1–16 ASCII digits,0..2^53−1|unlimited; literal unlimited also means no finite limit|
 
-Capabilities фиксируются на подключение. Поддерживаются версии STOMP 1.0/1.1/1.2
-с прежними правилами framing, escapes, duplicate headers и negotiation.
-Неизвестный capability не добавляет прав. Объявление binary не означает готовность:
-получатель должен иметь активную `/user/queue/cliptext` подписку текущего
-поколения и действующий вход. Отправка не требует собственной подписки.
-Внешняя identity обозначает одно подключение, а не пользователя или HTTP-вход;
-после reconnect она не переиспользуется.
+Capabilities are immutable per connection. Existing STOMP1.0/1.1/1.2 rules remain.
+Unknown capability gives no permissions. Binary declaration is not readiness:
+receivers need a valid login and active current-generation clipboard subscription.
+Sending does not require the sender's own subscription. External identity denotes
+one connection, not a user/login, and is not reused after reconnect.
 
-## Discovery и updates
+## Discovery and updates
 
-Авторизованный GET `/clipbinary/recipients`, `Cache-Control: no-store`, возвращает
-`{"format":"ccb1","recipients":[{"id":"…","binary":true}]}`. Список содержит
-только готовые подключения текущего пользователя, включая собственные.
-Порядок не является частью wire-контракта. Binary=false допустим у готового
-legacy-получателя. Snapshot не является разрешением будущей отправки.
+Authenticated GET `/clipbinary/recipients`, Cache-Control:no-store, returns
+`{"format":"ccb1","recipients":[{"id":"…","binary":true}]}`. Only ready connections
+of the authenticated user appear, including own connections. Order is unspecified;
+a ready legacy recipient may have binary=false. A snapshot is not future authorization.
 
-Намеренное отличие: Java HTTP discovery также перечисляет подключённые, но ещё
-не подписанные сессии с binary=false. Java updates их не перечисляют. Rust
-использует одинаковую готовность обоих списков; отдельная регрессия фиксирует
-это отличие, общие проверки не ослабляются.
+Intentional deviation: Java HTTP discovery lists connected but unsubscribed sessions
+as binary=false, whereas its updates omit them. Rust applies the same readiness rule
+to both; a separate regression records this without weakening shared tests.
 
-Updates идут как JSON MESSAGE на ту же clipboard-подписку:
-`{"_cc_control":"relay-recipients","version":1,"epoch":"…","revision":N,
-"format":"ccb1","recipients":[{"id":"…","binary":true}]}`.
-Только подписанные клиенты с явным updates=1 получают их, независимо от binary.
-Epoch различает экземпляры сервера, revision монотонна в пределах epoch.
-Полный снимок формируется после установки/снятия подписки, disconnect/reconnect,
-отзыва входа/пользователя; подключение без подписки не меняет список готовых.
-Номинальный период обновления — 20 секунд при прогрессе owner; пропущенные
-ticks не накапливаются, гарантии реального времени нет. Новая подписка сначала становится
-готовой и только затем получает update. Несколько STOMP-подписок одного
-подключения получают по одному MESSAGE каждая, как у broker reference.
+Updates are JSON MESSAGEs on clipboard subscriptions:
+`{"_cc_control":"relay-recipients","version":1,"epoch":"…","revision":N,"format":"ccb1","recipients":[{"id":"…","binary":true}]}`.
+Only subscribed updates=1 connections receive them, independently of binary capability.
+Epoch distinguishes server instances; revision increases within epoch. Full snapshots
+follow subscription changes, disconnect/reconnect and revocation. An unsubscribed
+connection does not change the ready set. Nominal refresh is20s when owner progresses;
+missed ticks do not accumulate and no real-time bound is claimed. Installation precedes
+first update; each STOMP subscription gets its own MESSAGE.
 
-Изменения сериализованы владельцем Core. Updates и clipboard используют один
-bounded writer и общий учёт сообщений/bytes; revoke использует отдельный close
-сигнал. Перед допуском update повторно проверяются его подписка, авторизация и
-свежесть снимка. Устаревший снимок может быть отброшен в пользу следующего полного
-снимка. Публикация всегда проверяет текущий Core, независимо от известной клиенту
-revision. Уже допущенный sink кадр может прийти после отзыва.
+Owner serializes changes. Updates share bounded writer/message/byte accounting with
+clipboard; revoke uses separate close signaling. Admission rechecks installation,
+authorization and snapshot freshness. Stale snapshots may be discarded for a later
+full snapshot. Publish uses current Core regardless of client-known revision.
+Already admitted frames may arrive after revoke.
 
-## Адресация и разные правила доставки
+## Addressing and policy
 
-`x-clipcascade-recipients` — отдельный STOMP header: 1–256 непустых идентификаторов
-через запятую, каждый `[A-Za-z0-9_-]{1,128}`, общая длина ≤32768 ASCII bytes.
-Повторы не создают дополнительных доставок. Header разрешён отправителю только
-с capability binary=ccb1. CCB1 требует header, JSON без него остаётся legacy.
-Чужие, неизвестные и устаревшие identities не дают доставки. После разрешения
-внешнего ID ядро проверяет полный key/generation, владельца, действующие входы,
-готовность, capability и размер. Async-адаптер не выбирает получателей сам.
+`x-clipcascade-recipients` contains1–256 comma-separated nonempty IDs, each
+`[A-Za-z0-9_-]{1,128}`, total<=32768 ASCII bytes. Duplicates do not duplicate delivery.
+Only binary=ccb1 senders may use it. CCB1 requires it; JSON without it is legacy.
+Foreign/unknown/stale identities confer no access. After ID resolution Core checks
+full generation key, owner, logins, readiness, capabilities and size; adapter does
+not choose recipients independently.
 
-| Вид | Получатели | Echo | Receive limit |
+| Kind | Recipients | Echo | Receive limit |
 | --- | --- | --- | --- |
-| Legacy JSON | готовые подключения пользователя | если !no-self-echo | применяется к другим; не к echo |
-| Targeted JSON | готовые явно перечисленные подключения пользователя; binary у адресата не нужен | только если sender перечислен и !no-self-echo | применяется к другим; не к echo |
-| CCB1 | готовые явно перечисленные binary-подключения пользователя | никогда | включительная граница объявленного размера |
+| Legacy JSON |Ready same-user connections|Unless no-self-echo|Others only; echo exempt|
+| Targeted JSON |Explicit ready same-user connections, including legacy|Sender must be requested and allow echo|Others only; echo exempt|
+| CCB1 |Explicit ready same-user binary connections|Never|Inclusive declared-size comparison|
 
-Targeted JSON сохраняет прежнюю нормализацию JSON envelope и metadata. Размер
-JSON `metadata.contentSizeBytes` активирует limit только для integral 0..2^53−1;
-отсутствующее/невалидное поле означает неизвестный размер, как в legacy.
-Эффект привязан к неизменяемым bytes, message ID, sender/target key и login;
-перед записью проверяются оба конца и конкретная установка STOMP-подписки.
+Targeted JSON preserves legacy envelope normalization. Only integral0..2^53−1
+contentSizeBytes activates size filtering; absent/invalid means unknown. Effects bind
+immutable bytes, message ID, both keys/logins and installation, rechecked before write.
 
-## CCB1 bytes и ограничения
+## CCB1 framing
 
-Тело SEND `/app/clipbinary` требует точного STOMP `content-length` в bytes:
-длина включает весь CCB1 prefix, envelope и opaque payload, но не завершающий
-STOMP NUL. Этот NUL идёт после тела и не заменяет NUL внутри CCB1.
+SEND `/app/clipbinary` requires exact byte content-length covering prefix, envelope
+and payload, excluding final STOMP NUL. Embedded body NUL cannot substitute for it.
 
-Формат тела:
+1. Magic bytes43 43 42 31 (CCB1).
+2. Four-byte big-endian UTF-8 JSON-envelope length.
+3. Envelope<=65536 bytes, wholly within the accepted body.
+4. Remaining opaque payload; empty/NUL/non-UTF-8 allowed.
 
-1. Четыре bytes `43 43 42 31` (`CCB1`).
-2. Четыре bytes big-endian длины UTF-8 JSON envelope.
-3. Envelope длиной не более 65536 bytes, целиком внутри принятого тела.
-4. Оставшиеся bytes — непрозрачный payload; он может быть пустым, содержать NUL
-   и non-UTF-8. Сервер не декодирует clipboard и не шифрует содержимое.
+Envelope must be an object with type exactly text/image/files, encrypted boolean,
+and integral metadata.contentSizeBytes0..2^53−1. Fragmented relay is forbidden
+when metadata.isFragmented has true Jackson asBoolean semantics. Additional fields
+are allowed. Original envelope/payload bytes are relayed unchanged with
+application/octet-stream; no clipboard decoding or server encryption.
 
-Envelope — объект, `type` ровно `text`, `image` или `files`, `encrypted` boolean.
-`metadata.contentSizeBytes` обязателен, integral 0..2^53−1. Fragmented relay
-запрещён (`metadata.isFragmented` с истинным Jackson asBoolean значением).
-Дополнительные поля/metadata разрешены. Envelope и payload пересылаются целиком
-без повторной сериализации с content-type `application/octet-stream`.
+Declared content size describes original client contents, not envelope/payload/wire
+length, and cannot be verified from ciphertext. Separate transport limits bound
+actual bytes (2×configuredMiB,16 MiB hard cap); writer bounds queues. Claimed lengths
+do not cause unbounded allocations. Truncated/overflowing/invalid/oversized frames
+are not delivered. Exactly one UTF-8 JSON object must occupy the declared envelope;
+bytes beyond that boundary are opaque payload.
 
-Длина envelope и STOMP content-length — bytes. Объявленный contentSizeBytes
-обозначает размер исходного содержимого клиента; сервер не может удостоверить
-его по ciphertext и не сравнивает с длиной payload. Receive limit относится к
-этому объявленному размеру. Отдельный транспортный лимит ограничивает фактически
-принятые bytes (2× configured MiB, hard cap 16 MiB), а writer ограничивает очередь.
-Заявленная длина не служит основанием неограниченной аллокации. Неполные,
-переполненные, неверные или слишком большие кадры не доставляются.
+## Evidence boundary
 
-## Проверяемые границы
-
-Core/selector доказываются на реальных телах: допустимость и полнота выбора,
-изоляция, capability/readiness/targets/limits, отсутствие дубликатов,
-поколения и отзыв. Парсинг JSON/CCB1/STOMP, преобразование внешних IDs, часы,
-HTTP-сессии, очереди и async writer проверяются runtime/property/network tests.
-Ни доказательство Core, ни конечное отрицательное сетевое наблюдение не являются
-доказательством всего сервера. Тесты не обещают отозвать bytes после start_send.
+Real Core/selector proofs establish soundness/completeness, isolation, capabilities,
+readiness/targets/limits, uniqueness, generations and revocation. Parsers, external-ID
+translation, clocks, HTTP sessions, queues and writers have separate runtime/property/
+network checks. Neither finite negative observations nor Core proofs establish the
+whole server or recall bytes after start_send.

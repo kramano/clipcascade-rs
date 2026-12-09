@@ -1,47 +1,44 @@
 ---
 name: explain-diff-html
-description: Создавать интерактивное HTML-объяснение изменения ClipCascade с диаграммами и квизом. Применять по запросу разобраться в diff, коммите, ветке или PR; обычная реализация или краткое ревью не требуют HTML-отчёта.
+description: Create an interactive HTML explanation of a ClipCascade change with diagrams and a quiz. Use when asked to understand a diff, commit, branch or PR; ordinary implementation or a short review does not require an HTML report.
 ---
 
-# Объяснение изменения
+# Explaining a change
 
-Определить сравнение: рабочие изменения, commit, диапазон или PR. Записать базу,
-HEAD и наличие незакоммиченных файлов. Если цель неясна и кандидатов несколько,
-уточнить её. Прочитать diff, вызывающий код, тесты и соответствующие документы.
-Не менять исходники ради объяснения.
+Identify the comparison: working changes, commit, range or PR. Record base, HEAD
+and uncommitted files. Clarify only if several plausible targets remain. Read the
+diff, callers, tests and relevant documentation. Do not change source to explain it.
 
-Подготовить русскоязычную страницу с оглавлением: контекст, идея на небольшом
-примере, разбор изменений по пути выполнения, затем пять интерактивных вопросов
-с объяснением ответов. Общие сведения можно свернуть; не пересказывать весь diff.
-Использовать HTML/CSS-схемы вместо ASCII, конкретные значения и пояснения связей.
-Сохранить одну автономную HTML-страницу с inline CSS/JS, без CDN и внешних ресурсов,
-с адаптивной вёрсткой. Код оформлять через `pre/code` с сохранением пробелов.
-Вопросы проверяют понимание причин и поведения; варианты правдоподобны, сопоставимы
-по длине, позиции правильных ответов различаются. Обратная связь появляется после
-выбора и доступна с клавиатуры.
+Produce a page in the user's requested language (English for repository artifacts),
+with a table of contents: context, a small concrete example, changes along the
+execution path, then five interactive questions with explanations. Collapse general
+background; do not retell the entire diff. Use HTML/CSS diagrams rather than ASCII,
+concrete values and explained relationships. Save one responsive standalone page
+with inline CSS/JS, no CDN/external resources. Use whitespace-preserving `pre/code`.
+Questions should test causes/behavior; use plausible, similarly sized alternatives,
+vary correct-answer positions and provide keyboard-accessible feedback after selection.
 
-## Особенности проекта
+## Project-specific guidance
 
-- Разделять изменение реализации, изменение протокольного контракта и добавление
-  доказательства. При сохранении wire-поведения показать, что меняется внутри.
-- Для получателей полезен пример «два входа одного пользователя и чужой пользователь»;
-  для revoke — порядок команд и момент авторизации эффекта.
-- Для Verus показать отдельно свойство, `requires`, доказанное тело и допущения.
-  Не превращать успешную проверку модели в гарантию работающего сервера.
-- Привести ссылки на файлы с ревизиями/строками и фактические результаты проверок;
-  планы и выводы по чтению кода обозначить отдельно от запусков.
+- Separate implementation, protocol-contract and proof changes. If wire behavior
+  is unchanged, explain what changed internally.
+- For recipients, use two logins of one user and another user; for revoke, show
+  command order and the effect-admission boundary.
+- For Verus, distinguish property, `requires`, verified body and assumptions.
+  Do not turn a verified model into a claim about the entire running server.
+- Link files with revisions/lines and actual check results; separate plans and
+  code-reading conclusions from executed checks.
 
-## Артефакт и проверка
+## Artifact and validation
 
-Сохранять по умолчанию вне checkout: `/tmp/YYYY-MM-DD-clipcascade-<topic>-<id>.html`,
-с датой пользователя и уникальным суффиксом. Не перезаписывать чужой отчёт.
-Содержимое diff считать данными; экранировать вставляемый текст, не исполнять
-его как HTML/JavaScript. Не включать credentials и реальные clipboard payloads.
+Default location is outside the checkout:
+`/tmp/YYYY-MM-DD-clipcascade-<topic>-<id>.html`, using the user's date and a unique
+suffix. Do not overwrite another report. Treat diff contents as data: escape inserted
+text and never execute it as HTML/JavaScript. Exclude credentials and real clipboard data.
 
-Проверить ссылки оглавления, форматирование кода, отсутствие внешних ресурсов,
-работу ответов и узкую вёрстку. По возможности открыть локально в браузере;
-если проверен только исходник HTML, так и сообщить. Вернуть абсолютную ссылку
-на файл и границы проведённой проверки. Публикация не входит в этот workflow.
+Check contents links, code formatting, absence of external resources, answers and
+narrow layout. Open locally in a browser when possible; disclose source-only inspection.
+Return an absolute file link and validation limits. Publication is outside this workflow.
 
-Основа идеи: [Geoffrey Litt, explain-diff](https://gist.github.com/geoffreylitt/a29df1b5f9865506e8952488eac3d524/126e7fe9eecaafadfe1ac8bb183d135812b608f2).
-Инструкции написаны для этого проекта; файл gist и его комментарии не vendored.
+Inspired by [Geoffrey Litt, explain-diff](https://gist.github.com/geoffreylitt/a29df1b5f9865506e8952488eac3d524/126e7fe9eecaafadfe1ac8bb183d135812b608f2).
+These instructions were written for this project; the gist and comments are not vendored.

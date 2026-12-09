@@ -1,144 +1,100 @@
-# Результат этапа capabilities / recipient updates / targeted JSON / CCB1
+# Capabilities, updates, targeted JSON and CCB1: stage results
 
-5 декабря 2026, ветка `codex/p2s-targeted-ccb1`, исходная чистая `main`
-`a270a5afb1db95c440bab81888bb1fe1bc26bec6`. Контракт сохранён до реализации
-коммитом `210c831`. Последующие локальные коммиты отделяют Core/proofs,
-сетевую интеграцию, общий контракт и отчёт. На момент этого отчёта merge/push
-не выполнялись. Последующее [независимое review](p2s-review.md) содержит новые
-проверки и результат локальной интеграции.
+2026-12-05, codex/p2s-targeted-ccb1 from clean main
+`a270a5afb1db95c440bab81888bb1fe1bc26bec6`. Contract-first commit 210c831 preceded
+Core/proof, network, shared-test and report commits. This report preceded merge/push;
+[independent review](p2s-review.md) records later integration and checks.
 
-## Реализованный путь
+## Implemented path
 
-HTTP discovery и STOMP capabilities связаны с действующим login и реальным Core.
-Подписка текущего поколения устанавливает готовность; capability сама её не
-создаёт. Core выбирает получателей адресного JSON и CCB1, а также peers и
-назначения recipient updates. Внешние ID содержат случайный namespace экземпляра
-и непереиспользуемый счётчик соединений. Передача ID не даёт полномочий.
+Discovery/capabilities use valid login and real Core. Current-generation subscription
+establishes readiness; capability alone does not. Core selects targeted JSON/CCB1,
+peers and update destinations. External IDs combine random instance namespace with
+nonreused connection counter; possessing an ID gives no authority.
 
-Targeted JSON сохраняет legacy-получателей и применимые правила echo/limits.
-CCB1 всегда исключает sender, требует binary-capability обеих сторон, явные
-targets и объявленный размер. Codec проверяет bounded envelope, затем сервер
-пересылает исходные bytes целиком. Декодирования clipboard, перекодирования
-payload и серверного шифрования нет. [Полный wire-контракт](p2s-extensions.md).
+Targeted JSON permits legacy recipients with echo/limits. CCB1 excludes sender,
+requires both binary capabilities, explicit targets and declared size. Bounded
+parsing is followed by unchanged byte relay, without clipboard decoding/encryption.
+[Wire contract](p2s-extensions.md).
 
-Updates — полные snapshots только для opt-in подписчиков, после переходов и
-с номинальным периодом 20 секунд при прогрессе owner. В очереди они имеют такие же count/byte reservations, как
-clipboard; устаревшие snapshots отбрасываются при admission. Revision, конкретная
-установка подписки и Core token проверяются повторно. Ticket истекает не позже
-самого раннего срока авторизации любого перечисленного peer.
+Opt-in updates are full snapshots after transitions and nominal20s refresh. They
+share count/byte permits with clipboard. Admission rechecks revision, installation
+and Core token; ticket deadline is no later than the earliest listed peer's authorization.
+All delivery kinds use the same writer/revision gate around synchronous start_send,
+without network waits under gate. Queued frames require fresh admission; admitted
+frames may arrive after revoke.
 
-Все три вида сообщений используют прежний последовательный writer. Доставка
-привязана к immutable bytes, sender/target key и login, типу доставки и
-установке STOMP-подписки. Новое разрешение согласовано с revoke через короткий
-revision gate вокруг `start_send`, без ожидания сети под gate. Уже допущенный
-в sink кадр может дойти после отзыва; queued кадр не получает нового допуска.
+## Shared network results
 
-## Сетевая проверка Java / Rust
+[Detailed report](p2s-network-results.md):198 network cases (51 HTTP+58 legacy+11old
+extended+78new) plus67 harness. Correct-behavior Java regressions are separate.
 
-Финальные результаты полного общего набора приведены в
-[p2s-network-results.md](p2s-network-results.md). Состав: **198 сетевых cases** —
-51 HTTP, 58 legacy, 11 прежних расширенных и 78 новых; плюс 67 harness.
-Assertions одинаковы на обеих реализациях. Отдельные правильные регрессии
-нарушений Java в `all` не входят и не прячутся как skip/xfail.
-
-| Команда | Результат | Отчёт |
+| Run | Result | Local report |
 | --- | --- | --- |
-| `.venv/bin/python tools/run_reference.py --suite all` | 265 passed, 0 skips, exit 0, 264.15 s | `reports/java-whasqeb5/java.xml` |
-| `.venv/bin/python tools/run_rust.py --suite all` | 265 passed, 0 skips, exit 0, 248.84 s | `reports/rust-all-h3241en1/rust.xml` |
-| `.venv/bin/python tools/run_rust.py --suite regressions` | 10 passed, 0 skips, exit 0 | `reports/rust-regressions-9yacm9rs/rust.xml` |
-| `.venv/bin/python tools/run_reference.py --suite regressions` | 10 ожидаемых failures, exit 1; дефекты воспроизведены | `reports/java-q1h5vmer/java.xml` |
+| Java all |265 passed,0 skips,264.15s, exit 0|reports/java-whasqeb5/java.xml|
+| Rust all |265 passed,0 skips,248.84s, exit 0|reports/rust-all-h3241en1/rust.xml|
+| Rust regressions |10 passed, exit 0|reports/rust-regressions-9yacm9rs/rust.xml|
+| Java regressions |10expected failures, exit 1|reports/java-q1h5vmer/java.xml|
 
-Полный runner сохраняет JUnit, hash бинарника/JAR, параметры, source HEAD и признак
-незакоммиченных изменений, проверяет readiness, exit codes и skips. После
-расширения набора только timeout полного `all` увеличен с 300 до 600 секунд:
-промежуточный Java-прогон 259 cases занял 267.57 s. Поднаборы сохраняют 300 s.
-Во время финальных прогонов код уже был неизменен; коммиты формировались после
-проверок. Implementation/tests зафиксированы в `8b2904b` (Core `f1b81c6`, сеть
-`bc10b9c`). Результат относится к зафиксированным файлам ветки, а не к одному
-историческому HEAD из metadata dirty-прогона.
+Runners retain JUnit/binary or JAR hashes/settings/HEAD/dirty flag and verify lifecycle.
+Only all timeout increased300→600s after measured267.57s intermediate run. Code was
+stable during final checks, with commits afterward: implementation/tests8b2904b,
+Coref1b81c6, networkbc10b9c. Evidence corresponds to file hashes, not merely the
+historical HEAD in dirty-run metadata.
 
-## Runtime, качество и lifecycle
+## Runtime, quality and lifecycle
 
-| Команда | Реальный результат |
-| --- | --- |
-| `cargo check --workspace --locked` | exit 0 |
-| `cargo build --workspace --locked` | exit 0 |
-| `cargo fmt --all -- --check` | exit 0 |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0, без подавлений |
-| `cargo test --workspace --locked` | **114 passed**: 90 binary, 13 legacy selector, 7 state, 4 extensions; 0 ignored |
-| `.venv/bin/python -m pytest tests/harness -q` | **67 passed** |
-| `.venv/bin/python tools/check_http_lifecycle.py` | **6 passed**, в том числе активные/pre-CONNECT сокеты и зависший HTTP body |
-| `node tools/check_login_asset.cjs` | **3 независимых SHA3-вектора** |
-| `git diff --check` | exit 0 |
+Cargo check/build/fmt/Clippy(-D warnings)/diff-check exited0. Workspace tests:
+114 passed (90 binary,13 selector,7 state,4extensions), none ignored. Harness67,
+lifecycle6 (including active/pre-CONNECT shutdown and stalled HTTP body), independent
+SHA3 vectors3. Logs/source hashes: `reports/p2s-extension-validation/summary.json`.
 
-Логи и сводка с hash исходников сохранены в
-`reports/p2s-extension-validation/summary.json` и соседних `.log` файлах. Два CCB1 proptest по 512
-случаев проверяют произвольные bytes/объявленные длины и независимо сериализованные
-envelopes с произвольным payload. Кроме roundtrip используются константный вектор
-штатного desktop-клиента, отдельные ожидания размеров/границ, точные ошибки и
-общие Java/Rust сетевые fixtures. Сериализатор CCB1 серверу не нужен: валидные
-входящие bytes не меняются.
+Two CCB1 properties use512 cases each for arbitrary bytes/claimed lengths and
+independently serialized envelopes/payloads. A stock desktop constant vector,
+boundary/error assertions and shared network fixtures supplement round trips;
+server needs no CCB1 encoder because it preserves bytes.
 
-Новая независимая модель Core проверяет 192 последовательности по 1–99 команд
-с сохранёнными snapshots/effects, capabilities, подписками, адресацией,
-поколениями и отзывом. Она вычисляет множества адресатов через собственные
-maps/sets, не вызывает production selectors для ожиданий.
+The independent extension model runs192 sequences of1–99 commands with saved
+snapshots/effects, capabilities, subscriptions, targeting, generations and revoke.
+Twelve controlled writer tests cover both new kinds, queued/in-flight frames,
+logout/password/delete, resubscribe, stale snapshots, multiple logins, overflow,
+cancel and shutdown. Sink/channel barriers control order; TTL uses paused time.
+Removing minimum-peer-deadline check broke the expiry regression in
+`reports/writer-expiry-mutation-5m5d06dh/`.
 
-Двенадцать управляемых writer-тестов проверяют обе новые доставки: queued и
-in-flight, logout/password/delete, unsubscribe/resubscribe, устаревшие snapshots,
-несколько входов, byte/count overflow, отмену task и shutdown. Барьеры задаются
-состоянием Sink и сообщениями каналов; TTL — paused time. Случайные sleeps не
-служат доказательством порядка. Изолированное удаление min-peer-deadline проверки
-действительно нарушает TTL-регрессию: `reports/writer-expiry-mutation-5m5d06dh/`.
+Early network failures exposed resolver mismatch with namespace IDs and an unnecessary
+update on unsubscribed CONNECT; final full runs verified fixes. Only recipient-header
+line limit grew8 KiB→32768 bytes to match the contract. Oversized transport can close
+before client send completes; tests require rejection/no delivery/other-client survival.
 
-Первые сетевые прогоны обнаружили несовпадение resolver с новым namespace ID и
-лишний update при CONNECT без подписки; исправления проверены последующим полным
-прогоном. Отдельно установленная необходимость расширила только строку
-`x-clipcascade-recipients` с прежних 8 KiB до контрактного значения 32768 bytes;
-остальные header/transport limits сохранены. Невалидный oversized transport
-может быть закрыт до окончания клиентского send; общая проверка требует отказа,
-отсутствия доставки и работоспособности другого клиента.
+## Verus and negative controls
 
-## Verus и отрицательные контроли
+Pinned Rust 1.100.0/Verus 0.2026.11.29.f823b28 on aarch64-apple-darwin:
+93 verified,0 errors with --no-cheating and shared executable bodies.
 
-`python3 tools/verify_verus.py`: **93 verified, 0 errors** на закреплённых
-Verus `0.2026.11.29.f823b28`, Rust 1.100.0 и `aarch64-apple-darwin`.
-`--no-cheating` включён. Реальные тела `state.rs`, `recipients.rs`, `routing.rs`
-используются и Cargo, и Verus.
-
-| Runner | Результат | Отчёт |
+| Runner | Result | Report |
 | --- | --- | --- |
-| `python3 tools/check_verus_mutations.py` | **2/2** | `reports/verus-mutations-g2um7db1/summary.json` |
-| `python3 tools/check_state_mutations.py` | **5/5** | `reports/state-mutations-8eip0554/summary.json` |
-| `python3 tools/check_extended_mutations.py` | **13/13** | `reports/extended-mutations-3qfkgadm/summary.json` |
+| check_verus_mutations.py |2/2|reports/verus-mutations-g2um7db1/summary.json|
+| check_state_mutations.py |5/5|reports/state-mutations-8eip0554/summary.json|
+| check_extended_mutations.py |13/13|reports/extended-mutations-3qfkgadm/summary.json|
 
-У каждого нового mutant runtime witness завершился exit 0, а нужное proof
-obligation отклонено: **92 verified, 1 error**, exit 1. Ошибки компиляции,
-timeouts или провалы постороннего обязательства не засчитывались. Production
-proof sources проверены на неизменность.
+Each new witness exited0; intended obligation failed with 92 verified/1 error, exit 1.
+Compilation/timeouts/unrelated failures do not count; source hashes remained unchanged.
+[Properties](p2s-verification.md) include selection soundness/completeness, isolation,
+capabilities/readiness/full-generation targets/limits/uniqueness, invariants and
+currentness. Core ensures snapshot uniqueness; adapter binds bytes to exact
+SubscriptionId and snapshot revision/deadline.
 
-Доказаны soundness/completeness выбора, изоляция, capabilities/readiness,
-точная принадлежность target с поколением, receive limits, отсутствие дублей,
-сохранение инвариантов и актуальность эффектов после отзыва. Условия уникальности
-снимка обеспечены Core. [Точные свойства и предусловия](p2s-verification.md).
-Core readiness означает наличие текущей подписки; привязка queued bytes к
-конкретному SubscriptionId и snapshot revision/TTL проверяется адаптером.
+## Deviations and limits
 
-## Намеренные отличия и границы
+Six previous STOMP regressions plus ready-only discovery and three malformed CCB1
+cases (trailing JSON, garbage, UTF-16+BOM) intentionally differ from Java; reference
+is unchanged. Parsers/HTTP/SQL/Argon2/clocks/serialization/async writer are tested,
+not formally proved. Negative network window is0.5s; no guaranteed delivery under
+overflow/disconnect or recall of admitted bytes.
 
-Сохранены шесть прежних STOMP-регрессий. Четыре новых — ready-only HTTP discovery
-и отказ CCB1 envelope с trailing JSON, trailing garbage или UTF-16+BOM. Их
-воспроизведение, основания и assertions описаны в
-[сетевом отчёте](p2s-network-results.md). Java reference не изменён.
-
-Proof target не включает парсинг JSON/CCB1/STOMP, HTTP/SQL/Argon2, часы,
-сериализацию snapshots и async writer. Они проверены тестами, а не объявлены
-формально доказанными. Отрицательная сеть наблюдается конечным deadline 0.5 s.
-Не обещается доставка при overflow/disconnect или отзыв уже принятых sink bytes.
-
-Лимиты прежние: 1024 sockets на процесс, 64 на пользователя, 64 активных подписки
-на соединение; очереди 64/256/4096 сообщений и 4/16/64 MiB на connection/user/
-process. Reservations удерживаются через flush. Эти бюджеты не являются общим
-RSS-бюджетом; история Core остаётся append-only. P2P, persistent sessions,
-полный штатный клиентский E2E, benchmarks и production readiness не входят в
-этап. Следующий этап не запускался.
+Limits:1024process/64user sockets,64 subscriptions/socket; queue messages64/256/4096
+and bytes4/16/64 MiB per connection/user/process, held through flush. These are not
+RSS limits; history is append-only. P2P, durable sessions, stock-client full E2E,
+benchmarks and production readiness were outside this stage; later reports have
+separate scope/evidence.

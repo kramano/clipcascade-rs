@@ -1,137 +1,93 @@
-# Верификация синхронного ядра
+# Verification of the synchronous core
 
-Актуальное расширение 5 декабря: [targeted JSON/CCB1 и discovery](p2s-verification.md).
-Ниже сохранены свойства и результаты исходного legacy-этапа. Расширение добавляет
-новые реальные тела и свойства, не меняя доверенную границу HTTP/async/codec.
+The original legacy selector/Core were checked on 2026-12-04. The December5
+[targeted JSON/CCB1/discovery extension](p2s-verification.md) added real bodies and
+properties without extending proof claims to HTTP/async/codecs. Cargo and Verus
+use the same `recipients.rs`, `routing.rs` and `state.rs` in `clipcascade-rs`.
+HTTP/auth and network modules call that library but are tested separately.
+Kani, TLA+/TLC and Loom have not been run.
 
-4 декабря 2026 проверены выбор получателей legacy JSON P2S и владеющее состоянием
-ядро `Core`. `server/src/recipients.rs` и `server/src/state.rs` входят в библиотеку
-`clipcascade-server`: Cargo и Verus используют одни исполняемые тела.
-5 декабря добавлен HTTP/auth-бинарник, использующий эту библиотеку без изменения
-тел ядра. Async-инфраструктура находится вне proof target: её проверяют
-runtime-тесты и общий HTTP-контракт, см. [http-auth.md](http-auth.md).
-STOMP/legacy-сервер теперь реализован в бинарном слое, вне proof target;
-[сетевые/async-проверки](legacy-websocket-results.md) не расширяют доказательства Core. Kani, TLA+/TLC и Loom не запускались.
+## Selector contract
 
-## Контракт selector
+The [legacy snapshot contract](legacy-recipient-selection.md) excludes targeted
+headers. Independent `eligible` specifies user ownership, both valid logins,
+subscription, echo/opt-out and receive limit. With no `requires`,
+select_legacy_recipients proves soundness, completeness, result length<=input and
+no duplicates conditional on unique input IDs. Duplicate-input soundness is
+existential. Empty/revoked cases and full u64 domain are accepted; wire safe-integer
+normalization belongs to the adapter. Prefix-loop invariants impose no artificial
+connection-count bound. Snapshot order is runtime-tested, not a separate proved postcondition.
 
-Область — legacy JSON broadcast без `x-clipcascade-recipients`. Правила Java,
-нормализация полей и контракт снимка описаны в
-[legacy-recipient-selection.md](legacy-recipient-selection.md).
-`eligible` независимо от алгоритма определяет допустимость адресата: пользователь,
-действительность обоих входов, подписка, echo/opt-out и receive limit.
+## State contracts
 
-`select_legacy_recipients` принимает произвольный срез без `requires` и доказывает:
+See [commands/trust boundary](legacy-state-core.md). Core fields are private;
+new/default establish well_formed, and all covered mutating methods preserve it.
+Safe external Rust cannot fabricate tables around these methods. The invariant
+connects unique auth events, nonreused table indices, matching connection/login
+ownership, open=>valid login, subscriptions to existing/nonfuture generations and
+unique (ConnectionKey, SubscriptionId). Historical active alone never implies readiness.
 
-- soundness: каждому выбранному ID соответствует допустимая запись снимка;
-- completeness: каждая допустимая запись представлена в результате;
-- отсутствие повторов при уникальности ID входного снимка;
-- длина результата не больше длины входа.
-
-Повторяющиеся IDs не отвергаются: soundness имеет existential-смысл, а отсутствие
-дублей условно. Пустой набор, недействующие входы и весь диапазон `u64` допускаются.
-Нормализация JSON integers до `0..2^53-1` относится к будущему адаптеру.
-Доказательство цикла использует обработанный префикс, без малого ограничения
-количества соединений. Порядок снимка проверен runtime-тестами, но не сформулирован
-как отдельное постусловие selector.
-
-## Контракт состояния и доказанные переходы
-
-Команды, семантика повторов, типы, auth-граница и Java-источники описаны в
-[legacy-state-core.md](legacy-state-core.md). `Core` имеет закрытые таблицы и
-публичные представления только для чтения. Начальное состояние создают `new` и `default`;
-все семь изменяющих методов требуют и сохраняют `well_formed`.
-Обычный безопасный Rust не позволяет внешнему коду сконструировать произвольные
-таблицы в обход этих методов.
-
-Инвариант связывает реальное представление:
-
-- auth events уникальны среди входов; IDs входов и соединений — непереиспользуемые
-  индексы таблиц;
-- соединение ссылается на существующий вход того же пользователя, а открытое
-  соединение — на действующий вход;
-- запись подписки ссылается на существующий слот и не на будущее поколение;
-  пара `(ConnectionKey, SubscriptionId)` уникальна;
-- историческое поле `active` само по себе не разрешает доставку. Эффективная
-  готовность требует точного открытого поколения и действующего входа.
-
-| Исполняемая функция | Доказанное постусловие помимо сохранения инварианта |
+| Executable function | Proved behavior beyond invariant preservation |
 | --- | --- |
-| `new`, `default` | Пустые таблицы удовлетворяют инварианту; `Default` вызывает проверенный `new` |
-| `register_login` | При Applied добавлена точная запись нового действующего входа; старые записи не меняются; возвращённый ID связан с данным user/event; replay не восстанавливает отозванный вход |
-| `connect` | Applied создаёт live key нужного login; владелец существующего слота неизменен, поколения не убывают; старое/равное поколение не меняет состояние; неуспешный результат не меняет состояние |
-| `subscribe` | Applied даёт готовую подписку; не-live key и неуспешный результат не меняют состояние |
-| `unsubscribe` | Все записи нужного key/ID становятся inactive при live key; чужие подписки сохранены; не-live key не меняет состояние |
-| `disconnect` | Applied делает точный key не-live; остальные слоты сохранены; устаревший key не меняет состояние |
-| `revoke_login` | Вход становится invalid, остальные входы/чужие соединения сохранены; идентичности и поколения остаются прежними |
-| `revoke_user` | Все входы данного пользователя invalid; чужие входы/соединения, identities и generations сохранены |
-| `snapshot` | Каждый элемент в точности соответствует авторитетному состоянию, охвачены все слоты, IDs уникальны |
-| `publish` | Вызывает проверенный selector; все Deliver допустимы, каждый допустимый адресат присутствует, повторов адресатов нет; message/size/sender сохранены; не-live отправитель даёт пустой результат |
-| `delivery_is_current` | Результат эквивалентен `deliverable`: оба точных live key, правильные login IDs, пользователь, подписка и политика legacy |
-| `ConnectionKey::successor` | Следующее поколение строго на единицу больше; на `u64::MAX` возвращается None |
+| new/default | Empty well-formed state; Default calls verified new |
+| register_login | Exact fresh valid entry on Applied; old entries unchanged; returned user/event match; replay cannot undo revoke |
+| connect | Applied gives requested live login/key; immutable ownership, nondecreasing generation; stale/equal/failure leaves state unchanged |
+| subscribe | Applied establishes readiness; nonlive/failure does not mutate |
+| unsubscribe | Matching live key/ID becomes inactive; unrelated subscriptions preserved; nonlive no-op |
+| disconnect | Exact key becomes nonlive; other slots preserved; stale no-op |
+| revoke_login | Login invalid; foreign logins/connections, identities/generations preserved |
+| revoke_user | All target-user logins invalid; foreign state/identities/generations preserved |
+| snapshot | Authoritative entries, complete original registry and unique IDs; current indexing is described in user-routing.md |
+| publish | Calls verified selector; sound/complete unique recipients; message/size/sender preserved; nonlive sender yields no effects |
+| delivery_is_current | Exactly equivalent to deliverable for both keys/logins, ownership, readiness and policy |
+| ConnectionKey::successor | Generation increases by exactly1; None at u64::MAX |
 
-Отзыв следует рассматривать в композиции: invalid-вход не допускает live
-соединения по инварианту; connect сохраняет записи входов и требует live-результат;
-publish и проверка эффекта требуют live обеих сторон. Регистрация не меняет старые
-входы, поэтому replay отозванного auth event не может снять отзыв. Новый event
-разрешён только по предположению новой успешной аутентификации.
+Revocation composes with open=>valid, preserved login records and publish/currentness
+requiring live endpoints. Replayed auth cannot revive an old login; fresh events
+rely on trusted fresh authentication. Induction covers arbitrary finite command
+sequences, not bounded model checking. Index exhaustion at usize::MAX refuses
+insertion; the arithmetic is proved without allocating impossible tables. Maximal
+generation is runtime-tested.
 
-Индукция по сохранению инварианта охватывает произвольную конечную последовательность
-этих переходов. Это не bounded model checking с небольшим числом клиентов.
-ID не оборачиваются: вставка при длине `usize::MAX` отклоняется. Такая граница
-доказана арифметически; runtime-тест не выделяет невозможный объём памяти.
-Максимальное поколение реально проверено тестом.
+Exact Close sets/uniqueness and Status results also have an independent runtime
+model. Formal postconditions do not claim Close completeness/execution, eventual
+close or exactly-once. Identity-history compaction is future work.
 
-Точные наборы и отсутствие дубликатов `Close`, результаты `Status`
-дополнительно проверяются независимой runtime-моделью; сравнение наборов
-эффектов не навязывает их порядок. Формальные
-постусловия не заявляют полноту/исполнение `Close`, eventual close или exactly-once.
-Подписки и входы хранят историю; её ограничение и сборка — будущая задача бюджетов.
+## Shared bodies, pins and trusted base
 
-## Одно тело, версии и доверенная база
+`verus!` erases spec/proof/ghost for Cargo, without alternative cfg-selected bodies.
+Target functions have no external_body, axioms or assume; the runner uses
+`--no-cheating`. Structural relates enum/newtype comparisons to logical equality;
+private spec views preserve field privacy. Mutable postconditions use final(self).
 
-Макрос `verus!` удаляет spec/proof/ghost-части для Cargo. Исполняемые тела не
-дублируются и не выбираются через conditional compilation. У целевых функций
-нет `external_body`, аксиом или `assume`; runner включает `--no-cheating`.
-`Structural` связывает обычное сравнение enum/newtype с логическим равенством.
-Закрытые spec-представления позволяют формулировать публичные контракты,
-сохраняя реальные поля состояния закрытыми. Mutable postconditions используют
-`final(self)` в синтаксисе закреплённого Verus.
-
-| Компонент | Проверенная версия |
+| Component | Recorded version |
 | --- | --- |
-| Verus | `0.2026.11.29.f823b28` |
-| Verus commit | `f823b28ad5034dfc7cd88674241558cf543682e0` |
-| Rust/Cargo | `1.100.0` |
-| vstd Cargo | `=0.0.0-2026-11-29-0413` |
-| Z3 release | `4.16.0` |
-| proptest | `=1.12.0` |
-| Фактически проверенный target | `aarch64-apple-darwin` |
+| Verus |0.2026.11.29.f823b28|
+| Commit |f823b28ad5034dfc7cd88674241558cf543682e0|
+| Rust/Cargo |1.100.0|
+| Cargo vstd |=0.0.0-2026-11-29-0413|
+| Bundled Z3 |4.16.0|
+| proptest |=1.12.0|
+| Historically executed target |aarch64-apple-darwin|
 
-Pins и SHA-256 архивов: `tools/verus-toolchain.json`, `rust-toolchain.toml`,
-Cargo.lock. Другие записанные targets здесь не запускались. Cargo использует
-закреплённый crate vstd, verifier — bundled vstd того же release.
+Pins/checksums are in tools/verus-toolchain.json, rust-toolchain.toml and Cargo.lock.
+Listed additional targets are not automatically tested. Cargo vstd and bundled
+verifier vstd correspond to the same release.
 
-Доверенная база: Verus/frontend/erasure, SMT-решатель, vstd-спецификации Vec,
-срезов, индексов и арифметики, Rust compiler/standard library и аппаратное
-исполнение. OOM/allocator abort не превращаются в гарантированный результат.
-Внешние предположения: проверенные credentials/principal, стабильные auth events,
-сериализация новой аутентификации с отзывом пользователя, корректная привязка
-сокетов/подписок к внутренним IDs, неизменяемый payload за MessageId, отдельный
-namespace при замене экземпляра Core. Ядро не удостоверяет эти факты.
+Trusted base: Verus frontend/erasure, SMT, vstd specifications for collections/indexing/
+arithmetic, Rust compiler/stdlib and hardware execution. OOM/allocator abort is not
+excluded. External assumptions: authenticated identity, stable auth events, auth/revoke
+serialization, correct socket/subscription-ID binding, immutable MessageId body and
+separate namespaces on Core replacement. The adapter must coordinate currentness
+with admission atomically. Clock/expiry, codecs, queues/writers, HTTP and the entire
+wire contract are not proved. Extended routing has its own explicit proofs.
 
-Проверка эффекта и допуск сетевой записи должны быть атомарны относительно
-отзыва на стороне адаптера. Уже переданные транспорту bytes не отзываются.
-Clock/expiry, сетевые очереди/writer, JSON/STOMP-нормализация, CCB1, targeted JSON,
-recipient updates и HTTP/STOMP-совместимость не доказаны.
-
-## Воспроизводимые команды
+## Commands
 
 ```sh
-# Только установка требует сети.
+# Explicit installation requires network; normal verification is offline.
 python3 tools/verify_verus.py --install
 cargo fetch --locked
-
 cargo check --workspace --locked
 cargo build --workspace --locked
 cargo test --workspace --locked
@@ -140,207 +96,106 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
+python3 tools/check_extended_mutations.py
 ```
 
-Runner проверяет version/commit, vstd и Rust pin и запускает библиотеку:
-`verus server/src/lib.rs --crate-type=lib --edition=2024
---target=aarch64-apple-darwin --no-cheating --time`.
-`--source /absolute/path/lib.rs` применяется к изолированным копиям.
-Установка следует закреплённым официальным
-[INSTALL](https://github.com/verus-lang/verus/blob/release/0.2026.11.29.f823b28/INSTALL.md)
-и [Rust toolchain](https://github.com/verus-lang/verus/blob/release/0.2026.11.29.f823b28/rust-toolchain.toml).
+The runner checks installed version/commit and Rust/vstd pins, then invokes
+`verus server/src/lib.rs --crate-type=lib --edition=2024 --target=<pinned-host>
+--no-cheating --time`. `--source /absolute/path/lib.rs` selects an isolated mutation
+copy. Installation follows pinned official [INSTALL](https://github.com/verus-lang/verus/blob/release/0.2026.11.29.f823b28/INSTALL.md)
+and [toolchain](https://github.com/verus-lang/verus/blob/release/0.2026.11.29.f823b28/rust-toolchain.toml).
 
-## Фактический результат 4 декабря 2026
+## Historical results: December4
 
-Подготовительное исправление API selector (`&Vec` → slice) сохранено отдельно
-коммитом `424d44b` поверх `d1bf130`; оно прошло 13 тестов, Verus 6/0 и 2/2 мутации.
-Новое состояние реализовано в отдельной ветке `codex/legacy-state-verus`.
+Selector slice-API preparation424d44b atopd1bf130 passed13 tests, Verus 6/0 and2/2
+mutations. The new state implementation in codex/legacy-state-verus passed
+check/build/fmt/diff-check,20 tests (13 selector+7 state), Verus 65/0, five state and
+two selector mutations. Verus counts include generated functions, not independent
+protocol requirements. State used256 sequences of1–159 commands; four selector
+properties used512 cases each. Test times5.27s/14.48s during parallel mutation
+builds are not benchmarks; peak memory was not measured.
 
-| Проверка нового этапа | Результат |
+`reports/state-mutations-ubgypdlg/summary.json` records commands/hashes/versions/times.
+Baseline 65/0 took4.080s. Each runtime witness exited0, then Verus rejected the
+intended property with 64 verified/1 error and exit 1:
+
+| Mutation | Obligation |
 | --- | --- |
-| `cargo check/build --workspace --locked` | exit 0 |
-| `cargo test --workspace --locked` | exit 0, **20 passed**: 13 selector + 7 state |
-| `cargo fmt --all -- --check`, `git diff --check` | exit 0 |
-| `python3 tools/verify_verus.py` | exit 0, **65 verified, 0 errors** |
-| `python3 tools/check_state_mutations.py` | exit 0, **5/5** |
-| `python3 tools/check_verus_mutations.py` | exit 0, **2/2**, повторно на новой библиотеке |
+| Allow revoked connect |CONNECT_LIVE|
+| Ignore generation |Key-status/live equivalence; stale disconnect closes replacement|
+| Keep login valid on revoke |REVOKE_LOGIN|
+| Forge snapshot user |SNAPSHOT_AUTHORITATIVE|
+| Ignore revoked sender in currentness |delivery_is_current/deliverable equivalence|
 
-65 — счётчик Verus для всей библиотеки, включая автоматически созданные функции;
-он не означает 65 независимых требований протокола. Новый state-набор содержит
-6 сценариев и proptest с 256 последовательностями по 1–159 команд; прежние
-4 selector properties используют по 512 случаев. Модель хранит maps/sets,
-не вызывает selector/spec и после изменений перепроверяет сохранённые Deliver.
-Полный cargo test: selector 5.27 s, state 14.48 s при параллельной мутационной
-сборке; это не benchmark. Ресурсы/peak memory отдельно не измерялись.
+Selector report: `reports/verus-mutations-agglpmdb/summary.json`, same baseline,
+two runtime witnesses and expected proof failures. Compilation errors, timeouts,
+unsupported code and failing baselines do not count; sources are hash-checked after
+isolated mutation. Java/reference/shared tests were unchanged; no Rust network server
+existed at that stage, so core tests were not presented as a network pass.
 
-`reports/state-mutations-ubgypdlg/summary.json` содержит версии, hash исходников,
-команды, статусы, времена и полные логи (reports исключён из Git). Baseline
-проверяет 65/0 за 4.080 s. Каждая из пяти мутаций имеет положительный runtime
-witness (exit 0) и отказ Verus **64 verified, 1 error** (exit 1):
+After merged724804, four Clippy warnings were fixed: verified Default calls new,
+and three unnecessary Delivery clones became copies. State tests use default.
+Retest:20 Rust tests, clean check/build/fmt/Clippy, Verus 66/0 (new Default body),
+7/7 mutations. Reports: `reports/state-mutations-_13qs2ls/summary.json` and
+`reports/verus-mutations-y5s6qnd8/summary.json`. Earlier65/0 remains historical.
 
-| Мутация | Нарушенное обязательство |
+## Historical HTTP integration: December5 before review
+
+Binary auth used the unchanged Core. Runtime tests implemented/check trusted
+identity and auth/register/revoke ordering without adding HTTP/SQL/Tokio to Verus.
+
+| Check | Result |
 | --- | --- |
-| Пропуск запрета connect отозванного входа | `CONNECT_LIVE` |
-| Пропуск проверки поколения | Эквивалентность key-status и live key; stale disconnect закрывает новое подключение |
-| Отзыв оставляет valid=true | `REVOKE_LOGIN` |
-| Подмена пользователя снимка | `SNAPSHOT_AUTHORITATIVE` |
-| Проверка эффекта игнорирует отзыв отправителя | Эквивалентность `delivery_is_current` и `deliverable` |
+| Cargo check/build/fmt/Clippy |exit 0, no warnings|
+| Cargo test |35:13 selector,7 state,10auth,5 Router|
+| Verus |66 verified,0 errors|
+| Selector/state mutations |2/2 and5/5; baseline 66/0, mutants65/1|
+| Java/Rust HTTP |40 each,11 explicitly deselected; clean shutdown|
+| Lifecycle/harness/SHA3 |5/4/3|
 
-Мутации меняют только исполняемую логику в временных копиях. Ошибка компиляции,
-неподдержанный код, timeout или провал baseline не засчитываются; runner требует
-конкретное proof-обязательство и проверяет неизменность production sources.
-Исходные selector-мутации soundness/completeness сохранены отдельным runner.
-Их новый отчёт — `reports/verus-mutations-agglpmdb/summary.json`: baseline 65/0,
-оба runtime witnesses exit 0, оба ожидаемых proof failures exit 1.
-Java submodule и общие black-box сценарии не изменены. Новый black-box прогон
-не выполнялся: сетевого Rust-сервера нет, тесты чистого ядра его не заменяют.
+Reports: `reports/verus-mutations-4a4dftiz/summary.json`,
+`reports/state-mutations-d5yxr34m/summary.json`, `reports/java-80zudbfu/java.xml`,
+`reports/rust-http-7qalfe4j/rust.xml`. Real package copies include migrations/assets;
+all runtime witnesses exited0 and production-source hashes remained unchanged.
+HTTP coverage included forms/header-CSRF, cookie rotation/lifetime/replay, roles,
+metadata units, logout and self/admin-password/delete revocation with no denied effects.
+Eleven WS cases were excluded; SHA3 checks were independent but not full GUI E2E.
 
-### Исправления после независимого ревью
+Auth properties used128 sequences of1–99 actions. Oneshot barriers controlled old
+credential results after password change and bodies arriving after logout/revoke
+following middleware principal load, including late session saves. No random sleeps
+were used as race evidence. [Independent HTTP review](http-auth-review.md) expanded
+to 39 runtime tests and51 HTTP cases/server without changing proof targets.
 
-После слияния `d724804` устранены все четыре предупреждения Clippy:
-добавлен `Default` для `Core`, три вызова `clone()` у `Copy`-типа `Delivery`
-заменены копированием. `Default` находится внутри `verus!`, вызывает `new`
-и доказывает тот же инвариант и пустоту всех таблиц. Независимые state-тесты
-теперь создают ядро через `Core::default()`.
+## Optional lifecycle modeling
 
-Повторный прогон 4 декабря 2026: Cargo check/build/fmt и **20 тестов** прошли;
-`cargo clippy --workspace --all-targets --locked -- -D warnings` завершился
-с exit 0 без предупреждений. Clippy включён в компоненты закреплённого toolchain.
-Verus: **66 verified, 0 errors**; дополнительное проверенное тело — `default`.
-Все **7/7** негативных мутаций снова обнаружены с runtime witness и нужным
-proof failure. Отчёты: `reports/state-mutations-_13qs2ls/summary.json` и
-`reports/verus-mutations-y5s6qnd8/summary.json`. Новые baselines — 66/0;
-предыдущие числа и отчёты выше относятся к исходному этапу до исправления.
+TLA+/TLC may help investigate coordination outside the synchronous proof. A future
+finite model could include two users, bounded logins/connections/queues/generations,
+owner, pending effects, writer and explicit revoke acknowledgment. Check isolation,
+stale-generation safety, no new post-revoke admission and ability to close despite
+full data queues. Eventual close additionally requires scheduling/transport-progress
+assumptions. Never promise no later received bytes after logout.
 
-## По необходимости: модель жизненного цикла сессий в TLA+/TLC
+TLC checks the chosen finite model, not its correspondence to Rust or arbitrary
+client counts. Map model actions to commands/effects and turn counterexamples into
+executable regressions. A model would live in verification/tla/ when implemented;
+none exists. The actual revision gate has controlled interleaving tests, not a
+formal async proof. [TLA+/TLC reference](https://lamport.azurewebsites.net/pubs/spec-and-verifying.pdf).
 
-Если требуется исследовать межзадачную координацию revoke/connect/delivery,
-которую не охватывает доказательство синхронного ядра, рассмотреть маленькую
-TLA+ модель с TLC. Начальная конфигурация: два пользователя, ограниченное число
-входов и соединений, небольшие очереди и конечный набор поколений. Модель явно
-описывает обработчик состояния, ожидающие эффекты и writer, а также момент,
-когда отзыв считается завершённым.
+Kani is optional for local arithmetic/length budgets or bounded real-code harnesses,
+not a prerequisite. Keep unwinding checks enabled and disclose bounds;
+[unwinding limits](https://model-checking.github.io/kani/tutorial-loop-unwinding.html).
+Loom is relevant only for actual custom atomics/locks; it requires instrumented
+primitives and cannot see arbitrary library operations. Do not build concurrency
+infrastructure just to use it; [limitations](https://docs.rs/loom/latest/loom/#limitations-and-caveats).
 
-Проверяемые требования:
+## Evidence requirements
 
-- Сообщение не адресуется соединению другого пользователя.
-- Запоздавшее событие старого поколения не удаляет новое соединение.
-- После подтверждения отзыва нельзя заново авторизовать доставку через отозванный
-  вход; ожидающие эффекты проходят проверку актуальности или отменяются.
-- Переполнение data-очереди не лишает систему возможности инициировать закрытие.
-
-Нельзя обещать отсутствие получения клиентом байтов после logout: ранее начатая
-запись и уже переданные транспорту данные могут завершить доставку позже.
-Граница отзыва должна быть одинаково определена в модели, Rust-коде и тестах.
-Для обещания eventual close отдельно задать предположения о планировании и
-прогрессе транспорта; safety-инвариант сам по себе этого не доказывает.
-
-TLC проверяет выбранную конечную модель, а не соответствие Rust-кода этой модели
-и не произвольное число клиентов. Конечные поколения тоже являются ограничением:
-переполнение/повторное использование идентификаторов реализации проверяется отдельно.
-Держать таблицу соответствия действий модели командам/эффектам ядра и переносить
-найденные контрпримеры в исполняемые регрессионные сценарии.
-[TLA+/TLC: модель и свойства](https://lamport.azurewebsites.net/pubs/spec-and-verifying.pdf).
-
-Спецификацию и конфигурации разместить в `verification/tla/` при начале эксперимента.
-Отдельная TLA+ модель не создавалась. Граница writer/revoke реализована
-через revision-ticket/gate и проверена управляемыми interleavings реального
-адаптера; эти тесты не являются формальным доказательством async-системы.
-
-## Инструменты по необходимости
-
-| Инструмент | Когда оправдан | Граница |
-| --- | --- | --- |
-| Kani | локальная арифметика бюджетов/длин или ограниченный сценарий, где удобнее проверять существующий код символически | результат относится к harness, предположениям и границам входов |
-| Loom | появится собственная координация через atomics/locks, например между writer и отзывом | проверяет исполнения с инструментированными примитивами; не весь Tokio/HTTP/БД |
-
-Kani не является первым этапом или обязательным дополнением к Verus. Если он
-понадобится, harness вызывает реальную функцию и располагается рядом под
-`#[cfg(kani)]`. Проверки достаточности развёртки циклов остаются включёнными;
-ограниченный размер входа нельзя выдавать за доказательство для любых размеров.
-[Kani: границы проверки](https://model-checking.github.io/kani/tutorial-loop-unwinding.html).
-
-Loom требует замены используемых конкурентных примитивов на свои типы; скрытые
-операции библиотек ему не видны, существуют ограничения моделирования памяти.
-Не добавлять собственную конкурентную инфраструктуру ради применения Loom.
-[Loom: ограничения](https://docs.rs/loom/latest/loom/#limitations-and-caveats).
-
-## Критерии результата и связь с тестами
-
-Для каждого эксперимента сохранять свойство, проверяемую функцию или модель,
-предусловия, bounds, версии/target, команду, время/ресурсы и полный результат.
-Проверить, что намеренное нарушение свойства обнаруживается, а допустимый путь
-достижим: противоречивые assumptions могут сделать доказательство бессодержательным.
-Контрпример сохранять как регрессию; не сужать входы только ради зелёного результата.
-
-Selector, переходы ядра и их негативные мутации выполнены, результаты выше.
-HTTP/auth и STOMP/JSON/CCB1-интеграция реализованы отдельным бинарным слоем;
-её сетевые проверки описаны в [p2s-validation.md](p2s-validation.md).
-Отдельная CI-проверка пока не реализована.
-Не подключать все инструменты сразу. Дорогие проверки получают отдельный бюджет;
-timeout, недоказанные обязательства и undetermined не считаются успехом.
-
-Общие pytest-тесты проверяют наблюдаемую совместимость обеих реализаций;
-внутренние proptest расширяют проверку данных и последовательностей состояния.
-Hypothesis и fuzzing остаются планом из [стратегии тестирования](testing-strategy.md).
-Верификация добавляет точные локальные гарантии, но не
-доказывает сама по себе wire-совместимость, безопасность библиотек или корректность
-всего работающего сервера. См. [стратегию тестирования](testing-strategy.md).
-
-## HTTP-интеграция: исходный итог 5 декабря 2026, до review
-
-Бинарник вызывает тот же `clipcascade_server::state::Core`; файлы `state.rs`
-и `recipients.rs` не менялись. Proof target остаётся `server/src/lib.rs`.
-Tokio, SQLx, Argon2, cookies, CSRF и HTTP не включены в формальные обещания.
-Допущения о доверенной идентичности и порядке auth/register/revoke теперь
-реализованы в `auth.rs` и проверены отдельно управляемыми runtime-сценариями.
-Связь и ограничения описаны в [http-auth.md](http-auth.md).
-
-| Команда | Фактический результат |
-| --- | --- |
-| `cargo check --workspace --locked` | exit 0 |
-| `cargo build --workspace --locked` | exit 0 |
-| `cargo test --workspace --locked` | **35 passed**: 13 selector, 7 state, 10 auth, 5 Router |
-| `cargo fmt --all -- --check` | exit 0 |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0, без предупреждений |
-| `python3 tools/verify_verus.py` | **66 verified, 0 errors**; также baseline обоих runners |
-| `python3 tools/check_verus_mutations.py` | **2/2**, exit 0 |
-| `python3 tools/check_state_mutations.py` | **5/5**, exit 0 |
-| `.venv/bin/python tools/run_reference.py --http-only` | **40 passed**, 11 deselected |
-| `.venv/bin/python tools/run_rust.py --http-only` | **40 passed**, 11 deselected; clean shutdown, exit 0 |
-| `.venv/bin/python tools/check_http_lifecycle.py` | **5 passed**, включая остановку зависшего HTTP body |
-| `.venv/bin/python -m pytest tests/harness -q` | **4 passed** |
-| `node tools/check_login_asset.cjs` | **3** независимых SHA3-512 вектора |
-
-Полные мутационные отчёты: `reports/verus-mutations-4a4dftiz/summary.json` и
-`reports/state-mutations-d5yxr34m/summary.json`. Все семь runtime witnesses
-завершились с exit 0; каждая намеренная ошибка была отвергнута именно нужным
-proof-обязательством: **65 verified, 1 error**, exit 1. Baselines — **66/0**.
-Runners копируют реальный package вместе с migrations/assets, чтобы обычная
-сборка бинарника не требовала фиктивных ресурсов; доказательство по-прежнему
-проверяет реальные библиотечные тела. Контроль неизменности production sources
-прошёл. Ошибки компиляции и timeout не засчитывались за успешную мутацию.
-
-HTTP-отчёты: `reports/java-80zudbfu/java.xml` и
-`reports/rust-http-7qalfe4j/rust.xml`. Проверены login, CSRF/form/header,
-rotation/replay и lifetime cookie, роли, metadata/единицы размера, logout одного
-входа, отзыв всех HTTP-входов после self/admin password change и удаления,
-а также отсутствие изменения credentials/аккаунтов при отказе CSRF/прав.
-Все 11 WebSocket-сценариев исключены явным marker; их прохождение на Rust
-не заявляется. Браузерные assets проверены независимо от Rust-хеширования,
-но это не полный GUI/E2E штатных клиентов.
-
-Новые auth properties проверяют 128 последовательностей длиной 1–99 команд.
-Конкурентные тесты задают порядок oneshot-барьерами: старый результат проверки
-credentials завершается после password change; JSON body приходит после
-logout/отзыва, когда middleware уже загрузил прежний principal. Проверяется
-в том числе запоздалое сохранение session snapshot. Случайных sleeps для
-доказательства гонки нет. Эти тесты не являются доказательством всей async-системы.
-
-## Независимое review HTTP/auth
-
-[Отчёт review](http-auth-review.md) фиксирует исправления контракта/runners и
-повторные проверки. Runtime-набор расширен до 39 тестов (20 core, 12 auth,
-7 Router); оба сервера проходят 51 общий HTTP case. Тела Core и proof targets
-не менялись. Новые управляемые async-тесты дополняют доказательства, не расширяя
-их формальные обещания до HTTP/SQL/Tokio.
+Record property, real function/model, assumptions/bounds, versions/target, command,
+resources/time and full result. A deliberate violation must be detected and valid
+paths must remain reachable; contradictory assumptions can make proofs vacuous.
+Save counterexamples as regressions rather than narrowing inputs to get green checks.
+Timeout/unknown/skips are not success. Expensive tools get explicit budgets rather
+than all being enabled by default. Network/property tests complement proofs;
+Hypothesis/replay/fuzzing remain planned. Publication CI configuration is separate
+from proof results actually observed on a hosted runner.
