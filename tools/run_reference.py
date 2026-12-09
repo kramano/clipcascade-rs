@@ -13,7 +13,8 @@ import time
 import requests
 
 from reference import ROOT, artifact_path, load_reference, verify_artifact
-from runner_support import interrupted, stop_server, verify_test_report
+from runner_support import (contract_selection, interrupted, protocol_case_count,
+                            protocol_runtime, stop_server, suite_timeout, verify_test_report)
 
 
 def main():
@@ -22,10 +23,16 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
                         help="Run only the shared HTTP contract (no WebSocket or harness tests)")
-    selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions"), default="all",
-                           help="all: shared contract + harness, including CCB1/updates; "
+    selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions",
+                                              "properties", "replay", "baseline"), default="all",
+                           help="all: contract + harness + properties/replay; baseline: existing contract + harness; "
                                 "regressions: correct behavior that pinned Java fails")
+    selection.add_argument("--replay", type=Path, help="Run only this portable protocol corpus file")
+    parser.add_argument("--property-budget", choices=("local", "ci"), default="local")
     args = parser.parse_args()
+    if args.replay:
+        args.suite = "replay"
+        args.replay = args.replay.resolve(strict=True)
     signal.signal(signal.SIGTERM, interrupted)
     root = ROOT
     reference = load_reference()
@@ -52,6 +59,7 @@ def main():
                 "base_url": base, "java": subprocess.check_output(["java", "-version"],
                 stderr=subprocess.STDOUT, text=True, env=env).strip(),
                 "profile": "p2s-memory-sessions", "suite": args.suite,
+                "property_budget": args.property_budget, "test_runtime": protocol_runtime(),
                 "settings": {key: value for key, value in env.items()
                              if key.startswith("CC_") and key != "CC_TEST_ADMIN_PASSWORD"}}
     (reports / "java-reference.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -75,17 +83,18 @@ def main():
                         if time.monotonic() >= deadline:
                             raise TimeoutError(f"Java startup timed out; see {reports / 'java-server.log'}")
                         time.sleep(0.25)
-                selection = ["tests/contract", "-m", args.suite] if args.suite != "all" else [
-                    "tests/contract", "tests/harness"]
-                if args.suite == "regressions":
-                    selection = ["tests/regressions"]
+                selection = contract_selection(args.suite)
                 result = subprocess.run([sys.executable, "-m", "pytest", *selection,
                                        "--base-url", base, "--profile", "p2s-memory-sessions",
+                                       "--property-budget", args.property_budget,
+                                       "--protocol-failures", str(reports / "protocol-failures"),
+                                       *(["--protocol-corpus", str(args.replay)] if args.replay else []),
                                        "--junitxml", str(reports / "java.xml"), "-q"],
-                                      cwd=root, env=env, timeout=600 if args.suite == "all" else 300)
+                                      cwd=root, env=env, timeout=suite_timeout(args.suite))
                 metadata["pytest_exit_code"] = result.returncode
                 if result.returncode == 0:
-                    metadata["test_report"] = verify_test_report(reports / "java.xml")
+                    metadata["test_report"] = verify_test_report(
+                        reports / "java.xml", expected_tests=protocol_case_count(ROOT, args.suite, args.replay))
             finally:
                 # The JVM runs its shutdown hooks and exits 128 + SIGTERM on Unix.
                 metadata.update(stop_server(process, expected_exit_codes=(0, 128 + signal.SIGTERM)))

@@ -15,7 +15,8 @@ import time
 import requests
 
 from reference import ROOT
-from runner_support import interrupted, stop_server, verify_test_report
+from runner_support import (contract_selection, interrupted, protocol_case_count,
+                            protocol_runtime, stop_server, suite_timeout, verify_test_report)
 
 
 def main():
@@ -25,10 +26,16 @@ def main():
                            help="Keep the disposable server for a manual client check; Enter stops it")
     selection.add_argument("--http-only", action="store_const", const="http", dest="suite",
                            help="Alias for --suite http")
-    selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions"), default="http",
-                           help="all: shared contract + harness, including CCB1/updates; "
+    selection.add_argument("--suite", choices=("http", "legacy", "extended", "all", "regressions",
+                                              "properties", "replay", "baseline"), default="http",
+                           help="all: contract + harness + properties/replay; baseline: existing contract + harness; "
                                 "regressions: correct behavior that pinned Java fails")
+    selection.add_argument("--replay", type=Path, help="Run only this portable protocol corpus file")
+    parser.add_argument("--property-budget", choices=("local", "ci"), default="local")
     args = parser.parse_args()
+    if args.replay:
+        args.suite = "replay"
+        args.replay = args.replay.resolve(strict=True)
     signal.signal(signal.SIGTERM, interrupted)
     # Build before creating credentials. Cargo output and metadata never receive them.
     subprocess.run(["cargo", "build", "--workspace", "--locked"], cwd=ROOT, check=True)
@@ -55,7 +62,8 @@ def main():
         "working_tree_dirty": bool(subprocess.check_output(
             ["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
         "rustc": subprocess.check_output(["rustc", "--version"], cwd=ROOT, text=True).strip(),
-        "profile": "p2s-memory-sessions", "suite": args.suite, "base_url": base,
+        "profile": "p2s-memory-sessions", "suite": args.suite,
+        "property_budget": args.property_budget, "test_runtime": protocol_runtime(), "base_url": base,
         "settings": {"bind": f"127.0.0.1:{port}", "max_message_size_mib": 1,
                      "cookie_secure": False, "bootstrap_username": "admin"},
     }
@@ -117,18 +125,19 @@ def main():
                     result = subprocess.CompletedProcess(["interactive"], 0)
                     metadata["interactive_completed"] = True
                 else:
-                    selection = ["tests/contract", "-m", args.suite] if args.suite != "all" else [
-                        "tests/contract", "tests/harness"]
-                    if args.suite == "regressions":
-                        selection = ["tests/regressions"]
+                    selection = contract_selection(args.suite)
                     result = subprocess.run(
                         [sys.executable, "-m", "pytest", *selection,
                          "--base-url", base, "--profile", "p2s-memory-sessions",
+                         "--property-budget", args.property_budget,
+                         "--protocol-failures", str(reports / "protocol-failures"),
+                         *(["--protocol-corpus", str(args.replay)] if args.replay else []),
                          "--admin-user", "admin", "--junitxml", str(reports / "rust.xml"), "-q"],
-                        cwd=ROOT, env=test_env, timeout=600 if args.suite == "all" else 300)
+                        cwd=ROOT, env=test_env, timeout=suite_timeout(args.suite))
                     metadata["pytest_exit_code"] = result.returncode
                     if result.returncode == 0:
-                        metadata["test_report"] = verify_test_report(reports / "rust.xml")
+                        metadata["test_report"] = verify_test_report(
+                            reports / "rust.xml", expected_tests=protocol_case_count(ROOT, args.suite, args.replay))
             finally:
                 metadata.update(stop_server(process, expected_exit_codes=(0,)))
                 metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")

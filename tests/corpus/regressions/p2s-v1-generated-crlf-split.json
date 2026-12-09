@@ -1,0 +1,114 @@
+{
+  "actions": [
+    {
+      "login": "a",
+      "op": "login",
+      "user": "owner"
+    },
+    {
+      "login": "b",
+      "op": "login",
+      "user": "owner"
+    },
+    {
+      "login": "x",
+      "op": "login",
+      "user": "outsider"
+    },
+    {
+      "binary": true,
+      "client": "sender",
+      "echo": false,
+      "limit": 0,
+      "login": "a",
+      "op": "connect"
+    },
+    {
+      "client": "sender",
+      "op": "subscribe"
+    },
+    {
+      "binary": true,
+      "client": "receiver",
+      "echo": true,
+      "limit": null,
+      "login": "b",
+      "op": "connect"
+    },
+    {
+      "client": "receiver",
+      "op": "subscribe"
+    },
+    {
+      "binary": false,
+      "client": "legacy",
+      "echo": true,
+      "limit": null,
+      "login": "b",
+      "op": "connect"
+    },
+    {
+      "client": "legacy",
+      "op": "subscribe"
+    },
+    {
+      "binary": true,
+      "client": "foreign",
+      "echo": true,
+      "limit": null,
+      "login": "x",
+      "op": "connect"
+    },
+    {
+      "client": "foreign",
+      "op": "subscribe"
+    },
+    {
+      "chunks": [
+        73,
+        39,
+        147,
+        57,
+        112,
+        114,
+        173,
+        37
+      ],
+      "client": "sender",
+      "crlf": true,
+      "kind": "targeted",
+      "messages": [
+        {
+          "binary_b64": "",
+          "size": 0,
+          "text": "a\r\n:b\\c",
+          "type": "image"
+        },
+        {
+          "binary_b64": "",
+          "size": 0,
+          "text": "",
+          "type": "text"
+        }
+      ],
+      "op": "publish",
+      "targets": [
+        "sender",
+        "unknown",
+        "sender",
+        "sender",
+        "unknown",
+        "sender",
+        "sender"
+      ]
+    }
+  ],
+  "format_version": 1,
+  "profile": "p2s-memory-sessions",
+  "stomp_version": "1.2",
+  "synchronization": "ordered-probes-v1",
+  "users": [
+    "owner",
+    "outsider"
+  ]
+}

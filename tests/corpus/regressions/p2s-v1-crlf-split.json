@@ -1,0 +1,46 @@
+{
+  "actions": [
+    {
+      "login": "a",
+      "op": "login",
+      "user": "owner"
+    },
+    {
+      "binary": true,
+      "client": "sender",
+      "echo": true,
+      "limit": 0,
+      "login": "a",
+      "op": "connect"
+    },
+    {
+      "client": "sender",
+      "op": "subscribe"
+    },
+    {
+      "chunks": [
+        85
+      ],
+      "client": "sender",
+      "crlf": true,
+      "kind": "legacy",
+      "messages": [
+        {
+          "binary_b64": "",
+          "size": 0,
+          "text": "",
+          "type": "text"
+        }
+      ],
+      "op": "publish",
+      "targets": []
+    }
+  ],
+  "format_version": 1,
+  "profile": "p2s-memory-sessions",
+  "stomp_version": "1.2",
+  "synchronization": "ordered-probes-v1",
+  "users": [
+    "owner"
+  ]
+}

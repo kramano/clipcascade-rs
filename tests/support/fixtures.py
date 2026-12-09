@@ -1,6 +1,6 @@
 import os
 import secrets
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -12,6 +12,11 @@ from .client import HttpClient, StompClient, digest
 def pytest_addoption(parser):
     parser.addoption("--base-url", help="Disposable P2S server, Java or Rust")
     parser.addoption("--admin-user", default="admin")
+    parser.addoption("--property-budget", choices=["local", "ci"], default="local")
+    parser.addoption("--protocol-corpus", action="append", default=[],
+                     help="Replay a v1 corpus file; repeat for several files")
+    parser.addoption("--protocol-failures", default="reports/protocol-failures",
+                     help="Sanitized last failing/shrinking scenarios")
     parser.addoption("--profile", choices=["p2s-memory-sessions"],
                      default="p2s-memory-sessions",
                      help="Agreed server configuration; does not configure an external server")
@@ -43,8 +48,9 @@ def admin(base_url, request):
         client.close()
 
 
-@pytest.fixture
-def accounts(admin, base_url):
+@contextmanager
+def account_scope(admin, base_url):
+    """Fresh disposable resources for one attempt, including Hypothesis shrinking."""
     names = []
     clients = []
 
@@ -85,6 +91,12 @@ def accounts(admin, base_url):
         for client in clients:
             client.close()
         assert not errors, "Test-account cleanup failed: " + ", ".join(errors)
+
+
+@pytest.fixture
+def accounts(admin, base_url):
+    with account_scope(admin, base_url) as resources:
+        yield resources
 
 
 @pytest.fixture
@@ -143,3 +155,26 @@ def legacy_sockets(accounts):
                 witness.close()
             return client
         yield connect
+
+
+def pytest_configure(config):
+    from hypothesis import settings
+    # Deterministic generation makes independent Java/Rust runs use the same draws.
+    # Network deadlines live in the driver; Hypothesis CPU deadlines are unsuitable.
+    for name, count in (("local", 4), ("ci", 12)):
+        settings.register_profile("protocol-" + name, max_examples=count, deadline=None,
+                                  derandomize=True, database=None, report_multiple_bugs=False)
+    settings.load_profile("protocol-" + config.getoption("--property-budget"))
+
+
+def pytest_generate_tests(metafunc):
+    if "protocol_scenario_path" in metafunc.fixturenames:
+        from pathlib import Path
+        from .protocol_scenarios import load
+        paths = metafunc.config.getoption("--protocol-corpus") or sorted(
+            (Path(__file__).resolve().parents[1] / "corpus").glob("*.json"))
+        if not paths:
+            raise pytest.UsageError("Replay requires at least one corpus scenario")
+        for path in paths:
+            load(path)  # Fail collection for missing/malformed files; never skip.
+        metafunc.parametrize("protocol_scenario_path", paths, ids=[Path(p).stem for p in paths])
