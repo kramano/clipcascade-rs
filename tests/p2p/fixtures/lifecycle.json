@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "actions": [
+    ["connect", 0, 0],
+    ["connect", 1, 0],
+    ["connect", 2, 0],
+    ["route", 0, 1],
+    ["route", 0, 2],
+    ["disconnect", 1, 0],
+    ["connect", 1, 0],
+    ["stale", 0, 1],
+    ["route", 1, 1],
+    ["unknown", 0, 1]
+  ]
+}
