@@ -866,36 +866,42 @@ pub async fn wait_closed(mut closed: watch::Receiver<bool>) {
 /// One task owns the sink. Payload and protocol control share its bounded queue;
 /// close/revoke bypass that queue. An interrupted flush drops the sink instead of
 /// waiting indefinitely for a WebSocket close handshake.
-pub async fn run_writer<S, F>(
+pub fn run_writer<S, F>(
     backend: Backend,
     handle: SocketHandle,
     mut receiver: mpsc::Receiver<Queued>,
     closed: watch::Receiver<bool>,
     mut sink: S,
     encode: F,
-) where
+) -> impl std::future::Future<Output = ()>
+where
     S: Sink<Message> + Unpin,
     F: Fn(&Outbound) -> Option<Message>,
 {
-    let _writer_lifetime = WriterLifetime(handle.clone());
-    loop {
-        let queued = tokio::select! {
-            biased;
-            () = wait_closed(closed.clone()) => break,
-            item = receiver.recv() => match item { Some(item) => item, None => break },
-        };
-        let result = tokio::select! {
-            biased;
-            () = wait_closed(closed.clone()) => break,
-            result = tokio::time::timeout(WRITE_TIMEOUT, write_one(&backend, &handle, &queued, &mut sink, &encode)) => result,
-        };
-        if !matches!(result, Ok(Ok(()))) || queued.close_after {
-            break;
+    // Construct before the async block so even an unpolled, cancelled future
+    // notifies the owner while another task still owns a reader handle.
+    let writer_lifetime = WriterLifetime(handle.clone());
+    async move {
+        let _writer_lifetime = writer_lifetime;
+        loop {
+            let queued = tokio::select! {
+                biased;
+                () = wait_closed(closed.clone()) => break,
+                item = receiver.recv() => match item { Some(item) => item, None => break },
+            };
+            let result = tokio::select! {
+                biased;
+                () = wait_closed(closed.clone()) => break,
+                result = tokio::time::timeout(WRITE_TIMEOUT, write_one(&backend, &handle, &queued, &mut sink, &encode)) => result,
+            };
+            if !matches!(result, Ok(Ok(()))) || queued.close_after {
+                break;
+            }
         }
+        // Includes pending frames and the currently flushing frame's permits. Drop
+        // order cannot permit another write: the writer guard signals close on exit.
+        drop(receiver);
     }
-    // Includes pending frames and the currently flushing frame's permits. Drop
-    // order cannot permit another write: the writer guard signals close on exit.
-    drop(receiver);
 }
 
 async fn write_one<S, F>(
@@ -1308,6 +1314,20 @@ mod tests {
         assert!(writer.await.unwrap_err().is_cancelled());
         // Writer drop submits disconnect despite the reader handle; this barrier is observable
         // through the real owner and does not rely on a scheduler sleep.
+        assert!(backend.test_socket_absent(id).await);
+        drop(reader_handle);
+        backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn dropping_unpolled_writer_releases_registration_with_reader_alive() {
+        let (backend, login) = backend().await;
+        let (handle, receiver, closed) = connection(&backend, login).await;
+        let reader_handle = handle.clone();
+        let id = handle.id();
+        let (sink, _driver) = transport(false, false);
+        let writer = run_writer(backend.clone(), handle, receiver, closed, sink, encode);
+        drop(writer); // Never polled or spawned; no timer/sweep can be required.
         assert!(backend.test_socket_absent(id).await);
         drop(reader_handle);
         backend.shutdown().await.unwrap();
