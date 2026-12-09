@@ -312,6 +312,8 @@ enum Command {
     SocketControl(SocketId, Bytes, bool, Reply<bool>),
     SocketDisconnect(SocketId, Option<Reply<()>>),
     SocketAdmit(SocketId, Authorization, Reply<Option<Ticket>>),
+    #[cfg(test)]
+    SocketAbsent(SocketId, Reply<bool>),
     CloseSockets(Reply<()>),
     Stop(Reply<()>),
 }
@@ -647,10 +649,9 @@ impl Backend {
 
     #[cfg(test)]
     pub(crate) async fn test_socket_absent(&self, id: SocketId) -> bool {
-        self.request(|reply| Command::SocketAdmit(id, Authorization::Control, reply))
+        self.request(|reply| Command::SocketAbsent(id, reply))
             .await
             .unwrap()
-            .is_none()
     }
 
     pub async fn close_sockets(&self) -> Result<(), Error> {
@@ -889,6 +890,10 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                     .flatten();
                 let _ = reply.send(Ok(ticket));
             }
+            #[cfg(test)]
+            Command::SocketAbsent(id, reply) => {
+                let _ = reply.send(Ok(registry.network.socket_absent(id)));
+            }
             Command::CloseSockets(reply) => {
                 registry.network.close_all(&mut registry.core);
                 let _ = reply.send(Ok(()));
@@ -1112,6 +1117,41 @@ mod tests {
         );
         let alice = login(backend, "alice", "old").await;
         (admin, alice)
+    }
+
+    #[tokio::test]
+    async fn cancelled_socket_open_replies_release_capacity_before_periodic_reap() {
+        let backend = open("sqlite::memory:").await;
+        let admin = login(&backend, "admin", "bootstrap secret").await;
+        tokio::time::pause();
+        let now = Instant::now();
+        let mut replies = Vec::new();
+        for _ in 0..crate::delivery::MAX_USER_CONNECTIONS {
+            let (reply, receiver) = oneshot::channel();
+            backend
+                .tx
+                .send(Command::SocketOpen(admin.login_id, reply))
+                .await
+                .unwrap();
+            replies.push(receiver);
+        }
+        // FIFO barrier: the owner has sent all replies, but open_socket's caller
+        // has not resumed to turn any OpenedSocket into a SocketHandle/Lease.
+        backend
+            .request(|reply| Command::Snapshot("admin".into(), reply))
+            .await
+            .unwrap();
+        assert!(replies.iter().all(|reply| !reply.is_empty()));
+        assert!(backend.open_socket(admin.login_id).await.unwrap().is_none());
+        drop(replies); // Cancellation after successful oneshot send.
+        let socket = backend.open_socket(admin.login_id).await.unwrap();
+        assert!(
+            socket.is_some(),
+            "cancelled replies still consume user slots"
+        );
+        assert_eq!(Instant::now(), now, "cleanup must not wait for a timer");
+        drop(socket);
+        backend.shutdown().await.unwrap();
     }
 
     #[tokio::test]

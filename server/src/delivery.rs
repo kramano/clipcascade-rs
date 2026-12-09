@@ -95,7 +95,10 @@ pub struct Socket {
 }
 
 impl Socket {
-    pub(crate) fn new(opened: OpenedSocket, backend: Backend) -> Self {
+    pub(crate) fn new(mut opened: OpenedSocket, backend: Backend) -> Self {
+        // This synchronous handoff cannot be cancelled between disarming the
+        // pending reply's guard and installing the handle's Lease.
+        opened.reservation.id = None;
         Self {
             handle: SocketHandle(Arc::new(Lease {
                 id: opened.id,
@@ -121,6 +124,25 @@ pub(crate) struct OpenedSocket {
     closed: watch::Receiver<bool>,
     close: watch::Sender<bool>,
     pending_close: Arc<Mutex<HashSet<u64>>>,
+    reservation: OpenReservation,
+}
+
+// An owner reply can be delivered successfully and then dropped before the
+// caller resumes open_socket to create a Lease. Track that reservation too.
+struct OpenReservation {
+    id: Option<SocketId>,
+    pending_close: Arc<Mutex<HashSet<u64>>>,
+}
+
+impl Drop for OpenReservation {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.pending_close
+                .lock()
+                .expect("close queue poisoned")
+                .insert(id.0);
+        }
+    }
 }
 
 pub enum Outbound {
@@ -312,6 +334,10 @@ impl Network {
             closed,
             close,
             pending_close: self.pending_close.clone(),
+            reservation: OpenReservation {
+                id: Some(SocketId(id)),
+                pending_close: self.pending_close.clone(),
+            },
         })
     }
 
@@ -320,6 +346,12 @@ impl Network {
             .get(&id.0)
             .filter(|socket| !*socket.close.borrow())
             .map(|socket| socket.login)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn socket_absent(&self, id: SocketId) -> bool {
+        !self.sockets.contains_key(&id.0)
+            && !self.by_connection.values().any(|&socket| socket == id.0)
     }
 
     #[cfg(test)]
@@ -639,7 +671,9 @@ impl Network {
                 let number = target
                     .strip_prefix(self.epoch.as_ref())?
                     .strip_prefix('-')?;
-                if number.starts_with('0') {
+                // u64::parse also accepts a leading '+'. Wire session IDs are
+                // opaque exact strings, not alternate spellings of an integer.
+                if number.starts_with('0') || number.starts_with('+') {
                     return None;
                 }
                 let number: u64 = number.parse().ok()?;
@@ -1378,6 +1412,47 @@ mod tests {
         assert!(network.pending_close.lock().unwrap().is_empty());
         network.disconnect(&mut core, sender.id);
         assert!(network.by_connection.is_empty());
+    }
+
+    #[test]
+    fn late_close_notifications_cannot_remove_replacements_or_foreign_sockets() {
+        for revoke in [false, true] {
+            let (mut core, mut network, sender, target) = core_network();
+            let old_key = network.sockets[&target.id.0].key.unwrap();
+            let foreign_login = core.register_login(UserId(2), AuthEventId(2)).id.unwrap();
+            let foreign = network.open(foreign_login.0, 2).unwrap();
+            assert!(network.connect(&mut core, foreign.id, true, None));
+            let foreign_key = network.sockets[&foreign.id.0].key.unwrap();
+            if revoke {
+                network.revoke_login(&mut core, 0);
+                network.reap_pending(&mut core);
+            } else {
+                network.disconnect(&mut core, sender.id);
+                network.disconnect(&mut core, target.id);
+            }
+            let login = core.register_login(UserId(1), AuthEventId(3)).id.unwrap();
+            let replacement = network.open(login.0, 1).unwrap();
+            assert!(network.connect(&mut core, replacement.id, true, None));
+            assert!(network.subscribe(&mut core, replacement.id, "new".into()));
+            let key = network.sockets[&replacement.id.0].key.unwrap();
+            let ticket = network
+                .admit(&core, replacement.id, Authorization::Control, deadline())
+                .unwrap();
+            // Drop callbacks for old handles/replies can arrive after reconnect.
+            // A repeated old ID must not remove a new socket or even invalidate
+            // an unrelated admission ticket by spuriously advancing the gate.
+            network.pending_close.lock().unwrap().insert(sender.id.0);
+            drop(sender);
+            drop(target);
+            network.reap_pending(&mut core);
+            assert!(network.socket_for(old_key).is_none());
+            assert_eq!(network.socket_for(key).unwrap().0, replacement.id.0);
+            assert_eq!(network.socket_for(foreign_key).unwrap().0, foreign.id.0);
+            assert_eq!(network.by_connection.len(), 2);
+            assert_eq!(network.sockets.len(), 2);
+            assert!(network.pending_close.lock().unwrap().is_empty());
+            assert_eq!(ticket.start(|| true), Some(true));
+        }
     }
 
     fn deadline() -> Instant {

@@ -262,6 +262,23 @@ def test_targeted_json_same_user_deduplicates_and_preserves_legacy_targets(accou
 
 
 @pytest.mark.parametrize("binary", [False, True])
+def test_numeric_target_aliases_reject_the_whole_publication(accounts, connections, binary):
+    _, sender, target, _, target_id = ready_pair(accounts, connections)
+    parts = target_id.rsplit("-", 1)
+    aliases = ["-".join(parts[:-1] + [prefix + parts[-1]]) for prefix in ("+", "+0")]
+    assert all(alias != target_id for alias in aliases)
+    requested = ",".join([target_id, *aliases])
+    if binary:
+        send_binary(sender, binary_frame(b"alias"), requested)
+    else:
+        sender.send_json({"payload": "alias", "type": "text"}, {TARGETS: requested})
+    # '+' is invalid target-list syntax. Even the exact ID alongside it must
+    # receive nothing; the protocol may report ERROR and close the sender.
+    target.assert_quiet()
+    assert_no_clipboard_or_closed(sender)
+
+
+@pytest.mark.parametrize("binary", [False, True])
 @pytest.mark.parametrize("capability", [None, "ccb2"])
 def test_target_header_requires_declared_sender_capability(accounts, connections, binary, capability):
     owner = accounts.create()

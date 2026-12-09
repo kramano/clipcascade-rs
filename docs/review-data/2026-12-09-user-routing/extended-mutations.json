@@ -1,0 +1,542 @@
+{
+  "pins": {
+    "version": "0.2026.11.29.f823b28",
+    "commit": "f823b28ad5034dfc7cd88674241558cf543682e0",
+    "rust": "1.100.0",
+    "vstd": "0.0.0-2026-11-29-0413",
+    "release_url": "https://github.com/verus-lang/verus/releases/tag/release/0.2026.11.29.f823b28",
+    "platforms": {
+      "Darwin-arm64": {
+        "asset": "arm64-macos",
+        "target": "aarch64-apple-darwin",
+        "sha256": "ba1f2414ad310b244e5ce69d92346cce69f63d03a3ebb74e452f5e064335e45d"
+      },
+      "Darwin-x86_64": {
+        "asset": "x86-macos",
+        "target": "x86_64-apple-darwin",
+        "sha256": "41e7fc6f9b479404c2b62eaaa3ba3ea818e0b5aa7841afb51cafc5419f2d989c"
+      },
+      "Linux-x86_64": {
+        "asset": "x86-linux",
+        "target": "x86_64-unknown-linux-gnu",
+        "sha256": "1cb9ec46bb68674a46697f1abb50b2471eda7bd91604cc5fca616821678acb16"
+      },
+      "Linux-aarch64": {
+        "asset": "arm64-linux",
+        "target": "aarch64-unknown-linux-gnu",
+        "sha256": "04d4734090552428266cf1b15435f0b604603c4b9ec02dbb1dd1120e62bc3e09"
+      }
+    }
+  },
+  "source_sha256": {
+    "lib.rs": "b38ef18ef2d45a8eb9138d5521cc9f8c2234c7d572a1a129116833f3ccf9bf53",
+    "state.rs": "c6b7580a813a662ff3fdd11570a86e93e4a5ef4901b1b254cda4c8560d3b7d15",
+    "recipients.rs": "2044d24d3d7356c9c3d3266663a6f48277ece1c4e3f015567e88ebb8c451f9cb",
+    "routing.rs": "20f087334aa2b0c6336fe0eeaaa95c811bf937acd22c65b06be17117fe667649"
+  },
+  "mutations": [
+    {
+      "name": "sender-capability",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "DeliveryKind::TargetedJson => p.sender_binary && (!same || !p.no_self_echo)",
+      "new": "DeliveryKind::TargetedJson => !same || !p.no_self_echo",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let core = setup(false, true, false, None);\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), None, &[key(1, 0)], DeliveryKind::TargetedJson).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-sender-capability-8ip51xcv/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 7.147,
+        "log": "sender-capability-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-sender-capability-8ip51xcv/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 4.586,
+        "log": "sender-capability-proof.log"
+      }
+    },
+    {
+      "name": "binary-receiver-capability",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "DeliveryKind::Ccb1 => p.sender_binary && c.recipient.binary && !same",
+      "new": "DeliveryKind::Ccb1 => p.sender_binary && !same",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let core = setup(true, false, false, None);\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-binary-receiver-capability-i7uuq1vc/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 4.508,
+        "log": "binary-receiver-capability-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-binary-receiver-capability-i7uuq1vc/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 3.452,
+        "log": "binary-receiver-capability-proof.log"
+      }
+    },
+    {
+      "name": "binary-self-echo",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "DeliveryKind::Ccb1 => p.sender_binary && c.recipient.binary && !same",
+      "new": "DeliveryKind::Ccb1 => p.sender_binary && c.recipient.binary",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let core = setup(true, true, false, None);\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(0, 0)], DeliveryKind::Ccb1).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-binary-self-echo-ve1wdfde/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.523,
+        "log": "binary-self-echo-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-binary-self-echo-ve1wdfde/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.921,
+        "log": "binary-self-echo-proof.log"
+      }
+    },
+    {
+      "name": "target-generation",
+      "file": "routing.rs",
+      "function": "target_requested",
+      "old": "&& targets[i].generation.0 == key.generation.0",
+      "new": "",
+      "kind": "postcondition not satisfied",
+      "obligation": "found == requested(targets@, key)",
+      "witness": "    let core = setup(true, true, false, None);\n    // The indexed Core now rejects a stale generation before this helper too.\n    // Exercise the helper's own exact-membership contract directly.\n    assert!(clipcascade_server::routing::target_requested(&[key(1, 99)], key(1, 0)));\n    assert!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 99)], DeliveryKind::Ccb1).is_empty());\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-target-generation-z52e7v7f/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.167,
+        "log": "target-generation-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-target-generation-z52e7v7f/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.846,
+        "log": "target-generation-proof.log"
+      }
+    },
+    {
+      "name": "extended-receive-limit",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "(Some(size), Some(limit)) => size <= limit",
+      "new": "(Some(_size), Some(_limit)) => true",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let core = setup(true, true, false, Some(0));\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-receive-limit-a0i9mh74/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.134,
+        "log": "extended-receive-limit-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-receive-limit-a0i9mh74/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.702,
+        "log": "extended-receive-limit-proof.log"
+      }
+    },
+    {
+      "name": "extended-completeness",
+      "file": "routing.rs",
+      "function": "select_targeted_recipients",
+      "old": "result.push(c.recipient);",
+      "new": "// deliberately lose every selected target",
+      "kind": "assertion failed",
+      "obligation": "implies result@.contains(connections@[j].recipient)",
+      "witness": "    let core = setup(true, true, false, None);\n    assert!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).is_empty());\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-completeness-ke1t8vy2/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.168,
+        "log": "extended-completeness-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-completeness-ke1t8vy2/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.816,
+        "log": "extended-completeness-proof.log"
+      }
+    },
+    {
+      "name": "control-update-opt-in",
+      "file": "routing.rs",
+      "function": "select_discovery",
+      "old": "&& (!updates_only || c.updates)",
+      "new": "",
+      "kind": "assertion failed",
+      "obligation": "assert(visible(user, *c, updates_only));",
+      "witness": "    let core = setup(true, true, false, None);\n    assert_eq!(core.recipient_updates(UserId(7)).len(), 2);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-control-update-opt-in-gmvi_g0p/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.644,
+        "log": "control-update-opt-in-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-control-update-opt-in-gmvi_g0p/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 3.036,
+        "log": "control-update-opt-in-proof.log"
+      }
+    },
+    {
+      "name": "discovery-readiness",
+      "file": "routing.rs",
+      "function": "select_discovery",
+      "old": "&& c.ready",
+      "new": "",
+      "kind": "assertion failed",
+      "obligation": "assert(visible(user, *c, updates_only));",
+      "witness": "    let mut core = setup(true, true, true, None);\n    core.unsubscribe(key(1, 0), SubscriptionId(1));\n    assert_eq!(core.discover(UserId(7)).len(), 2);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-discovery-readiness-nrr66sn0/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.453,
+        "log": "discovery-readiness-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-discovery-readiness-nrr66sn0/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.971,
+        "log": "discovery-readiness-proof.log"
+      }
+    },
+    {
+      "name": "queued-update-readiness",
+      "file": "state.rs",
+      "function": "recipient_update_is_current",
+      "old": "&& self.has_subscription(recipient.key)",
+      "new": "",
+      "kind": "postcondition not satisfied",
+      "obligation": "result == self.update_current(*recipient)",
+      "witness": "    let mut core = setup(true, true, true, None);\n    let recipient = core.recipient_updates(UserId(7))[0];\n    core.unsubscribe(key(1, 0), SubscriptionId(1));\n    assert!(core.recipient_update_is_current(&recipient));\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-queued-update-readiness-vx8df37b/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 2.843,
+        "log": "queued-update-readiness-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-queued-update-readiness-vx8df37b/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.479,
+        "log": "queued-update-readiness-proof.log"
+      }
+    },
+    {
+      "name": "binary-required-size",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "&& p.content_size.is_some()",
+      "new": "",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let core = setup(true, true, false, Some(0));\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), None, &[key(1, 0)], DeliveryKind::Ccb1).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-binary-required-size-3lh7ib5j/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 2.807,
+        "log": "binary-required-size-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-binary-required-size-3lh7ib5j/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.565,
+        "log": "binary-required-size-proof.log"
+      }
+    },
+    {
+      "name": "extended-user-isolation",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "&& c.user.0 == p.user.0",
+      "new": "",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let mut core = setup(true, true, false, None);\n    let foreign = core.register_login(UserId(99), AuthEventId(2)).id.unwrap();\n    core.connect_with_capabilities(foreign, key(2, 0), false, None, Capabilities { binary: true, recipient_updates: false });\n    core.subscribe(key(2, 0), SubscriptionId(1));\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(2, 0)], DeliveryKind::Ccb1).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-user-isolation-nmuh5wn4/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 2.791,
+        "log": "extended-user-isolation-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-user-isolation-nmuh5wn4/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.541,
+        "log": "extended-user-isolation-proof.log"
+      }
+    },
+    {
+      "name": "extended-target-readiness",
+      "file": "routing.rs",
+      "function": "is_eligible",
+      "old": "&& c.ready",
+      "new": "",
+      "kind": "postcondition not satisfied",
+      "obligation": "allowed == eligible(*p, *c)",
+      "witness": "    let mut core = setup(true, true, false, None);\n    core.unsubscribe(key(1, 0), SubscriptionId(1));\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-target-readiness-c3ltqjq9/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 2.699,
+        "log": "extended-target-readiness-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-extended-target-readiness-c3ltqjq9/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.541,
+        "log": "extended-target-readiness-proof.log"
+      }
+    },
+    {
+      "name": "duplicate-target-effect",
+      "file": "routing.rs",
+      "function": "select_targeted_recipients",
+      "old": "result.push(c.recipient);",
+      "new": "result.push(c.recipient); result.push(c.recipient);",
+      "kind": "invariant not satisfied at end of loop body",
+      "obligation": "unique_keys(connections@) ==> result@.no_duplicates()",
+      "witness": "    let core = setup(true, true, false, None);\n    assert_eq!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).len(), 2);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-duplicate-target-effect-89z1czv_/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "extended_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 2.787,
+        "log": "duplicate-target-effect-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-extended-duplicate-target-effect-89z1czv_/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.548,
+        "log": "duplicate-target-effect-proof.log"
+      }
+    }
+  ],
+  "baseline": {
+    "command": [
+      "/Library/Developer/CommandLineTools/usr/bin/python3",
+      "/private/tmp/clipcascade-routing/tools/verify_verus.py"
+    ],
+    "exit_status": 0,
+    "seconds": 5.192,
+    "log": "baseline.log"
+  }
+}

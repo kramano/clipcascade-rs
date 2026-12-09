@@ -613,6 +613,8 @@ mod extended {
             let invalid = [
                 format!("{}-{}", first.epoch, first_target.id.0),
                 format!("{}-0{}", network.epoch, target.id.0),
+                format!("{}-+{}", network.epoch, target.id.0),
+                format!("{}-+0{}", network.epoch, target.id.0),
                 format!("socket-{}", target.id.0),
                 format!("{}-0", network.epoch),
             ];

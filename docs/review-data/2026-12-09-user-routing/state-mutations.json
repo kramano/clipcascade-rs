@@ -1,0 +1,355 @@
+{
+  "pins": {
+    "version": "0.2026.11.29.f823b28",
+    "commit": "f823b28ad5034dfc7cd88674241558cf543682e0",
+    "rust": "1.100.0",
+    "vstd": "0.0.0-2026-11-29-0413",
+    "release_url": "https://github.com/verus-lang/verus/releases/tag/release/0.2026.11.29.f823b28",
+    "platforms": {
+      "Darwin-arm64": {
+        "asset": "arm64-macos",
+        "target": "aarch64-apple-darwin",
+        "sha256": "ba1f2414ad310b244e5ce69d92346cce69f63d03a3ebb74e452f5e064335e45d"
+      },
+      "Darwin-x86_64": {
+        "asset": "x86-macos",
+        "target": "x86_64-apple-darwin",
+        "sha256": "41e7fc6f9b479404c2b62eaaa3ba3ea818e0b5aa7841afb51cafc5419f2d989c"
+      },
+      "Linux-x86_64": {
+        "asset": "x86-linux",
+        "target": "x86_64-unknown-linux-gnu",
+        "sha256": "1cb9ec46bb68674a46697f1abb50b2471eda7bd91604cc5fca616821678acb16"
+      },
+      "Linux-aarch64": {
+        "asset": "arm64-linux",
+        "target": "aarch64-unknown-linux-gnu",
+        "sha256": "04d4734090552428266cf1b15435f0b604603c4b9ec02dbb1dd1120e62bc3e09"
+      }
+    }
+  },
+  "source_sha256": {
+    "server/src/auth.rs": "c19c0f91dd90ea00732043e6d2cab744f32776ee71055b36d6796cd5bb582454",
+    "server/src/ccb1.rs": "3e536585532f837bf1718a89d1fc9f1e6bd6fad671c26b050168a15c07b20f7e",
+    "server/src/config.rs": "44e616e0f5d96aaa6df8974024756e51408039e6ec571cbc292fba98ea6c2c9c",
+    "server/src/delivery.rs": "9bc9e57df4d35767d2acbf82a38f2431b8f9d409a4ebe6b95e314562f6ffeb8f",
+    "server/src/delivery_extended_tests.rs": "d4ed300e955bd2fe4a3a6fb6432b50482b1adbd7c114bfdfe5c342f0dd3db2ad",
+    "server/src/http.rs": "066667bbed8b28e73295299e735b6484bfa17660dcc8ab4b04aa85ec3396214f",
+    "server/src/http_tests.rs": "3a8f4be280cc42fc6e8b8b98ef34eaed8e465b13db7b2c608dda3a24a13a600f",
+    "server/src/legacy.rs": "9930229ab9ff2910bb163a9c20c085b9d868233aaa3132fecf4a8ee02adc5e79",
+    "server/src/lib.rs": "b38ef18ef2d45a8eb9138d5521cc9f8c2234c7d572a1a129116833f3ccf9bf53",
+    "server/src/main.rs": "cd34aabb167795820d4f117d14b5d5a6bf445c680c031c3e0fa7bc436b8ffe65",
+    "server/src/recipients.rs": "2044d24d3d7356c9c3d3266663a6f48277ece1c4e3f015567e88ebb8c451f9cb",
+    "server/src/routing.rs": "20f087334aa2b0c6336fe0eeaaa95c811bf937acd22c65b06be17117fe667649",
+    "server/src/state.rs": "c6b7580a813a662ff3fdd11570a86e93e4a5ef4901b1b254cda4c8560d3b7d15",
+    "server/src/stomp.rs": "7e2126c219ffeff10dfae967ac5c9fc832e2f26fb91c61ccb3a31861d4c63f31",
+    "server/src/websocket.rs": "456e7f6c1d8d5bff441a07e05b20962f87dfc521634c41a1dbaef202e406aa16"
+  },
+  "mutations": [
+    {
+      "name": "revoked-connect",
+      "function": "connect_with_capabilities",
+      "old": "if !self.logins[login.0].valid { return Transition { status: Status::Revoked, effects }; }",
+      "new": "// deliberately permit a revoked login to connect",
+      "obligation": "assert(self.live(key));",
+      "kind": "assertion failed",
+      "witness": "    let id = login(&mut core, 7, 1);\n    core.revoke_login(id);\n    assert!(!core.logins()[id.0].valid);\n    assert_eq!(core.connect(id, key(0, 0), false, None).status, Status::Applied);\n    assert!(core.connections()[0].open);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-revoked-connect-5m3hnc49/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 7.431,
+        "log": "revoked-connect-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-revoked-connect-5m3hnc49/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 4.711,
+        "log": "revoked-connect-proof.log"
+      }
+    },
+    {
+      "name": "stale-generation",
+      "function": "key_status",
+      "old": "if c.generation.0 != key.generation.0 { return Status::Stale; }",
+      "new": "// deliberately accept callbacks from an obsolete generation",
+      "obligation": "(status == Status::Applied) == self.live(key)",
+      "kind": "postcondition not satisfied",
+      "witness": "    let id = login(&mut core, 7, 1);\n    core.connect(id, key(0, 0), false, None);\n    core.connect(id, key(0, 1), false, None);\n    assert_eq!(core.disconnect(key(0, 0)).status, Status::Applied);\n    assert_eq!(core.connections()[0].generation, Generation(1));\n    assert!(!core.connections()[0].open);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-stale-generation-vqe6crjk/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 4.441,
+        "log": "stale-generation-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-stale-generation-vqe6crjk/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 3.406,
+        "log": "stale-generation-proof.log"
+      }
+    },
+    {
+      "name": "revocation-does-not-invalidate",
+      "function": "revoke_login",
+      "old": "Login { valid: false, ..entry }",
+      "new": "Login { valid: true, ..entry }",
+      "obligation": "assert(!self.logins@[login.0 as int].valid);",
+      "kind": "assertion failed",
+      "witness": "    let id = login(&mut core, 7, 1);\n    core.connect(id, key(0, 0), false, None);\n    assert_eq!(core.revoke_login(id).status, Status::Applied);\n    assert!(core.logins()[id.0].valid);\n    assert_eq!(core.connect(id, key(0, 1), false, None).status, Status::Applied);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-revocation-does-not-invalidate-of7yz1jg/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.427,
+        "log": "revocation-does-not-invalidate-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-revocation-does-not-invalidate-of7yz1jg/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.831,
+        "log": "revocation-does-not-invalidate-proof.log"
+      }
+    },
+    {
+      "name": "snapshot-corrupts-owner",
+      "function": "snapshot",
+      "old": "user_id: c.user.0,",
+      "new": "user_id: 99,",
+      "obligation": "assert(result@[i as int] == self.snapshot_at(id as int));",
+      "kind": "assertion failed",
+      "witness": "    let origin = login(&mut core, 7, 1);\n    core.connect(origin, key(0, 0), false, None);\n    core.connect(origin, key(1, 0), false, None);\n    core.subscribe(key(1, 0), SubscriptionId(1));\n    let effects = core.publish(key(0, 0), MessageId(10), None);\n    assert!(effects.is_empty());\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-snapshot-corrupts-owner-4lv3glu1/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.174,
+        "log": "snapshot-corrupts-owner-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-snapshot-corrupts-owner-4lv3glu1/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.787,
+        "log": "snapshot-corrupts-owner-proof.log"
+      }
+    },
+    {
+      "name": "freshness-ignores-sender-revocation",
+      "function": "delivery_is_current",
+      "old": "self.key_status(delivery.sender) != Status::Applied",
+      "new": "delivery.sender.id.0 >= self.connections.len()",
+      "obligation": "result == self.deliverable(*delivery)",
+      "kind": "postcondition not satisfied",
+      "witness": "    let origin = login(&mut core, 7, 1);\n    let target = login(&mut core, 7, 2);\n    core.connect(origin, key(0, 0), false, None);\n    core.connect(target, key(1, 0), false, None);\n    core.subscribe(key(1, 0), SubscriptionId(1));\n    let effects = core.publish(key(0, 0), MessageId(10), None);\n    let Effect::Deliver(delivery) = effects[0] else { panic!(\"expected delivery\") };\n    core.revoke_login(origin);\n    assert!(!core.logins()[origin.0].valid);\n    assert!(core.delivery_is_current(&delivery));\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-freshness-ignores-sender-revocation-f68bcwc7/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.151,
+        "log": "freshness-ignores-sender-revocation-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-freshness-ignores-sender-revocation-f68bcwc7/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.774,
+        "log": "freshness-ignores-sender-revocation-proof.log"
+      }
+    },
+    {
+      "name": "cached-readiness-forges-subscription",
+      "function": "has_subscription",
+      "old": "self.subscribed[key.id.0]",
+      "new": "true",
+      "kind": "postcondition not satisfied",
+      "obligation": "result == self.ready(key)",
+      "witness": "    let id = login(&mut core, 7, 1);\n    core.connect(id, key(0, 0), false, None);\n    assert_eq!(core.publish(key(0, 0), MessageId(1), None).len(), 1);\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-cached-readiness-forges-subscription-j6o714dx/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.149,
+        "log": "cached-readiness-forges-subscription-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-cached-readiness-forges-subscription-j6o714dx/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.747,
+        "log": "cached-readiness-forges-subscription-proof.log"
+      }
+    },
+    {
+      "name": "target-index-loses-recipient",
+      "function": "targeted_ids",
+      "old": "if key.id.0 < self.connections.len()",
+      "new": "if false && key.id.0 < self.connections.len()",
+      "kind": "invariant not satisfied at end of loop body",
+      "obligation": "ids@.contains(targets@[j].id.0)",
+      "witness": "    let id = login(&mut core, 7, 1);\n    for i in 0..2 {\n        core.connect_with_capabilities(id, key(i, 0), false, None, Capabilities { binary: true, recipient_updates: true });\n        core.subscribe(key(i, 0), SubscriptionId(1));\n    }\n    assert!(core.publish_targeted(key(0, 0), MessageId(1), Some(1), &[key(1, 0)], DeliveryKind::Ccb1).is_empty());\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-target-index-loses-recipient-9bf4wswe/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.686,
+        "log": "target-index-loses-recipient-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-target-index-loses-recipient-9bf4wswe/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.944,
+        "log": "target-index-loses-recipient-proof.log"
+      }
+    },
+    {
+      "name": "user-index-loses-live-connection",
+      "function": "index_connection",
+      "old": "if open { ids.push(id); }",
+      "new": "if false && open { ids.push(id); }",
+      "kind": "assertion failed",
+      "obligation": "ids@.contains(k) == (if k == id { open }",
+      "witness": "    let id = login(&mut core, 7, 1);\n    core.connect(id, key(0, 0), false, None);\n    core.subscribe(key(0, 0), SubscriptionId(1));\n    assert!(core.publish(key(0, 0), MessageId(1), None).is_empty());\n",
+      "runtime": {
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-user-index-loses-live-connection-6e9fj149/Cargo.toml",
+          "--locked",
+          "--offline",
+          "-p",
+          "clipcascade-server",
+          "--test",
+          "state_mutation_witness"
+        ],
+        "exit_status": 0,
+        "seconds": 3.459,
+        "log": "user-index-loses-live-connection-runtime.log"
+      },
+      "proof": {
+        "command": [
+          "/Library/Developer/CommandLineTools/usr/bin/python3",
+          "/private/tmp/clipcascade-routing/tools/verify_verus.py",
+          "--source",
+          "/var/folders/0p/6q5540x13452ym_nyct9n9y80000gn/T/clipcascade-state-user-index-loses-live-connection-6e9fj149/server/src/lib.rs"
+        ],
+        "exit_status": 1,
+        "seconds": 2.953,
+        "log": "user-index-loses-live-connection-proof.log"
+      }
+    }
+  ],
+  "baseline": {
+    "command": [
+      "/Library/Developer/CommandLineTools/usr/bin/python3",
+      "/private/tmp/clipcascade-routing/tools/verify_verus.py"
+    ],
+    "exit_status": 0,
+    "seconds": 5.337,
+    "log": "baseline.log"
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "reviewed_head": "19dcbb27da2063e78440ab8f4d7154ecab4a4f96",
+  "comparison_base": "685597d271ad70b225326c7e9c4db1f3badc5476",
+  "final_source_sha256": {
+    "server/src/state.rs": "c6b7580a813a662ff3fdd11570a86e93e4a5ef4901b1b254cda4c8560d3b7d15",
+    "server/src/recipients.rs": "2044d24d3d7356c9c3d3266663a6f48277ece1c4e3f015567e88ebb8c451f9cb",
+    "server/src/routing.rs": "20f087334aa2b0c6336fe0eeaaa95c811bf937acd22c65b06be17117fe667649",
+    "server/src/lib.rs": "b38ef18ef2d45a8eb9138d5521cc9f8c2234c7d572a1a129116833f3ccf9bf53",
+    "server/src/auth.rs": "c19c0f91dd90ea00732043e6d2cab744f32776ee71055b36d6796cd5bb582454",
+    "server/src/delivery.rs": "9bc9e57df4d35767d2acbf82a38f2431b8f9d409a4ebe6b95e314562f6ffeb8f",
+    "server/src/delivery_extended_tests.rs": "d4ed300e955bd2fe4a3a6fb6432b50482b1adbd7c114bfdfe5c342f0dd3db2ad",
+    "tests/contract/test_extended.py": "8909053a0edd761ae54e6e6abab59910cfa784269fb450f58a82738b804e6c04",
+    "Cargo.lock": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+    "rust-toolchain.toml": "6b1cf8341d9a08d76c6deb1e9df90a0b208d0ef0d00ee05e0173e9cd4f0f425d"
+  },
+  "checks": {
+    "cargo_tests": {
+      "library": 2,
+      "binary": 99,
+      "extensions": 4,
+      "recipients": 13,
+      "state": 7,
+      "total": 125
+    },
+    "fmt_exit": 0,
+    "clippy_exit": 0,
+    "verus": {
+      "verified": 99,
+      "errors": 0,
+      "no_cheating": true
+    },
+    "negative_mutations": {
+      "state": 8,
+      "extended": 13,
+      "selector": 2
+    }
+  },
+  "network": [
+    {
+      "report": "rust-all-52kgxf7v",
+      "counts": {
+        "contract": 204,
+        "harness": 73,
+        "regressions": 0
+      },
+      "metadata": {
+        "binary": "clipcascade-server",
+        "binary_sha256": "052957bd408523b13bdbf803d80ccb369c23edc7c5e2934f320953085e0dfa81",
+        "cargo_lock_sha256": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+        "source_commit": "19dcbb27da2063e78440ab8f4d7154ecab4a4f96",
+        "working_tree_dirty": true,
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "profile": "p2s-memory-sessions",
+        "suite": "all",
+        "base_url": "http://127.0.0.1:52731",
+        "settings": {
+          "bind": "127.0.0.1:52731",
+          "max_message_size_mib": 1,
+          "cookie_secure": false,
+          "bootstrap_username": "admin"
+        },
+        "pytest_exit_code": 0,
+        "test_report": {
+          "tests": 277,
+          "failure": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "server_stopped": true,
+        "server_exit_code": 0,
+        "forced_kill": false,
+        "shutdown_clean": true
+      }
+    },
+    {
+      "report": "rust-regressions-rxmlg3r0",
+      "counts": {
+        "contract": 0,
+        "harness": 0,
+        "regressions": 10
+      },
+      "metadata": {
+        "binary": "clipcascade-server",
+        "binary_sha256": "052957bd408523b13bdbf803d80ccb369c23edc7c5e2934f320953085e0dfa81",
+        "cargo_lock_sha256": "7ece66b595f34d6bd7d2061bb751f515e05e800fd8f8729ea28dd63649589eb5",
+        "source_commit": "19dcbb27da2063e78440ab8f4d7154ecab4a4f96",
+        "working_tree_dirty": true,
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "profile": "p2s-memory-sessions",
+        "suite": "regressions",
+        "base_url": "http://127.0.0.1:53067",
+        "settings": {
+          "bind": "127.0.0.1:53067",
+          "max_message_size_mib": 1,
+          "cookie_secure": false,
+          "bootstrap_username": "admin"
+        },
+        "pytest_exit_code": 0,
+        "test_report": {
+          "tests": 10,
+          "failure": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "server_stopped": true,
+        "server_exit_code": 0,
+        "forced_kill": false,
+        "shutdown_clean": true
+      }
+    }
+  ],
+  "notes": [
+    "Network metadata retains the pre-commit dirty HEAD; source hashes above bind this evidence to the final patch.",
+    "Cancelled-open witness failed before the guard and passed after it; the final full test additionally freezes time.",
+    "Resolver witness is an internal Network test. The external STOMP parser already rejects plus signs; no network authorization bypass was found.",
+    "The initial network attempt rust-all-7e9zlej6 was interrupted after correcting a new test expectation about invalid syntax; only completed final reports are counted.",
+    "Original mutation log names map to <state|extended|selector>-<log-name>.gz; diagnostics are copied losslessly.",
+    "No performance rerun or Java rerun; the earlier routing A/B measured commit 3f2ea9a."
+  ]
+}

@@ -1,6 +1,7 @@
 # Индексы маршрутизации пользователя
 
 Изменение относительно `685597d`: `01706f5`, `aee4837` и `3f2ea9a` на `codex/user-routing`.
+Повторное review и исправление отменённого SocketOpen: [user-routing-review.md](user-routing-review.md).
 Клиентские правила и wire-контракт не изменены. Java reference не менялся.
 Исходники `P2SDeliveryService.sendBinary/send` служат рабочим подтверждением
 организации по пользователю: `users.getUser(username).getSessions()`.
@@ -42,6 +43,10 @@ SubscriptionId, revision и login deadlines. Gate вокруг `start_send` со
   создаётся до async-блока, поэтому работает и для future, ни разу не получившего poll.
   Revoke также сразу ставит закрываемые IDs в эту очередь: следующий owner-command
   освобождает slots и лимит, даже если writer ещё не получил CPU.
+- Резервирование socket в ещё не полученном ответе owner также имеет Drop guard.
+  Отмена после успешной отправки oneshot-ответа, но до создания Lease, ставит ID
+  в pending-close; следующий owner-command освобождает лимит без ожидания timer.
+  Синхронная передача в `Socket::new` снимает этот guard и устанавливает Lease.
 - Полный `reap` остаётся на прежних периодических 20/60-секундных ветках как
   страховочная уборка, включая receiver, брошенный до создания writer. Периодический
   control refresh продолжает работать; отключения heartbeat/updates нет.
