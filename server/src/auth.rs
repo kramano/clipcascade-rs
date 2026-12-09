@@ -53,6 +53,8 @@ pub enum Error {
     Bootstrap,
     #[error("invalid authentication configuration or stored account")]
     InvalidConfiguration,
+    #[error("durable account no longer matches the registry")]
+    AccountChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +116,22 @@ pub struct Bootstrap {
     pub password: String,
 }
 
+#[derive(Debug)]
+pub enum LogoutScope {
+    CurrentUser,
+    User(String),
+    All,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LogoutResult {
+    LoggedOut(String),
+    Unauthorized,
+    Forbidden,
+    InvalidUsername,
+    NotFound,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mutation {
     Applied,
@@ -143,6 +161,8 @@ struct Registry {
     accounts: HashMap<u64, Account>,
     // Java's deleted user info also prevents reuse during the running instance.
     reserved_names: HashSet<String>,
+    // Retained until HTTP observes expiry, matching the memory-session principal registry.
+    session_principals: HashSet<usize>,
     deadlines: HashMap<usize, Instant>,
     expirations: BTreeSet<(Instant, usize)>,
     ttl: Duration,
@@ -159,6 +179,7 @@ impl Registry {
                 .map(|a| a.username.to_uppercase())
                 .collect(),
             accounts,
+            session_principals: HashSet::new(),
             deadlines: HashMap::new(),
             expirations: BTreeSet::new(),
             ttl,
@@ -183,6 +204,7 @@ impl Registry {
         let registration = self.core.register_login(UserId(old.id), AuthEventId(next));
         let id = registration.id.ok_or(Error::Exhausted)?;
         self.next_event = next;
+        self.session_principals.insert(id.0);
         self.deadlines.insert(id.0, deadline);
         self.expirations.insert((deadline, id.0));
         Ok(self.current_user(id.0, now))
@@ -280,6 +302,11 @@ impl Registry {
     }
 }
 
+pub enum AccountChange {
+    Rename(String),
+    Enabled(bool),
+}
+
 type Reply<T> = oneshot::Sender<Result<T, Error>>;
 
 enum Command {
@@ -287,6 +314,7 @@ enum Command {
     Admit(VerifiedAccount, Reply<Option<User>>),
     Current(usize, Reply<Option<User>>),
     Revoke(usize, Reply<()>),
+    Logout(usize, LogoutScope, Reply<LogoutResult>),
     Create {
         actor: usize,
         username: String,
@@ -296,6 +324,7 @@ enum Command {
         reply: Reply<Mutation>,
     },
     Delete(usize, String, Reply<Mutation>),
+    ChangeAccount(usize, String, AccountChange, Reply<Mutation>),
     Password {
         actor: usize,
         target: Option<String>,
@@ -495,6 +524,16 @@ impl Backend {
             .await
     }
 
+    pub async fn change_account(
+        &self,
+        actor: usize,
+        username: String,
+        change: AccountChange,
+    ) -> Result<Mutation, Error> {
+        self.request(|reply| Command::ChangeAccount(actor, username, change, reply))
+            .await
+    }
+
     /// None targets the authenticated account; Some is the administrator operation.
     pub async fn change_password(
         &self,
@@ -523,6 +562,15 @@ impl Backend {
 
     pub async fn revoke_login(&self, login: usize) -> Result<(), Error> {
         self.request(|reply| Command::Revoke(login, reply)).await
+    }
+
+    pub async fn logout_sessions(
+        &self,
+        actor: usize,
+        scope: LogoutScope,
+    ) -> Result<LogoutResult, Error> {
+        self.request(|reply| Command::Logout(actor, scope, reply))
+            .await
     }
 
     /// Reserve before upgrading so revocation closes sockets still awaiting CONNECT.
@@ -742,11 +790,19 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                 let _ = reply.send(registry.admit(verified, Instant::now()));
             }
             Command::Current(id, reply) => {
-                let _ = reply.send(Ok(registry.current_user(id, Instant::now())));
+                let user = registry.current_user(id, Instant::now());
+                if user.is_none() {
+                    registry.session_principals.remove(&id);
+                }
+                let _ = reply.send(Ok(user));
             }
             Command::Revoke(id, reply) => {
                 registry.revoke(id);
+                registry.session_principals.remove(&id);
                 let _ = reply.send(Ok(()));
+            }
+            Command::Logout(actor, scope, reply) => {
+                let _ = reply.send(Ok(logout_sessions(&mut registry, actor, scope)));
             }
             Command::Create {
                 actor,
@@ -768,6 +824,10 @@ async fn owner(pool: SqlitePool, mut registry: Registry, mut rx: mpsc::Receiver<
                     )
                     .await,
                 );
+            }
+            Command::ChangeAccount(actor, username, change, reply) => {
+                let _ = reply
+                    .send(change_account(&pool, &mut registry, actor, &username, change).await);
             }
             Command::Delete(actor, username, reply) => {
                 let _ = reply.send(delete(&pool, &mut registry, actor, &username).await);
@@ -919,6 +979,48 @@ fn socket_current(registry: &mut Registry, id: SocketId) -> bool {
         .is_some_and(|login| registry.login_is_current(login, Instant::now()))
 }
 
+fn logout_sessions(registry: &mut Registry, actor: usize, scope: LogoutScope) -> LogoutResult {
+    let Some(user) = registry.current_user(actor, Instant::now()) else {
+        return LogoutResult::Unauthorized;
+    };
+    if !matches!(scope, LogoutScope::CurrentUser) && user.role != Role::Admin {
+        return LogoutResult::Forbidden;
+    }
+    let username = match scope {
+        LogoutScope::All => {
+            let ids: Vec<_> = registry.accounts.keys().copied().collect();
+            for id in ids {
+                registry.revoke_account(id);
+            }
+            return LogoutResult::LoggedOut(
+                "All users have been logged out of all active sessions.".into(),
+            );
+        }
+        LogoutScope::CurrentUser => user.username,
+        LogoutScope::User(username) => username,
+    };
+    if !valid_username(&username) {
+        return LogoutResult::InvalidUsername;
+    }
+    let Some(account) = registry.account_named(&username) else {
+        return LogoutResult::NotFound;
+    };
+    let id = account.id;
+    let found = registry.session_principals.iter().any(|login| {
+        registry
+            .core
+            .logins()
+            .get(*login)
+            .is_some_and(|row| row.user.0 == id)
+    });
+    registry.revoke_account(id);
+    LogoutResult::LoggedOut(if found {
+        format!("User '{username}' has been logged out of all active sessions.")
+    } else {
+        format!("No active sessions found for username: {username}")
+    })
+}
+
 async fn create(
     pool: &SqlitePool,
     registry: &mut Registry,
@@ -988,6 +1090,59 @@ async fn delete(
         .execute(pool)
         .await?;
     registry.delete(id);
+    Ok(Mutation::Applied)
+}
+
+async fn change_account(
+    pool: &SqlitePool,
+    registry: &mut Registry,
+    actor: usize,
+    username: &str,
+    change: AccountChange,
+) -> Result<Mutation, Error> {
+    let Some(user) = registry.current_user(actor, Instant::now()) else {
+        return Ok(Mutation::Unauthorized);
+    };
+    if user.role != Role::Admin {
+        return Ok(Mutation::Forbidden);
+    }
+    if !valid_username(username) {
+        return Ok(Mutation::Invalid);
+    }
+    let Some(account) = registry.account_named(username) else {
+        return Ok(Mutation::Invalid);
+    };
+    let mut replacement = account.clone();
+    match change {
+        AccountChange::Rename(name) => {
+            if !valid_username(&name) || registry.reserved_names.contains(&name.to_uppercase()) {
+                return Ok(Mutation::Invalid);
+            }
+            replacement.username = name;
+        }
+        AccountChange::Enabled(enabled) => replacement.enabled = enabled,
+    }
+    replacement.version = account.version.checked_add(1).ok_or(Error::Exhausted)?;
+    // One atomic statement preserves stable identity and bumps the version even
+    // for a repeated status value. Failure leaves the registry/access untouched.
+    let result = sqlx::query("UPDATE users SET username=?,enabled=?,credential_version=? WHERE id=? AND credential_version=?")
+    .bind(&replacement.username)
+    .bind(replacement.enabled)
+    .bind(replacement.version)
+    .bind(replacement.id as i64)
+    .bind(account.version)
+    .execute(pool)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(Error::AccountChanged);
+    }
+    // No await between the durable commit, revocation, registry update and reply.
+    // The mailbox owner continues even when the HTTP receiver is cancelled.
+    registry.revoke_account(replacement.id);
+    registry
+        .reserved_names
+        .insert(replacement.username.to_uppercase());
+    registry.accounts.insert(replacement.id, replacement);
     Ok(Mutation::Applied)
 }
 
@@ -1152,6 +1307,51 @@ mod tests {
         assert_eq!(Instant::now(), now, "cleanup must not wait for a timer");
         drop(socket);
         backend.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn explicit_logout_scopes_revoke_before_reply_and_preserve_other_accounts() {
+        for scope in [
+            LogoutScope::CurrentUser,
+            LogoutScope::User("alice".into()),
+            LogoutScope::All,
+        ] {
+            let backend = open("sqlite::memory:").await;
+            let (admin, alice) = create_alice(&backend).await;
+            let second = login(&backend, "alice", "old").await;
+            let socket = backend.open_socket(second.login_id).await.unwrap().unwrap();
+            let (handle, _queue, closed) = socket.into_parts();
+            let all = matches!(scope, LogoutScope::All);
+            let actor = if matches!(scope, LogoutScope::CurrentUser) {
+                alice.login_id
+            } else {
+                admin.login_id
+            };
+            assert!(matches!(
+                backend.logout_sessions(actor, scope).await.unwrap(),
+                LogoutResult::LoggedOut(_)
+            ));
+            assert!(*closed.borrow());
+            assert!(!backend.connect_socket(&handle, false, None).await.unwrap());
+            assert!(backend.get_user(&alice.login_id).await.unwrap().is_none());
+            assert!(backend.get_user(&second.login_id).await.unwrap().is_none());
+            assert_eq!(
+                backend.get_user(&admin.login_id).await.unwrap().is_none(),
+                all
+            );
+            assert_eq!(
+                backend
+                    .logout_sessions(alice.login_id, LogoutScope::CurrentUser)
+                    .await
+                    .unwrap(),
+                LogoutResult::Unauthorized
+            );
+            assert_eq!(
+                login(&backend, "alice", "old").await.account_id,
+                alice.account_id
+            );
+            backend.shutdown().await.unwrap();
+        }
     }
 
     #[tokio::test]
@@ -1695,4 +1895,5 @@ mod tests {
             }
         }
     }
+    include!("account_session_tests.rs");
 }

@@ -18,7 +18,10 @@ use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::Cookie};
 use tower_sessions_moka_store::MokaStore;
 
 use crate::{
-    auth::{Backend, Credentials, Mutation, trim_login_username},
+    auth::{
+        AccountChange, Backend, Credentials, LogoutResult, LogoutScope, Mutation,
+        trim_login_username,
+    },
     config::Config,
 };
 
@@ -61,8 +64,13 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .route("/csrf-token", get(csrf_token))
         .route("/clipsocket", get(clipsocket))
         .route("/clipbinary/recipients", get(recipients))
+        .route("/logout-session", delete(logout_sessions))
+        .route("/admin/logout-user-session", delete(logout_user_sessions))
+        .route("/admin/logout-all-sessions", delete(logout_all_sessions))
         .route("/admin/register-user", post(register_user))
         .route("/admin/delete-user", delete(delete_user))
+        .route("/admin/toggle-user-status", put(toggle_user_status))
+        .route("/admin/update-username", put(update_username))
         .route("/update-password", put(update_password))
         .route("/admin/update-user-password", put(admin_update_password))
         .fallback(|| async { StatusCode::NOT_FOUND })
@@ -522,5 +530,122 @@ async fn admin_update_password(
             .await,
         "Password updated successfully",
         "Invalid user or password",
+    )
+}
+
+async fn logout_scope(auth: AuthSession, scope: LogoutScope) -> Response {
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    match auth.backend().logout_sessions(user.login_id, scope).await {
+        Ok(LogoutResult::LoggedOut(message)) => (StatusCode::OK, message).into_response(),
+        Ok(LogoutResult::Unauthorized) => redirect("/login"),
+        Ok(LogoutResult::Forbidden) => (StatusCode::FORBIDDEN, "Forbidden").into_response(),
+        Ok(LogoutResult::InvalidUsername) => {
+            (StatusCode::BAD_REQUEST, "Invalid username").into_response()
+        }
+        Ok(LogoutResult::NotFound) => (StatusCode::BAD_REQUEST, "User not found").into_response(),
+        Err(_) => internal_error(),
+    }
+}
+
+async fn logout_sessions(auth: AuthSession) -> Response {
+    logout_scope(auth, LogoutScope::CurrentUser).await
+}
+
+async fn logout_all_sessions(auth: AuthSession) -> Response {
+    logout_scope(auth, LogoutScope::All).await
+}
+
+async fn logout_user_sessions(
+    auth: AuthSession,
+    payload: Result<Json<AccountFields>, JsonRejection>,
+) -> Response {
+    let Ok(Json(mut payload)) = payload else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    logout_scope(
+        auth,
+        LogoutScope::User(take_field(&mut payload, "username")),
+    )
+    .await
+}
+
+// These Java endpoints deserialize Map<String, String>: JSON scalar values are
+// coerced to strings, null/missing remain absent, and containers are rejected.
+fn scalar_string<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Null => Ok(None),
+        serde_json::Value::String(value) => Ok(Some(value)),
+        serde_json::Value::Bool(value) => Ok(Some(value.to_string())),
+        serde_json::Value::Number(value) => Ok(Some(value.to_string())),
+        _ => Err(serde::de::Error::custom("expected a scalar string")),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct ScalarField(#[serde(deserialize_with = "scalar_string")] Option<String>);
+
+type AccountFields = std::collections::HashMap<String, ScalarField>;
+
+fn take_field(fields: &mut AccountFields, name: &str) -> String {
+    fields
+        .remove(name)
+        .and_then(|field| field.0)
+        .unwrap_or_default()
+}
+
+async fn toggle_user_status(
+    auth: AuthSession,
+    payload: Result<Json<AccountFields>, JsonRejection>,
+) -> Response {
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    let Ok(Json(mut payload)) = payload else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    // Boolean.parseBoolean returns false for absent/null/other scalar strings.
+    let enabled = take_field(&mut payload, "enabled").eq_ignore_ascii_case("true");
+    mutation_response(
+        auth.backend()
+            .change_account(
+                user.login_id,
+                take_field(&mut payload, "username"),
+                AccountChange::Enabled(enabled),
+            )
+            .await,
+        if enabled {
+            "User enabled successfully"
+        } else {
+            "User disabled successfully"
+        },
+        "Invalid user or operation failed",
+    )
+}
+
+async fn update_username(
+    auth: AuthSession,
+    payload: Result<Json<AccountFields>, JsonRejection>,
+) -> Response {
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    let Ok(Json(mut payload)) = payload else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    mutation_response(
+        auth.backend()
+            .change_account(
+                user.login_id,
+                take_field(&mut payload, "oldUsername"),
+                AccountChange::Rename(take_field(&mut payload, "newUsername")),
+            )
+            .await,
+        "Username updated successfully",
+        "Invalid user or username",
     )
 }
