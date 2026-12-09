@@ -57,6 +57,36 @@ is not evidence of successful hosted CI; inspect actual runs after GitHub public
 The checksum-pinned [checkout action](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
 uses read-only permissions and does not retain credentials.
 
+## Preparation validation (2026-12-09)
+
+Local checks on macOS arm64 passed for the package/source at `14f2815`:
+
+| Check | Result |
+| --- | --- |
+| Rust formatting and Clippy with warnings denied | Passed |
+| Rust workspace tests | 125 passed |
+| Full Rust protocol and harness suite | 277 passed, no skips |
+| Correct-behavior regressions | 10 passed |
+| HTTP/WebSocket lifecycle checks | 6 passed |
+| Browser SHA3 asset vectors | 3 passed |
+| Verus | 99 verified, 0 errors |
+| Negative proof mutations with runtime witnesses | 23/23 detected |
+| Crate archive rebuild and publication dry-run | Passed; 31 packaged files |
+| Installation from the extracted crate | Passed |
+
+The installed executable passed health, login/CSRF/identity, embedded JavaScript,
+database migration/bootstrap, logout and clean shutdown checks with disposable
+runtime data. Serde, serde_core and serde_derive were updated from the yanked
+1.0.229 release to 1.0.230; Rust tests, Clippy, the full network suite, regressions
+and package installation were rerun afterward. The synchronous core and proof
+bodies were unchanged by that dependency update.
+
+Python emitted its existing urllib3/LibreSSL compatibility warning; these runs
+used loopback HTTP. Historical Java comparisons and official desktop-client
+results were not rerun for this packaging change. Hosted CI and installation
+from crates.io remain untested until publication. Local diagnostic logs are
+ignored under `reports/publication/`; they are not shipped in the crate.
+
 ## Publication, as a separate authorized action
 
 Create the agreed GitHub repository and push reviewed history with the unchanged
