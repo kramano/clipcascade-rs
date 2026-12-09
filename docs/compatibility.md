@@ -30,6 +30,16 @@ checks pending-effect currentness. Auth serializes credential-version admission
 against revoke; the bounded writer coordinates effect validity with transport
 admission through a revision gate.
 
+[Account controls](account-session-controls.md) add explicit user/global logout,
+rename and enable/disable with shared scenarios and separate Java-defect regressions.
+[Generated P2S scenarios and replay](protocol-properties.md) now run alongside the
+baseline. Java's full generated run fails a confirmed split-CRLF defect; a passing
+`baseline` selection is not a full generated compatibility pass. The independent
+[P2P core](p2p-core.md) does not yet establish a P2P network profile.
+The [integration review](parallel-integration-review.md) also records Java admitting
+a late CONNECT after logout during a cold-start upgrade race. The shared revocation
+assertion remains strict; a historical baseline pass does not exclude that race.
+
 ## Correctness versus reference behavior
 
 Java is evidence of client-visible behavior, not an unconditional oracle. A difference

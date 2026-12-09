@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 import pytest
 import websocket
 
-from tests.support.client import HttpClient, encode_frame
+from tests.support.client import HttpClient, assert_connect_rejected
 from .test_contract import json_message
 from .test_http_sessions import assert_active, assert_revoked
 
@@ -117,12 +117,7 @@ def test_logout_before_connect(admin, accounts, path, restore_admin):
     try:
         actor = owner.client if path == LOGOUTS[0] else admin
         assert actor.request("DELETE", path, json={"username": owner.username}).status_code == 200
-        try:
-            ws.send_binary(encode_frame("CONNECT", {"accept-version": "1.2", "host": parts.hostname}))
-            opcode, _ = ws.recv_data()
-            assert opcode == websocket.ABNF.OPCODE_CLOSE
-        except websocket.WebSocketConnectionClosedException:
-            pass
+        assert_connect_rejected(ws, parts.hostname)
     finally:
         ws.close()
 
@@ -321,12 +316,7 @@ def test_account_change_before_connect(admin, rename_account, operation):
             owner.username = new_name
         else:
             assert admin.request("PUT", STATUS, json={"username": owner.username, "enabled": False}).status_code == 200
-        try:
-            ws.send_binary(encode_frame("CONNECT", {"accept-version": "1.2", "host": parts.hostname}))
-            opcode, _ = ws.recv_data()
-            assert opcode == websocket.ABNF.OPCODE_CLOSE
-        except websocket.WebSocketConnectionClosedException:
-            pass
+        assert_connect_rejected(ws, parts.hostname)
     finally:
         ws.close()
 

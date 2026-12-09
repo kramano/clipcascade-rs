@@ -7,6 +7,10 @@ use the same `recipients.rs`, `routing.rs` and `state.rs` in `clipcascade-rs`.
 HTTP/auth and network modules call that library but are tested separately.
 Kani, TLA+/TLC and Loom have not been run.
 
+The independent [P2P core](p2p-core.md) is now included by the same library target;
+its [proof/mutation report](p2p-core-mutations.md) distinguishes verified bodies
+from future adapter obligations. Counts below describe the historical P2S work.
+
 ## Selector contract
 
 The [legacy snapshot contract](legacy-recipient-selection.md) excludes targeted

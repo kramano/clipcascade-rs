@@ -19,6 +19,7 @@ From a clean release commit:
 
 ```sh
 cargo fmt --all -- --check
+rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 .venv/bin/python tools/run_rust.py --suite all
@@ -29,6 +30,7 @@ python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
+python3 tools/check_p2p_mutations.py
 cargo package -p clipcascade-rs --list --locked
 cargo package -p clipcascade-rs --locked
 cargo publish -p clipcascade-rs --dry-run --locked

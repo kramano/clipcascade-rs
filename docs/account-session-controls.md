@@ -4,6 +4,11 @@ Profile: `p2s-memory-sessions`. Source pin:
 `2f027d88b2a6b4f77d2b100840072df17343d3d8`; independently pinned release JAR:
 `v3.5.1`, SHA-256 `9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5`.
 
+Subsequent [integration review](parallel-integration-review.md) fixed a test-only
+TCP-reset handling issue and exposed a cold-start pre-CONNECT race in Java.
+The validation counts below are branch-local historical results, not evidence
+that every Java scheduling interleaving satisfies revocation.
+
 ## Explicit logout routes
 
 - `DELETE /logout-session`: revoke every login of the caller.

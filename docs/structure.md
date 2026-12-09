@@ -7,7 +7,7 @@ for standard infrastructure: sessions, authentication, transport and storage use
 The Cargo workspace contains one package, `clipcascade-rs`, in `server/`.
 `Cargo.lock` is committed as an application lockfile. Registry publication is
 restricted to crates.io; preparation and publication are separate actions.
-The library exports `recipients`, `routing` and `state`. Their executable bodies
+The library exports `recipients`, `routing`, `state` and `p2p`. Their executable bodies
 and Verus specifications live in the same files; there is no separate proved copy.
 
 `recipients` selects legacy JSON recipients from an explicit snapshot. `state::Core`
@@ -30,6 +30,7 @@ current core state; `delivery` implements the separate transport-admission bound
 | `legacy` | JSON envelope and wire-size normalization |
 | `ccb1` | Bounded envelope parsing and relay of original opaque bytes |
 | `routing` | Executable targeted JSON, CCB1 and discovery policy checked by Verus |
+| `p2p` | Independent verified peer/routing/quota core; not yet connected to a WebSocket adapter |
 | `delivery` | Bounded writer queues, effects, admission gate and cleanup |
 
 The binary's HTTP/auth, codecs and writer modules are outside the Verus library.
@@ -52,6 +53,10 @@ selects the same `tests/contract -m http`. Regressions separately check correct
 behavior violated by Java negotiation, older STOMP versions, readiness and CCB1
 handling. HTTP selection does not execute WebSocket cases. The same tests also
 accept an external disposable-server URL.
+
+Additional `properties`, `replay` and `baseline` selections and `--replay FILE`
+are described in [protocol properties](protocol-properties.md). `all` includes
+the generated tests and corpus; Java fails a known CRLF partition property.
 
 `verify_verus.py` installs pinned tools under ignored `target/verus/` and verifies
 the library. Pins and archive SHA-256 values are in `tools/verus-toolchain.json`.

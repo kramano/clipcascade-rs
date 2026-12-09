@@ -15,6 +15,17 @@ def digest(password):
     return hashlib.sha3_512(password.encode("utf-8")).hexdigest()
 
 
+def assert_connect_rejected(ws, host):
+    """A revoked upgrade must close rather than admit a late STOMP CONNECT."""
+    try:
+        ws.send_binary(encode_frame("CONNECT", {"accept-version": "1.2", "host": host}))
+        opcode, _ = ws.recv_data()
+    except (websocket.WebSocketConnectionClosedException, ConnectionResetError, BrokenPipeError):
+        # Revocation may close TCP before the late write/read reaches the peer.
+        return
+    assert opcode == websocket.ABNF.OPCODE_CLOSE, "Revoked socket accepted data after CONNECT"
+
+
 class CsrfParser(HTMLParser):
     token = None
 

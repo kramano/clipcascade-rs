@@ -10,7 +10,7 @@ The objective is client-visible feature coverage of this Java revision, with
 independent Rust internals. Preserve the working P2S profile throughout. No change
 to the Java reference, dependency pins or production code is part of this plan.
 
-## Inventory and evidence
+## Inventory at the planning baseline
 
 The inventory was checked against the [Java API](../reference/java/upstream/ClipCascade_Server/API.md),
 [HTTP controller](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/controller/ClipCascadeController.java),
@@ -31,6 +31,21 @@ Endpoint presence alone does not establish equivalent behavior.
 | Browser application | Minimal login/logout/home pages | Useful home/admin UI and supporting metadata/help routes: stage 7 |
 | Operator options | SQLite, bind/origin/cookie/TTL and integer MiB settings | Byte-size override, deployment/logging controls, PostgreSQL and external broker profiles: stage 8 |
 | Client/deployment evidence | Recorded desktop P2S experiment and specific benchmarks | New-mode desktop/mobile and proxy checks: stage 9 |
+
+## Implementation progress
+
+The inventory above records the original gap analysis. Subsequent work:
+
+| Stage | Implemented slice | Still remaining |
+| --- | --- | --- |
+| 0 | Bounded Hypothesis wire/lifecycle scenarios, per-example isolation, JSON corpus/replay | Broader rule-based state machine, additional profiles and malformed-wire fuzzing |
+| 1 | Three explicit logout routes, enable/disable and rename, shared tests and account regressions | No remaining implementation in this stage's defined scope |
+| 5 | Independent synchronous peer/routing/quota core with Verus and proptest | WebSocket/auth adapter, heartbeat scheduling and real-client P2P transfer |
+
+See [account controls](account-session-controls.md), [P2P core](p2p-core.md) and
+[protocol properties](protocol-properties.md). Persistent sessions (stage 2)
+remain the next account/auth slice; P2P adapter integration can now be planned
+against the established core API.
 
 Java has an external STOMP broker option. That does **not** establish a working
 multi-node application: live peers, revocation and account state need their own
@@ -303,7 +318,7 @@ body, and require a meaningful negative mutation plus runtime witness. Storage
 crash consistency, session middleware, CAPTCHA rendering, timers, WebRTC and
 asynchronous transport require integration tests; a Verus result does not prove them.
 
-## First implementation task
+## Original first implementation task (completed within stage 1)
 
 Implement only stage 1's three explicit logout routes, with shared Java/Rust
 permission/CSRF/response/revocation tests and a first small generated sequence of

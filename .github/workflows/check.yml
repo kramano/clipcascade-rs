@@ -19,6 +19,8 @@ jobs:
       - name: Install pinned Rust
         run: rustup show
       - run: cargo fmt --all -- --check
+      - name: Check included Rust test formatting
+        run: rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo package -p clipcascade-rs --locked
@@ -46,3 +48,4 @@ jobs:
       - run: python3 tools/check_verus_mutations.py
       - run: python3 tools/check_state_mutations.py
       - run: python3 tools/check_extended_mutations.py
+      - run: python3 tools/check_p2p_mutations.py

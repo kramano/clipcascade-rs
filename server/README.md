@@ -7,7 +7,9 @@ Poladi, not an official upstream release.
 
 Implemented: HTTP login/CSRF, SQLite users, in-memory sessions, WebSocket/STOMP,
 legacy and targeted JSON, CCB1 binary relay, capabilities and recipient updates.
-P2P, persistent sessions and production readiness are not claimed. Verus checks
+Account controls include rename, enable/disable and explicit user/global logout.
+An independent P2P core is available in the library, without a network adapter.
+P2P server support, persistent sessions and production readiness are not claimed. Verus checks
 the synchronous core, not the parsers, database or asynchronous network adapters.
 The library API is internal to this experimental server and is not yet stable.
 

@@ -17,6 +17,11 @@ The [remaining Java feature plan](docs/remaining-java-port.md) lists the missing
 functions and their acceptance criteria. Multi-node support is a separate Rust
 limitation, not a claim that the Java reference implements a complete cluster.
 
+Account enable/disable, rename and explicit user/global session revocation are
+implemented; see [account controls](docs/account-session-controls.md). The
+[verified P2P core](docs/p2p-core.md) is available as a library module, but its
+WebSocket adapter and live P2P server mode are not implemented yet.
+
 ## Build and run
 
 Requires Rust 1.100.0. Java, Python and the standalone Verus verifier are **not**
@@ -126,8 +131,10 @@ export CC_TEST_ADMIN_PASSWORD='password-of-disposable-test-admin'
 
 `--profile` selects expectations; it does not configure an external server.
 Negative delivery observations use a bounded 0.5-second window and do not prove
-that no arbitrarily late delivery can occur. Hypothesis network state machines,
-portable JSON replay and cargo-fuzz are planned, not implemented.
+that no arbitrarily late delivery can occur. Hypothesis generates bounded wire
+inputs and lifecycle scenarios with [portable JSON replay](docs/protocol-properties.md).
+A general protocol state machine, malformed-wire fuzzing and cargo-fuzz remain
+future work.
 
 ## Java reference
 
@@ -136,6 +143,14 @@ git submodule update --init --recursive
 .venv/bin/python tools/fetch_reference.py
 .venv/bin/python tools/run_reference.py --suite all
 ```
+
+The generated suite currently exposes a confirmed Java CRLF stream-partition
+defect, so Java `--suite all` is expected to fail rather than hide that mismatch.
+Use `--suite baseline` for the scenario/harness subset, `--suite properties` for
+generated cases, or `--replay tests/corpus/p2s-v1-boundaries.json` for the shared
+portable corpus. These are explicit selections, not equivalent full-suite passes.
+The baseline also retains a strict pre-CONNECT revocation check that exposed a
+cold-start race in Java; see the [integration review](docs/parallel-integration-review.md).
 
 The source is pinned to `2f027d88b2a6b4f77d2b100840072df17343d3d8`.
 The `v3.5.1` release JAR is pinned independently in `reference/java/manifest.json`:
@@ -160,6 +175,7 @@ python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
+python3 tools/check_p2p_mutations.py
 ```
 
 Installation downloads the pinned official Verus archive, checks its SHA-256 and

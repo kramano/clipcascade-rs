@@ -11,7 +11,7 @@ measured results are in [routing performance](routing-performance.md).
 | --- | --- | --- |
 | External contract | Python/pytest | Same HTTP/STOMP/P2S expectations for Java and Rust |
 | Client/runners | pytest | Independent parsing, selection, report completeness and cleanup checks |
-| External generated tests | Hypothesis/pytest | Selected, not implemented: data and independent protocol state machine |
+| External generated tests | Hypothesis/pytest | Implemented: bounded wire/lifecycle generators, independent recipient oracle and portable replay; general state machine remains future work |
 | Internal generated tests | Rust/proptest | Implemented: recipient, transition, capability/target/snapshot models and arbitrary CCB1 bytes |
 | HTTP/auth integration | Rust, SQLite/Core, Tower | Real backend, middleware and controlled verify/admit/revoke ordering |
 | Rust fuzzing | cargo-fuzz | Selected, not implemented |
@@ -62,6 +62,11 @@ independent vectors and real servers. The client covers 1.0/1.1/1.2; see the
 
 ## Multi-client model
 
+The current [generated suite](protocol-properties.md) uses bounded composite
+strategies and permutations of unsubscribe/reconnect/logout transitions. It
+provisions fresh resources for every example and shrink. It is not yet the
+general rule-based machine outlined below.
+
 The planned external Hypothesis `RuleBasedStateMachine` models users, HTTP logins,
 connections, subscriptions, capabilities and limits. Actions include login,
 connect, subscribe, publish, unsubscribe, disconnect/reconnect, logout and password
@@ -99,19 +104,20 @@ State allowed race outcomes. The current 0.5-second negative-observation window
 cannot exclude every delayed message. A random seed does not reproduce OS/network
 scheduling: retain actions, inputs and synchronization points.
 
-A versioned JSON corpus with replay is planned under `tests/corpus/`, but the
-format and runner are not implemented. Include format version, profile, symbolic
-clients/actions and Base64 binary payloads. Substitute fresh test credentials;
-never retain real cookies, passwords or run-specific random IDs. Failure reports
-should include scenario, tool/server identities, profile and normalized trace.
-Permanent regressions must not depend solely on Hypothesis's private database format.
+A versioned JSON corpus and replay are implemented under `tests/corpus/` and
+`tests/support/protocol_{scenarios,replay}.py`. The format includes profile,
+symbolic identities/actions, Base64 binary inputs and synchronization policy.
+Failure reports retain sanitized inputs and normalized observations; credentials
+and live IDs are substituted afresh. See [protocol properties](protocol-properties.md)
+for the grammar, budgets, shrinking limits and the confirmed Java CRLF defect.
+Permanent regressions do not depend on Hypothesis's private database format.
 
 ## Next additions
 
-Preserve the current contract while adding Hypothesis generators to `tests/contract/`
-and support in `tests/support/`; install/pin Hypothesis when implemented. Add an
-independent external state machine, isolation and portable replay. Extend proptest
-with semantics and place future fuzz targets in `server/fuzz/` when implemented.
+Extend the current Hypothesis generators to a broader independent external state
+machine and malformed-wire inputs while preserving per-example isolation and
+portable replay. Extend proptest with new semantics and place future fuzz targets
+in `server/fuzz/` when implemented.
 Expand profiles separately for durable sessions, P2P and stock-client E2E; a signaling
 test does not prove WebRTC or client encryption. Split fast checks from longer
 property/fuzz runs after measuring runtime and stability. Update pytest discovery

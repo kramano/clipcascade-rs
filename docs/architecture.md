@@ -87,7 +87,7 @@ and revocation and awaits only local SQLite operations. Argon2 runs outside it,
 with at most four concurrent calculations; account ID and credential version are
 rechecked before admitting a result.
 
-Durable password changes/deletion finish before synchronous Core revocation and
+Durable password, username, enabled-status changes and deletion finish before synchronous Core revocation and
 command acknowledgment, without intervening network I/O. Canceling an HTTP request
 does not cancel an already accepted mutation. Splitting state by user must preserve
 login/generation/subscription history while stale events remain possible. Replacing
@@ -139,7 +139,12 @@ it does not require a server-side WebRTC data channel.
 4. STOMP and legacy relay with bounded writer/revocation interleavings: implemented.
 5. Capabilities, recipient updates, targeted JSON and CCB1: implemented.
 6. Stock desktop checks and selected benchmarks: recorded in separate reports.
-7. Persistent sessions/restart recovery, P2P, remaining administration, signup/CAPTCHA,
+7. Explicit session/account controls, bounded generated wire/lifecycle tests and
+   portable replay: implemented; see [controls](account-session-controls.md) and
+   [properties](protocol-properties.md).
+8. Independent [P2P core](p2p-core.md), proof and model tests: implemented;
+   HTTP/WebSocket adapter and live P2P mode remain future work.
+9. Persistent sessions/restart recovery, P2P integration, remaining administration, signup/CAPTCHA,
    mobile E2E and wider deployment/load coverage: separate future tasks.
 
 The [remaining Java feature plan](remaining-java-port.md) inventories these gaps,
