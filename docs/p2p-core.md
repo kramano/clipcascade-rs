@@ -1,7 +1,9 @@
 # P2P synchronous core contract
 
-This is the first stage-5 slice. `/p2psignaling` is **not connected** and live P2P
-mode is **not implemented**. No server WebRTC data channels are created.
+This document specifies the synchronous stage-5 core. The
+[network adapter](p2p-network-adapter.md) now connects `/p2psignaling`, shares
+authentication/revocation and executes bounded ordered effects. No server WebRTC
+data channels are created; the core proof does not prove the adapter.
 
 ## Reference and identity decision
 
@@ -23,15 +25,14 @@ Disconnect followed by connect may reuse the adapter connection ID, but obtains
 a fresh generation and peer UUID. Core replacement requires a separate namespace
 for outstanding callbacks/effects. History is retained; exhaustion fails closed.
 
-`fromPeerId` is **untrusted payload**, as in Java. Routing uses the authenticated
-socket handle and `toPeerId`, never the claimed sender. OFFER, ANSWER and
-ICE_CANDIDATE forward an immutable payload reference unchanged, including absent,
-forged or nonsensical `fromPeerId`. Unknown types/targets produce no delivery.
-Self-routing is allowed by the reference. This compatibility choice does not
-claim authenticated wire sender identity. A future adapter must preserve payload
-bytes, parse type/target faithfully, and must not present `fromPeerId` as an
-authenticated identity. Stronger rejection/rewriting would require a separately
-reviewed wire-contract change.
+Routing uses the authenticated socket handle and `toPeerId`, never the claimed
+`fromPeerId`. The core passes an immutable payload reference, without parsing it.
+The integrated adapter corrects the earlier Java-compatible sender-preservation
+policy: missing, null, forged or nonsensical sender values are rewritten to the
+socket's canonical peer UUID. Already canonical envelopes retain original bytes;
+rewritten envelopes retain all other JSON values. See the strict spoofing tests
+and intentional deviation in [the adapter contract](p2p-network-adapter.md).
+Unknown types/targets produce no delivery. Self-routing remains allowed.
 
 Join emits ASSIGNED_ID first, then full same-user PEER_LIST snapshots to every
 live peer including self. Leave/revoke emits Close effects for removed handles
@@ -58,7 +59,7 @@ accounting intentionally avoids floating rounding at token boundaries.
 
 Heartbeat scheduling (40 seconds), pong aging (>120 seconds), close codes,
 binary UTF-8 conversion, parsing, bounded queues, writer admission and effect
-execution are future adapter work. Revocation cannot recall admitted bytes or
+execution are implemented by the separately tested adapter. Revocation cannot recall admitted bytes or
 close an already established client WebRTC channel.
 
 ## Public API and integration sequence
@@ -82,13 +83,13 @@ Import `clipcascade_rs::p2p`; it is independent of the P2S `state::Core`.
 
 `connect`, `disconnect`, `revoke_login` and `revoke_user` are the lower-level
 verified transitions, useful for policy tests. They do **not** construct lifecycle
-effects; the future adapter should use `join/leave/logout/revoke` so notifications
+effects; the production adapter uses `join/leave/logout/revoke` so notifications
 are not omitted. Reconnect is `leave(old)` followed by a fresh `join`, with a new
 UUID. Simultaneously live sockets must have distinct adapter connection IDs.
 `None` admission is intentionally compact; wire close-code/error mapping and
 operator diagnostics remain adapter responsibilities.
 
-Suggested adapter flow:
+Adapter flow (separately tested, not established by this proof):
 
 1. Under the same authority gate as account/session revocation, validate the
    current authenticated account/version and register its stable auth event.
@@ -97,7 +98,7 @@ Suggested adapter flow:
 3. Retain a separate optional Bucket slot for the returned Key. As in Java,
    initialize it full at the first nonempty frame using that frame's time. Empty
    text bypasses both initialization and consumption. Consume before parsing
-   nonempty messages; silently drop when denied. Decode type/target, store immutable original JSON and call `route`.
+   nonempty messages; silently drop when denied. Decode type/target, call `route` and canonicalize the sender before enqueue.
 4. Execute ASSIGNED_ID/PEER_LIST through the target's ordered bounded writer.
    `Peer` includes internal user/login/handle data: serialize **only UUIDs** in
    the wire peer list. Snapshot membership describes the transition that emitted
@@ -107,7 +108,7 @@ Suggested adapter flow:
    not be an unprotected check-then-write gap. Close effects must address the exact
    Key, never a replacement socket selected only by adapter connection ID.
 6. Dispatch logout/user mutations into both the established P2S owner and this
-   independent P2P owner as appropriate. Remove the exact Key's bucket on leave.
+   P2P network state within the same auth owner. Remove the exact Key's bucket on leave.
 
 Callers may change caps between operations; successful admission obeys the caps
 passed to that call. Lowering caps does not evict existing peers. There is no global

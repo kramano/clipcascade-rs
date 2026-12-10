@@ -1,6 +1,6 @@
 # clipcascade-rs
 
-A Rust implementation of the ClipCascade P2S server, with a synchronous routing
+A Rust implementation of the ClipCascade P2S/P2P signaling server, with a synchronous routing
 core whose executable bodies are also checked by Verus. This is an independent
 port of [ClipCascade](https://github.com/Sathvik-Rao/ClipCascade) by Sathvik Rao
 Poladi, not an official upstream release.
@@ -8,9 +8,9 @@ Poladi, not an official upstream release.
 Implemented: HTTP login/CSRF, SQLite users, memory or opt-in SQLite sessions, WebSocket/STOMP,
 legacy and targeted JSON, CCB1 binary relay, capabilities and recipient updates.
 Account controls include rename, enable/disable and explicit user/global logout.
-An independent P2P core is available in the library, without a network adapter.
-The lockout core is not yet integrated with HTTP login.
-P2P server support and production readiness are not claimed. Verus checks
+Optional P2P signaling includes bounded writers, heartbeat, caps and rate limits.
+HTTP login enforces process-local lockout and trusted-proxy IP extraction.
+Production readiness and real WebRTC transfer are not established. Verus checks
 the synchronous core, not the parsers, database or asynchronous network adapters.
 The library API is internal to this experimental server and is not yet stable.
 
@@ -31,8 +31,7 @@ source package.
 Once a registry release exists, install with `cargo install clipcascade-rs --locked`.
 This command is not yet a verified registry installation.
 
-This description is audited against repository revision
-`c125bd07c6eea9f64066316ed0cc29680ff4a2ef` (2026-12-09).
+This description includes the HTTP lockout and P2P integration reviewed on 2026-12-09.
 The executable is `clipcascade-rs`. It has no CLI option parser: `--help` is not
 a help mode and must not be used as a harmless inspection command. Configure it
 using environment variables:
@@ -48,6 +47,26 @@ using environment variables:
 | `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`; positive u32 integer MiB; wire limit allows 2x overhead, capped at 16 MiB |
 | `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED` | `false`; opt into SQLite sessions and restart recovery |
 | `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; inactivity TTL, range `1..=315576000` |
+| `CLIPCASCADE_P2P_ENABLED` | `false`; select P2P signaling instead of P2S |
+| `CLIPCASCADE_P2P_STUN_URL` | `stun:stun.l.google.com:19302`; advertised to clients |
+| `CLIPCASCADE_MAX_WS_GLOBAL_CONNECTIONS` | `-1`; unlimited P2P peers, or a nonnegative cap |
+| `CLIPCASCADE_MAX_WS_CONNECTIONS_PER_USER` | `-1`; unlimited P2P peers per account, zero denies all |
+| `CLIPCASCADE_P2P_SIGNALING_RATE_LIMIT_PER_SEC` | `-1`; nonpositive disables, positive rate up to u32 maximum |
+| `CLIPCASCADE_MAX_UNIQUE_IP_ATTEMPTS` | `15`; distinct IP threshold per username |
+| `CLIPCASCADE_MAX_ATTEMPTS_PER_IP` | `30`; triggering attempt may still verify |
+| `CLIPCASCADE_LOCK_TIMEOUT_SECONDS` | `60`; base duration |
+| `CLIPCASCADE_LOCK_TIMEOUT_SCALING_FACTOR` | `2`; IP escalation multiplier |
+| `CLIPCASCADE_LOCKOUT_MAX_USERS` | `4096`; positive, at most 65536 |
+| `CLIPCASCADE_LOCKOUT_MAX_IPS` | `16384`; positive, at most 262144 |
+| `CLIPCASCADE_LOCKOUT_RETENTION_SECONDS` | `86400`; idle history retention |
+| `CLIPCASCADE_TRUSTED_PROXIES` | Empty; at most 64 exact IPs; only trusted peers may supply X-Forwarded-For |
+
+All lockout numbers must be positive. Tracker state is process-local even with
+durable sessions; saturation denies new histories rather than evicting protection.
+Canonical usernames are bounded to 1024 UTF-8 bytes. Trusted proxies must append
+or regenerate the real incoming chain. See repository documents
+`docs/http-lockout-integration.md` and `docs/p2p-network-adapter.md` for the exact
+thresholds, proxy parsing, queue budgets and close semantics.
 
 The listener serves plain HTTP/WebSocket. HTTPS/wss requires an external TLS
 terminator; a tested reverse-proxy deployment is still separate work. Rust has

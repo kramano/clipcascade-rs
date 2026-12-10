@@ -1,7 +1,9 @@
 # Synchronous login-attempt policy
 
-Status: standalone library work. **The real HTTP login is NOT protected by this
-module.** No auth, database, cookie, Tokio or IP extraction integration is included.
+Status: synchronous production policy, now called by the
+[HTTP integration](http-lockout-integration.md). Auth, database, cookie, Tokio and
+IP extraction are separately tested adapter code, outside this core proof.
+The original core-stage results below remain historical.
 
 ## Contract selected before implementation
 

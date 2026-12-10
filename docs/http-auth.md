@@ -9,9 +9,11 @@ Accounts persist in SQLite. HTTP sessions default to memory; opt-in
 [durable sessions](durable-sessions.md) retain valid cookies across restart and
 persist revocation. Historical results below describe their original profiles.
 
-Current-state revision: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`
-(2026-12-09). Route/config claims below follow the actual router, not the older
-HTTP-stage test count. The lockout library is not used by HTTP login at this revision.
+Current route/config claims include the [HTTP/P2P integration](http-p2p-docs-review.md),
+not the historical HTTP-stage counts. Login enforces the
+[process-local policy](http-lockout-integration.md) before password hashing.
+Unknown/disabled names also accrue bounded history; account versions are rechecked
+before a one-use success ticket can reset history and admit a session.
 
 ## Routes and observable responses
 
@@ -30,11 +32,13 @@ bodies and significant redirects.
 | `GET /` | Minimal private page, not a full administration UI |
 | `GET /whoami` | Username and role `USER` or `ADMIN` |
 | `GET /validate-session` | `200`, body `OK` |
-| `GET /server-mode` | `{"mode":"P2S"}`; a mode response alone does not establish feature coverage |
-| `GET /stun-url` | `{"url":""}` for P2S |
+| `GET /server-mode` | `{"mode":"P2S"}` by default, `{"mode":"P2P"}` when enabled |
+| `GET /stun-url` | Empty URL in P2S; configured STUN URL in P2P |
 | `GET /max-size` | `{"maxsize":1048576}` in bytes for 1 MiB configuration |
 | `GET /max-message-size` | `{"maxmessagesize":1}` in MiB |
 | `GET /csrf-token` | `token`, `headerName: "X-CSRF-TOKEN"`, `parameterName: "_csrf"` |
+| `GET /p2psignaling` | Authenticated/origin-checked P2P upgrade; disabled mode returns 404 for a valid upgrade request |
+| `PUT /admin/unlock-user` | Admin+CSRF; `200 User unlocked successfully`, or `400 Invalid user or operation failed`; normal USER receives `400 Forbidden` |
 | `GET /clipsocket` | Authenticated/origin-checked P2S WebSocket upgrade; see [STOMP contract](legacy-websocket.md) |
 | `GET /clipbinary/recipients` | Authenticated same-user recipient snapshot; see [discovery](p2s-extensions.md) |
 | `DELETE /logout-session` | Revoke all caller logins |
@@ -62,11 +66,12 @@ the first duplicate form value. Missing credentials cause ordinary login failure
 Duplicate account detection uses uppercase names, including `Straße`/`STRASSE`
 and `σ`/`ς`, matching the selected Java IgnoreCase/UPPER behavior. Deleted names
 stay reserved until restart. The mutation subset is implemented; user-list,
-metadata/tracker, pagination and statistics APIs are still absent. There is no
-P2P/signaling, signup/CAPTCHA or unlock route in this router. Unmatched authenticated GET
+metadata/tracker, pagination and statistics APIs are still absent. Signup/CAPTCHA remains absent. P2P and P2S socket routes are mode-exclusive. Unmatched authenticated GET
 requests reach the 404 fallback; anonymous requests pass through the login redirect.
 Axum supplies HEAD for GET routes; this table lists explicit application methods.
 
+Canonical usernames are limited to 1024 UTF-8 bytes. Trackers reset even when
+HTTP sessions are durable; unlock is explicit and does not revoke existing logins.
 Registration/bootstrap reject names changed by login normalization, an intentional
 fix for Java's creation of inaccessible accounts. Login still accepts edge trim
 characters around a valid name; see [review](http-auth-review.md#java-bugs-are-not-the-contract).
@@ -136,6 +141,19 @@ and distributed revocation are unsupported.
 | `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; valid range `1..=315576000` |
 | `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`; metadata plus 2x wire overhead, 16 MiB transport hard cap |
 | `CLIPCASCADE_ALLOWED_ORIGINS` | `*`, or comma-separated exact WebSocket origins |
+| `CLIPCASCADE_P2P_ENABLED` | `false`; select P2P signaling instead of P2S |
+| `CLIPCASCADE_P2P_STUN_URL` | `stun:stun.l.google.com:19302`; advertised to clients |
+| `CLIPCASCADE_MAX_WS_GLOBAL_CONNECTIONS` | `-1`; unlimited P2P peers, or a nonnegative cap |
+| `CLIPCASCADE_MAX_WS_CONNECTIONS_PER_USER` | `-1`; unlimited P2P peers per account, zero denies all |
+| `CLIPCASCADE_P2P_SIGNALING_RATE_LIMIT_PER_SEC` | `-1`; nonpositive disables, positive rate up to u32 maximum |
+| `CLIPCASCADE_MAX_UNIQUE_IP_ATTEMPTS` | `15`; distinct IP threshold per username |
+| `CLIPCASCADE_MAX_ATTEMPTS_PER_IP` | `30`; triggering attempt may still verify |
+| `CLIPCASCADE_LOCK_TIMEOUT_SECONDS` | `60`; base duration |
+| `CLIPCASCADE_LOCK_TIMEOUT_SCALING_FACTOR` | `2`; IP escalation multiplier |
+| `CLIPCASCADE_LOCKOUT_MAX_USERS` | `4096`; positive, at most 65536 |
+| `CLIPCASCADE_LOCKOUT_MAX_IPS` | `16384`; positive, at most 262144 |
+| `CLIPCASCADE_LOCKOUT_RETENTION_SECONDS` | `86400`; idle history retention |
+| `CLIPCASCADE_TRUSTED_PROXIES` | Empty; at most 64 exact IPs; only trusted peers may supply X-Forwarded-For |
 
 The binary has no CLI option parser or help-only mode. `main.rs` binds plain HTTP;
 HTTPS/wss requires an external TLS terminator. Client PBKDF2/AES-GCM is separate

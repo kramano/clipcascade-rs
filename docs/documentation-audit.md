@@ -124,3 +124,10 @@ separate scope decisions; the backlog does not imply they are v1 prerequisites.
 Hosted checks for a future integration/release and current upstream issue state
 must be queried separately if those claims are needed. A newer commit requires
 its own documentation refresh; this snapshot deliberately does not anticipate it.
+
+## Later integration refresh
+
+The [HTTP/P2P review](http-p2p-docs-review.md) performs the follow-up refresh of
+the current indexes after importing the two feature commits. This audit remains
+a report of `c125bd0`; its original source hashes, counts and limitations are not
+new validation of that integration.

@@ -3,8 +3,8 @@
 See [architecture](architecture.md) for stack decisions and [testing strategy](testing-strategy.md)
 for test development. Module boundaries do not imply hand-written replacements
 for standard infrastructure: sessions, authentication, transport and storage use libraries.
-Current-state revision: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`;
-see [the audit](documentation-audit.md). Paths in the component table are relative
+Current-state integration: [review](http-p2p-docs-review.md);
+see also the historical [audit](documentation-audit.md). Paths in the component table are relative
 to `server/`.
 
 The Cargo workspace contains one package, `clipcascade-rs`, in `server/`.
@@ -34,8 +34,10 @@ current core state; `delivery` implements the separate transport-admission bound
 | `legacy` | JSON envelope and wire-size normalization |
 | `ccb1` | Bounded envelope parsing and relay of original opaque bytes |
 | `routing` | Executable targeted JSON, CCB1 and discovery policy checked by Verus |
-| `p2p` | Independent verified peer/routing/quota core; not yet connected to a WebSocket adapter |
-| `lockout` | Bounded verified login-attempt policy; not yet connected to HTTP authentication |
+| `p2p` | Independent verified peer/routing/quota core used by the network adapter |
+| `lockout` | Bounded verified login-attempt policy used before HTTP password verification |
+| `login_policy` | Bounded username interner, cleanup scheduling and trusted-IP extraction |
+| `p2p_network` | Auth-bound signaling, ordered bounded writers, caps/rate/heartbeat and exact-generation cleanup |
 | `delivery` | Bounded writer queues, effects, admission gate and cleanup |
 
 The binary's HTTP/auth, codecs and writer modules are outside the Verus library.
@@ -65,8 +67,10 @@ accept an external disposable-server URL.
 Additional `properties`, `replay` and `baseline` selections and `--replay FILE`
 are described in [protocol properties](protocol-properties.md). Both default to
 HTTP and always launch the memory/P2S profile. `tools/run_sessions.py` separately
-launches Rust/Java durable-session restart scenarios in `tests/sessions/`;
-`tools/run_reference_p2p.py` launches Java signaling scenarios in `tests/p2p/` or
+launches Rust/Java restart scenarios in `tests/sessions/` or, with `--mode p2p`,
+`tests/p2p_sessions/`. `tools/run_lockout.py` selects shared/security login checks.
+`tools/run_rust_p2p.py` and `tools/run_reference_p2p.py` launch signaling scenarios
+in `tests/p2p/` or
 checks an already configured endpoint. These directories are outside default
 pytest discovery and P2S network `all`; see [runner selection](testing-strategy.md#runners-and-profiles).
 `all` includes

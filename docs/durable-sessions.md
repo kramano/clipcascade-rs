@@ -152,7 +152,7 @@ revocation, socket ownership and transport admission proofs apply to the same
 functions. SQL, serialization, request cancellation and asynchronous durability
 are tested here; they are not claimed as Verus proofs.
 
-## Integrated boundary and future P2P obligations
+## Integrated boundary and P2P recovery
 
 Migration 0002, storage dependencies, auth/session modules, config/router hooks
 and tests are integrated together. Migration 0001 and the Java pins are unchanged.
@@ -161,14 +161,15 @@ session runners; their base P2S runners still default to memory sessions.
 
 HTTP session recovery does not restore an open WebSocket, a queued delivery or a
 client WebRTC channel. The shared tests explicitly reconnect P2S with the recovered
-cookie. P2P reconnection/expiry/revocation needs evidence after its adapter lands.
+cookie. `run_sessions.py --mode p2p` separately checks fresh peer UUIDs and
+revocation after recovery; see the [integration review](http-p2p-docs-review.md).
 
-For a future P2P adapter, the current AuthSession yields a current User and
-process-local login binding. It must reserve/open via the same owner before
-upgrade, and run connection/delivery admission and revocation in that owner.
-Never persist or accept a login index from a client, or transfer one between
-Backend instances. Add P2P effect execution to the existing revoke boundary;
-the audited revision does not implement the P2P network adapter.
+The P2P adapter reserves a socket through the same auth owner before upgrade.
+Both endpoint generations and authorization deadlines are checked before writer
+admission. Recovered grants obtain fresh process-local bindings; login indices
+are never persisted as authority. All revoke paths affect both network modes.
+Lockout trackers reset on process restart in both session modes; retained grants
+do not reset history during ordinary restoration. No live WebRTC channel is restored.
 
 ## Historical branch validation
 

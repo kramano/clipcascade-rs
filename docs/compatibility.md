@@ -1,7 +1,6 @@
 # Compatibility rules
 
-At `c125bd07c6eea9f64066316ed0cc29680ff4a2ef` (2026-12-09),
-current implementation includes synchronous legacy/extended Core, HTTP/auth with
+After [HTTP/P2P integration](http-p2p-docs-review.md), the implementation includes synchronous legacy/extended Core, HTTP/auth with
 SQLite and memory/opt-in durable sessions, authorized STOMP, legacy/targeted JSON, CCB1,
 capabilities and recipient updates. See [HTTP/auth](http-auth.md),
 [legacy contract](legacy-websocket.md), [extensions](p2s-extensions.md) and
@@ -19,7 +18,7 @@ Tests receive URL/credentials and use HTTP/WebSocket only: no implementation imp
 server-database reads or Java/Rust branches. Launch differences belong in tools.
 P2S runner selections are `http`, `legacy`, `extended`, `all`, `baseline`,
 `properties`, `replay` and `regressions`; `all` includes `tests/contract` plus
-`tests/harness`, including generated/replay tests. Durable sessions and Java P2P
+`tests/harness`, including generated/replay tests. Durable sessions and Rust/Java P2P
 use separate runners, not the P2S `all` selection; see
 [profiles and commands](testing-strategy.md#runners-and-profiles). Separate regressions assert correct
 behavior broken by Java, without skip/xfail or weakened assertions.
@@ -39,9 +38,11 @@ rename and enable/disable with shared scenarios and separate Java-defect regress
 [Generated P2S scenarios and replay](protocol-properties.md) now run alongside the
 baseline. Java's full generated run fails a confirmed split-CRLF defect; a passing
 `baseline` selection is not a full generated compatibility pass. The independent
-[P2P core](p2p-core.md) does not yet establish a Rust P2P network profile.
-The separate [P2P contract runner](p2p-wire-contract.md) checks the Java profile
-and accepts a future disposable Rust endpoint. The
+[P2P adapter](p2p-network-adapter.md) provides selectable Rust signaling.
+Separate [P2P runners](p2p-wire-contract.md) check both implementations.
+The canonical sender correction has strict regressions separate from shared
+passing tests. [HTTP lockout](http-lockout-integration.md) similarly separates
+trusted-IP/unknown-name/capacity corrections from the shared policy. The
 [durable profile](durable-sessions.md) now covers restart/crash recovery on Rust
 and explicitly configured Java H2 `WRITE_DELAY=0`; memory remains the default.
 The [integration review](parallel-integration-review.md) also records Java admitting
@@ -108,7 +109,7 @@ Expectations come from pinned API/source and independent requirements, not autom
 snapshotting of every Java response. Cookies/session IDs/timestamps, JSON key order
 and implementation version are normalized rather than compared literally.
 
-Coverage is not the full API: Rust P2P/WebRTC, external broker,
+Coverage is not the full API: real client WebRTC transfer, external broker,
 CAPTCHA/signup, full admin matrix, TLS/reverse proxy, mobile clients and sustained
 production load remain outside established claims. [Desktop E2E](desktop-e2e.md)
 and [benchmarks](performance.md) cover specified clients/workloads only. Server

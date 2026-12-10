@@ -1,23 +1,24 @@
 # clipcascade-rs
 
 An independent Rust implementation of the [ClipCascade](https://github.com/Sathvik-Rao/ClipCascade)
-P2S server. It preserves the client protocol while using its own architecture:
+P2S/P2P signaling server. It preserves the client protocol while using its own architecture:
 Axum/Tokio for networking, SQLite for accounts, library-managed sessions, and a
 synchronous routing core checked by [Verus](https://github.com/verus-lang/verus).
 
-**Experimental, single-process P2S server.** Implemented: HTTP authentication and
+**Experimental, single-process server; P2S by default, optional P2P signaling.** Implemented: HTTP authentication and
 CSRF, account administration, WebSocket/STOMP 1.0/1.1/1.2, legacy and targeted
 JSON, CCB1 binary relay, capabilities, recipient discovery and session revocation.
 Opt-in SQLite HTTP sessions support restart recovery with persisted revocation;
 clients must reconnect sockets. Process-crash tests do not establish power-loss durability.
-Remaining Java features include P2P signaling, login lockout integration, signup/CAPTCHA,
+HTTP lockout/trusted proxies and the P2P signaling adapter are integrated.
+Remaining Java features include signup/CAPTCHA,
 admin read/metadata APIs, the full browser UI and optional deployment profiles.
 Rust currently supports one application process. This is not an official
 ClipCascade release. The library API is internal and unstable.
 
-Current-state audit: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef` (2026-12-09);
-see [sources, corrections and follow-up conditions](docs/documentation-audit.md).
-Later implementation work is outside this snapshot.
+Current integration: [HTTP/P2P/documentation review](docs/http-p2p-docs-review.md).
+The [documentation audit](docs/documentation-audit.md) preserves its separate
+`c125bd0` baseline and historical evidence.
 
 The [remaining Java feature plan](docs/remaining-java-port.md) lists the missing
 functions and their acceptance criteria. Multi-node support is a separate Rust
@@ -25,11 +26,11 @@ limitation, not a claim that the Java reference implements a complete cluster.
 
 Account enable/disable, rename and explicit user/global session revocation are
 implemented; see [account controls](docs/account-session-controls.md). The
-[verified P2P core](docs/p2p-core.md) is available as a library module, but its
-WebSocket adapter and live P2P server mode are not implemented yet. The
-[lockout core](docs/lockout-core.md) is also available, but HTTP login does not
-yet use it. The [P2P wire contract](docs/p2p-wire-contract.md) is checked against
-the pinned Java artifact.
+[P2P adapter](docs/p2p-network-adapter.md) supports authenticated signaling,
+canonical sender identity, caps/rate/heartbeat and session revocation.
+[HTTP login policy](docs/http-lockout-integration.md) enforces the verified policy
+before hashing and serializes successful admission. Trackers reset on restart,
+including durable-session mode. Signaling checks do not prove WebRTC transfer.
 
 ## Build and run
 
@@ -57,6 +58,7 @@ The default address is `127.0.0.1:8080`; the default database is
 only in an empty database. Sessions default to memory and expire on restart.
 Set `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED=true` for
 [SQLite session persistence](docs/durable-sessions.md); run one process per database.
+Set `CLIPCASCADE_P2P_ENABLED=true` to select P2P signaling instead of P2S.
 See the [crate README](server/README.md) for environment variables and
 [HTTP/auth](docs/http-auth.md) for endpoint, expiry and revocation semantics.
 The binary reads environment variables; it has no CLI option parser or `--help`
@@ -99,10 +101,10 @@ copied or hidden with weaker assertions. See [compatibility](docs/compatibility.
 | Path | Purpose |
 | --- | --- |
 | `server/` | Rust package, binary, core library, migrations and embedded assets |
-| `server/src/{recipients,routing,state,p2p,lockout}.rs` | Synchronous production core and adjacent Verus specifications; P2P/lockout adapters remain pending |
+| `server/src/{recipients,routing,state,p2p,lockout}.rs` | Synchronous production core and adjacent Verus specifications; network adapters are checked separately |
 | `server/tests/` | Independent runtime/property models of the core |
 | `tests/contract/` | Shared HTTP, legacy STOMP and extended P2S network contract |
-| `tests/sessions/`, `tests/p2p/` | Separate restart/session and Java P2P network profiles |
+| `tests/sessions/`, `tests/p2p/` | Separate restart/session and shared Rust/Java P2P profiles |
 | `tests/regressions/` | Correct-behavior checks exposing confirmed Java defects |
 | `tests/support/`, `tests/harness/` | Independent client, fixtures and runner self-tests |
 | `reference/java/` | Pinned manifest, unchanged upstream submodule and ignored JAR cache |
@@ -139,7 +141,7 @@ aliases it. Other selections are `legacy`, `extended`, `all`, `regressions`,
 `properties`, `replay` and `baseline`; `--replay FILE` selects a portable corpus.
 The Rust-only `--interactive` mode keeps a disposable P2S server until Enter.
 These two runners always configure memory/P2S; they have no `--profile` switch.
-The separate runners below configure durable sessions and Java P2P.
+The separate runners below configure durable sessions and Rust/Java P2P.
 The Rust runner builds the workspace, creates a private temporary password file
 and SQLite database, waits for `/health`, runs the selected tests and checks clean
 shutdown. Reports are kept in new `reports/rust-*` directories; credentials are
@@ -170,10 +172,14 @@ After the Python/reference prerequisites below:
 .venv/bin/python tools/run_sessions.py --server rust
 .venv/bin/python tools/run_sessions.py --server java
 .venv/bin/python tools/run_reference_p2p.py --suite all
+.venv/bin/python tools/run_rust_p2p.py --suite all
+.venv/bin/python tools/run_sessions.py --server rust --mode p2p
+.venv/bin/python tools/run_lockout.py --server rust
+.venv/bin/python tools/run_lockout.py --server rust --suite regressions
 ```
 
 The session runner owns restartable disposable processes; Java uses H2
-`WRITE_DELAY=0` explicitly. The P2P runner starts Java, not Rust. Its `all`
+`WRITE_DELAY=0` explicitly. The two P2P launchers start the selected implementation. Their `all`
 selection includes fixed/generated/replay/heartbeat tests; capacity, rate and
 known-defect race/regression selections are separate. Neither runner is included
 in the P2S runner’s `all` network selection. See the

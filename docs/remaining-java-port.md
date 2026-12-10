@@ -1,7 +1,7 @@
 # Remaining Java feature port
 
-Current-state audit: **2026-12-09**, Rust
-`c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. Java source remains
+Current-state integration: **2026-12-09**,
+[HTTP/P2P review](http-p2p-docs-review.md). Java source remains
 `2f027d88b2a6b4f77d2b100840072df17343d3d8`; the release JAR is independently pinned
 in [the manifest](../reference/java/manifest.json). The original gap inventory at
 `ef8e1d0` is historical and available in Git history. The table below replaces it;
@@ -28,9 +28,9 @@ Endpoint presence alone does not establish equivalent behavior.
 | Shared generated harness (0) | Bounded Hypothesis wire/lifecycle cases, independent oracle and portable JSON replay | General rule-based state machine and malformed-wire fuzzing |
 | Account mutations (1) | Register/delete, own/admin password changes, explicit user/global logout, rename and enable/disable | No implementation remaining in the defined mutation slice; admin read/metadata APIs are stage 6 |
 | HTTP sessions (2) | Memory default; opt-in SQLite records/grants, durable revocation and clean/SIGKILL restart tests | Single-process SQLite slice complete; power-loss/storage guarantees are not established; PostgreSQL optional |
-| Login/account policy (3) | Password verification, disabled-account denial, bounded hashing, standalone verified lockout core | HTTP/trusted-IP enforcement and unlock route; account cap, activity metadata and inactive-account purge |
+| Login/account policy (3) | Verified lockout before hashing, trusted-IP extraction, one-use success admission, bounded cleanup and admin unlock | Account cap, activity metadata and inactive-account purge |
 | Public signup (4) | Absent | Signup/CAPTCHA/registration flow, disabled by default |
-| P2P (5) | Independent verified peer/routing/quota core; Java wire contract, generated/replay/heartbeat and limit runners | Rust WebSocket/auth adapter, live P2P mode, timer/writer integration and real-client transfer |
+| P2P (5) | Verified core plus Rust network adapter, ordered bounded writers, canonical sender, caps/rate/heartbeat, shared and strict tests, restart/revoke | Real-client WebRTC transfer and broader deployment/load evidence |
 | Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
 | Browser application (7) | Minimal login/logout/home pages | Operational home/admin UI, supporting metadata/help routes |
 | Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, tested TLS/proxy deployment, logging; optional PostgreSQL/external broker |
@@ -40,17 +40,17 @@ Memory is the default session mode. HTTP recovery creates fresh process-local
 login bindings; clients must reconnect WebSockets. Neither live WebSockets nor
 WebRTC channels are restored. Process crashes are not physical power-loss tests.
 
-Rust's `/server-mode` still returns P2S and `/stun-url` an empty URL. There is no
-Rust `/p2psignaling` route or HTTP lockout enforcement at this revision. Java-only
-signaling results are not Rust network results. PostgreSQL and an external STOMP
+Rust selects P2S by default or P2P with `CLIPCASCADE_P2P_ENABLED=true`.
+`/stun-url` advertises the configured URL only in P2P. HTTP lockout protects login
+in both modes; history remains process-local. See the two integration contracts.
+PostgreSQL and an external STOMP
 broker are optional deployment choices, not v1 blockers. A Java external-broker
 option does not establish multi-node application correctness: peers, revocation
 and account state require coordination of their own. Rust supports one process.
 
 ## Remaining delivery order
 
-Preserve the working P2S/profile gates while integrating HTTP lockout and P2P
-adapters as separate slices. Stages 1 and 2 are complete in their defined scope.
+Preserve the working P2S, HTTP lockout and P2P gates. Stages 1 and 2 are complete in their defined scope.
 Stage 6 depends on account metadata/tracker work from stage 3; stage 7 consumes
 those APIs. Original stage numbers are retained for existing references.
 
@@ -59,7 +59,8 @@ those APIs. Original stage numbers are retained for existing references.
 The current [runner/profile table](testing-strategy.md#runners-and-profiles)
 distinguishes three launch paths: `run_rust.py`/`run_reference.py` retain the
 `p2s-memory-sessions` default; `run_sessions.py` configures restartable Rust/Java
-durable sessions; `run_reference_p2p.py` configures Java P2P or checks an already
+durable sessions and P2P via `--mode p2p`; `run_rust_p2p.py` and
+`run_reference_p2p.py` configure Rust/Java P2P or check an already
 configured external endpoint. A profile label alone does not configure a server.
 Signup and external-broker profiles remain future work. Unknown profiles fail.
 
@@ -93,24 +94,18 @@ disable/re-enable. Memory startup clears saved sessions, preventing revival when
 persistence is enabled again. Java's shared crash profile explicitly uses H2
 `WRITE_DELAY=0`; it does not validate Java's delayed-flush defaults.
 
-Keep the existing grants/admission boundary when adding P2P. Java serialized
+Keep the shared grants/admission boundary for P2S and P2P. Java serialized
 sessions, PostgreSQL, multi-process revocation and physical power-loss durability
 are not included in this completed scope.
 
 ### 3. Integrate login policy and complete account lifecycle
 
-The [lockout core](lockout-core.md) and [mutation checks](lockout-core-mutations.md)
-already cover explicit time, bounded storage, threshold/deadline arithmetic and
-stale-success tickets. HTTP does not call it yet. Bounded password hashing is not
-login-attempt enforcement.
-
-Next: apply this policy before expensive verification and serialize successful
-admission with account/session changes; define trusted client-IP extraction,
-cleanup scheduling and `PUT /admin/unlock-user`. Preserve the documented Java
-policy corrections, including bounded retention, unknown-name tracking and stale
-success protection. Do not trust arbitrary forwarded headers as an IP authority.
-Add controlled integration checks for concurrent attempts, unlock/revoke/cleanup,
-capacity pressure, disabled/deleted/renamed accounts and proxy spoofing.
+The [HTTP integration](http-lockout-integration.md) now applies the verified
+policy before hashing, checks authoritative account versions before one-use
+success admission, resolves trusted IPs, schedules bounded cleanup and exposes
+`PUT /admin/unlock-user`. Controlled tests cover stale verification, mutations,
+unlock/cleanup, capacity and proxy spoofing. Trackers reset on restart, including
+with durable sessions. This completes the lockout slice, not all of stage 3.
 
 Separate remaining work: account activity metadata, maximum regular-user count
 and opt-in inactive-account purge at startup. Inspect the Java facade/metadata
@@ -143,19 +138,15 @@ Rust component tests additionally establish correct-answer consumption and races
 Sources: [handler](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/P2PWebSocketHandler.java)
 and [endpoint configuration](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/P2PWebSocketConfig.java).
 
-The [synchronous core](p2p-core.md) and [Java wire contract](p2p-wire-contract.md)
-are complete preparation. Remaining implementation: authenticated `/p2psignaling`,
-selectable mode/STUN responses, fresh UUIDs, ordered ASSIGNED_ID/PEER_LIST execution,
-faithful text/binary conversion, quotas/token bucket, heartbeat/pong timers,
-close-code mapping and bounded writers. Reuse Axum/Tokio and authoritative
-session admission/revocation; no server-side WebRTC stack is needed.
+The [synchronous core](p2p-core.md), [network adapter](p2p-network-adapter.md)
+and [shared wire tests](p2p-wire-contract.md) are implemented. This includes
+mode/STUN, authentication, fresh UUIDs, ordered assignment/list/signaling, bounded
+writers, quotas/rate, real heartbeat and restart/revoke integration. The adapter
+canonicalizes sender identity; strict regressions preserve this correction and
+the zero-cap/upgrade-race requirements separately from Java's passing subset.
 
-The sender-field decision is already settled: `fromPeerId` is untrusted payload
-preserved unchanged; routing uses the authenticated socket and target. Do not
-reinterpret it as authenticated identity. Java's per-user-zero-cap and upgrade/
-revoke defects have strict regressions; the Rust adapter must pass them, not just
-the passing Java subset. Check malformed JSON, unknown/foreign/stale targets,
-concurrent limits, overflow/backpressure, expiry and pending-upgrade revocation.
+Remaining acceptance is real client WebRTC transfer and broader operational
+coverage, not another signaling implementation.
 
 Java's ping interval is 40 seconds; stale pong means strictly more than 120
 seconds, checked on a scheduler tick. The core proofs do not prove timer execution
@@ -259,9 +250,9 @@ Use the existing production bodies and independent contracts. The P2S selector,
 state transitions and extended routing, P2P peer/routing/quota core and bounded
 lockout policy have proofs and mutation evidence; see [verification](verification.md).
 Do not describe these completed synchronous proofs as future candidates, or as
-proofs of an adapter that does not yet exist.
+proofs of HTTP or asynchronous network adapters.
 
-Remaining integration obligations include authoritative account/version binding,
+Preserve the tested integration obligations: authoritative account/version binding,
 serialized auth/revoke, stale-event isolation, currentness at transport admission,
 and correct effect execution. Extend body proofs only for new synchronous rules;
 require an independent model and meaningful negative mutations for new properties.

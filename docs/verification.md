@@ -9,11 +9,11 @@ Kani, TLA+/TLC and Loom have not been run.
 
 The independent [P2P core](p2p-core.md) is now included by the same library target;
 its [proof/mutation report](p2p-core-mutations.md) distinguishes verified bodies
-from future adapter obligations. The [lockout core](lockout-core.md) and its
+from separately tested adapter obligations. The [lockout core](lockout-core.md) and its
 [mutation report](lockout-core-mutations.md) similarly cover synchronous policy,
-not HTTP login enforcement. At the audited revision
-`c125bd07c6eea9f64066316ed0cc29680ff4a2ef`, neither core has a network
-adapter. The [completed-task review](completed-tasks-review.md) records the later
+not HTTP login enforcement. Both adapters are now implemented;
+[their integration review](http-p2p-docs-review.md) separates runtime checks from
+the unchanged synchronous production proof bodies. The [completed-task review](completed-tasks-review.md) records the later
 196/0 whole-library result with source hashes; it is not a new run by this
 documentation audit. Counts below describe the historical P2S work.
 

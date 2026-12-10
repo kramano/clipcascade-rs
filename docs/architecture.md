@@ -1,9 +1,9 @@
 # Rust server architecture and stack
 
-Current implementation audited at `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`
-(2026-12-09); [audit sources](documentation-audit.md). The direction was agreed
+Current integration: [review](http-p2p-docs-review.md); historical
+[baseline audit](documentation-audit.md). The direction was agreed
 on 2026-11-25; HTTP integration followed on December 5.
-The synchronous core, HTTP authentication and P2S WebSocket adapters are now
+The synchronous core, HTTP authentication and P2S/P2P WebSocket adapters are now
 implemented. See [HTTP/auth](http-auth.md), [legacy wire contract](legacy-websocket.md)
 and [P2S extensions](p2s-extensions.md) for exact scope.
 
@@ -11,7 +11,11 @@ and [P2S extensions](p2s-extensions.md) for exact scope.
 
 Preserve the client-visible contract: endpoints, forms, cookies/CSRF, redirects,
 statuses, response structures, WebSocket/STOMP, capabilities, delivery rules and
-revocation. P2P signaling is a future profile, not an implemented feature.
+revocation. Optional [P2P signaling](p2p-network-adapter.md) is implemented.
+[HTTP lockout](http-lockout-integration.md) runs before hashing; the owner
+checks account/version and consumes the one-use success ticket before admission.
+TCP ConnectInfo is authoritative unless an explicitly trusted proxy supplies a
+valid X-Forwarded-For chain. Trackers reset on every process restart.
 
 Internal Java classes, Spring DI, JPA/H2 tables and broker mechanisms need not be
 reproduced. Database migration, BCrypt import and old HTTP-session preservation
@@ -151,7 +155,7 @@ semantics require explicit tests.
 The core makes transitions deterministically testable without a network. Resource
 claims need comparable measurements: see [measured Java/Rust results](performance.md)
 and [routing A/B](routing-performance.md), with their exact revisions and limits.
-P2P would be a separate signaling adapter sharing accounts, sessions and revocation;
+P2P is a separate signaling adapter sharing accounts, sessions and revocation;
 it does not require a server-side WebRTC data channel.
 
 ## Delivery sequence and remaining work
@@ -166,9 +170,10 @@ it does not require a server-side WebRTC data channel.
    portable replay: implemented; see [controls](account-session-controls.md) and
    [properties](protocol-properties.md).
 8. Independent [P2P core](p2p-core.md), proof and model tests: implemented;
-   HTTP/WebSocket adapter and live P2P mode remain future work.
+   HTTP/WebSocket adapter, live P2P mode and restart checks are implemented.
+   Its owner checks both endpoints before a revision-gated writer admission.
 9. Opt-in SQLite sessions/restart recovery: implemented; see [durable sessions](durable-sessions.md).
-10. P2P integration, HTTP lockout integration, remaining administration, signup/CAPTCHA,
+10. HTTP lockout integration is implemented. Remaining administration, signup/CAPTCHA,
    mobile E2E and wider deployment/load coverage: separate future tasks.
 
 The [remaining Java feature plan](remaining-java-port.md) inventories these gaps,

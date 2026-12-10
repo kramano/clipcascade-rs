@@ -15,7 +15,7 @@ measured results are in [routing performance](routing-performance.md).
 | Internal generated tests | Rust/proptest | Implemented: recipient, transition, capability/target/snapshot models and arbitrary CCB1 bytes |
 | HTTP/auth integration | Rust, SQLite/Core, Tower | Real backend, middleware and controlled verify/admit/revoke ordering |
 | Durable sessions | Shared restart runner, SQLite component tests | Clean/SIGKILL recovery, persisted revocation and stale-save/commit schedules; [scope](durable-sessions.md) |
-| P2P signaling | Independent Python client and Java runner | Fixed/generated/replay, real heartbeat and limits; Rust adapter still pending; [scope](p2p-wire-contract.md) |
+| P2P signaling | Independent Python client and Rust/Java runners | Fixed/generated/replay, real heartbeat, strict regressions and limits; [scope](p2p-wire-contract.md) |
 | Rust fuzzing | cargo-fuzz | Selected, not implemented |
 | Formal verification | Verus | Actual synchronous core; see proof reports for scope and assumptions |
 
@@ -48,7 +48,7 @@ real implementation functions while deriving expectations independently.
 
 ## Runners and profiles
 
-Audited at `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. Run from the repository
+Updated for [HTTP/P2P integration](http-p2p-docs-review.md). Run from the repository
 root with the dependencies in `requirements-test.txt` installed. These are
 separate selectors and launchers, not interchangeable `--profile` flags.
 
@@ -60,8 +60,11 @@ separate selectors and launchers, not interchangeable `--profile` flags.
 | `tools/run_sessions.py --server rust` or `--server java` | Separate `tests/sessions` restart suite; `p2s-durable-sessions`, with per-case persistence/TTL transitions including memory mode; `-k EXPRESSION` narrows selection |
 | Java session options | `--jar PATH`; `--java-write-delay-ms 0` default; `500` explicitly reproduces delayed-flush defaults, including known crash failures |
 | `tools/run_reference_p2p.py` | Starts Java `p2p-memory-sessions`; default `--suite fixed`; `--profile` accepts only that P2P profile |
-| P2P selections | `fixed/generated/slow/limits/rate/regressions/races/all`; `all` is fixed + generated/replay + slow. `--replay FILE` selects only that fixture; matrix uses `--global-cap`, `--user-cap`, `--rate` |
-| P2P external mode | `--base-url URL` checks an already configured disposable endpoint and never starts/stops it; no Rust P2P implementation exists at this revision |
+| `tools/run_rust_p2p.py` | Same selections as the Java launcher; starts the real Rust P2P binary |
+| `tools/run_lockout.py --server rust\|java` | Shared lockout/restart checks; `--suite regressions` selects strict security/capacity corrections |
+| `tools/run_sessions.py --server rust\|java --mode p2p` | P2P memory/durable recovery and revocation |
+| P2P selections | `fixed/generated/slow/limits/rate/regressions/spoofing/races/all`; `all` is fixed + generated/replay + slow. `--replay FILE` selects only that fixture; matrix uses `--global-cap`, `--user-cap`, `--rate` |
+| P2P external mode | `--base-url URL` checks an already configured disposable endpoint and never starts/stops it; both implementations have standalone launchers |
 
 P2S `all` selects `tests/contract` and `tests/harness`, including generated cases
 and corpus replay. `baseline` excludes `properties` and `replay`; `regressions`
@@ -161,8 +164,8 @@ Extend the current Hypothesis generators to a broader independent external state
 machine and malformed-wire inputs while preserving per-example isolation and
 portable replay. Extend proptest with new semantics and place future fuzz targets
 in `server/fuzz/` when implemented.
-The separate durable-session and Java P2P profiles are implemented. Extend them
-to the future Rust P2P adapter and stock-client E2E; a signaling test does not
+The separate durable-session and Rust/Java P2P profiles are implemented. Extend
+stock-client E2E separately; a signaling test does not
 prove WebRTC or client encryption. Split fast checks from longer
 property/fuzz runs after measuring runtime and stability. Update pytest discovery
 when adding new test directories; do not create empty placeholders in advance.

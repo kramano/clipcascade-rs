@@ -13,7 +13,7 @@ credentials outside the crate. The binary is the primary deliverable; the core
 library API is experimental and unstable. No precompiled release binaries are
 prepared by this workflow.
 
-Current instructions follow `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`.
+Current instructions include the [HTTP/P2P integration](http-p2p-docs-review.md).
 The preparation results below remain a historical snapshot of `14f2815`;
 [the later integration review](completed-tasks-review.md) records newer package
 and test results without making them registry-publication evidence.
@@ -61,9 +61,11 @@ New runs must identify their actual revision and package.
 
 ## Hosted checks
 
-The [workflow](../.github/workflows/check.yml) configures three jobs: Linux
+The [workflow](../.github/workflows/check.yml) configures four jobs: Linux
 Rust quality/package checks; macOS P2S protocol, lifecycle, durable sessions,
-Verus and all five mutation families; and Linux Java durable sessions plus P2P
+Verus and all five mutation families plus HTTP lockout; Linux Rust P2P
+fixed/generated/heartbeat, caps/rate, strict regressions, P2P sessions and process
+cleanup audit; and Linux Java lockout/durable sessions plus P2P
 fixed/generated/replay/heartbeat, six capacity points and three rate points.
 The Java job verifies the pinned JAR; it does not run the known-failing full
 Java P2S suite or P2P correctness regressions/races. macOS is intentional: the harness

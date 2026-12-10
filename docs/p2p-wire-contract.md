@@ -2,10 +2,10 @@
 
 The contract was delivered in `65ed91dc4b86874f4196c23a57be3afa2e7b3535` and
 is integrated at audited revision `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`.
-This is preparation for the stage-5 adapter, not its implementation. Rust still
-has no `/p2psignaling` network endpoint. These tests exercise the unchanged Java
-release JAR and can exercise an explicitly configured disposable Rust endpoint
-once the adapter exists. No Rust core, parser, database or specification is used
+The [Rust adapter](p2p-network-adapter.md) is now implemented and has its own
+launcher, `tools/run_rust_p2p.py`. Shared checks exercise both implementations;
+strict canonical-sender, zero-cap and race suites expose Java defects separately.
+No Rust core, parser, database or specification is used
 as the wire oracle. Signaling does not establish WebRTC data transfer, encryption,
 NAT/STUN reachability or revocation of an established client data channel.
 
@@ -18,7 +18,8 @@ Source and release binary are independently pinned, not a reproducible-build cla
 The source inspection covered `P2PWebSocketHandler`, `P2PWebSocketConfig`,
 `P2PScheduledTasks`, `ClipCascadeProperties`, `SecurityConfiguration`,
 `LiveWebSocketService` and the HTTP mode/STUN endpoints. Decisions in
-[p2p-core.md](p2p-core.md) remain unchanged.
+[p2p-core.md](p2p-core.md) distinguish the original core from the integrated
+canonical-sender correction.
 
 `tools/run_reference_p2p.py` starts its own loopback JVM with a temporary database,
 in-memory sessions, disabled signup/external broker/BFA cache, and these settings:
@@ -82,14 +83,14 @@ $PY tools/run_reference_p2p.py --jar "$JAR" --suite generated \
 ```
 
 `fixed` is the default; `all` selects fixed + generated/replay + slow. `slow`
-can be run alone. `limits`, `rate`, `regressions` and `races` are explicit separate
+can be run alone. `limits`, `rate`, `regressions`, `spoofing` and `races` are explicit separate
 selections because they need different configurations or test known defects.
 `--replay` runs only the selected portable fixture. No skip/xfail conceals a
 missing adapter or a reference failure. Existing P2S `--suite all` still does
 not collect P2P network tests; its harness selection can include the offline
 P2P harness tests safely.
 
-The same suite against a future disposable Rust adapter (server already running,
+The same suite against an already running disposable Rust adapter (server already running,
 credentials supplied privately through `CC_TEST_ADMIN_PASSWORD`):
 
 ```sh
@@ -118,8 +119,8 @@ fixture because deleted/renamed Java account names cannot simply be reused.
 | Upgrade | Authentication required; allowed origin succeeds, foreign origin gets 403. HTTP redirects are denial, not an upgraded socket. |
 | Identity/order | Canonical fresh UUID per connection, including reconnect; `ASSIGNED_ID` precedes `PEER_LIST`. |
 | Membership | Full duplicate-free same-user list including self; join, third peer, leave, replacement; UUID list ordering is deliberately not asserted. |
-| Routing | OFFER, ANSWER, ICE_CANDIDATE preserve original text including whitespace, Unicode/NUL escapes and opaque nested fields. Self-routing is allowed. |
-| Claimed sender | Missing, null, forged and object-shaped `fromPeerId` are preserved. Authenticated socket and target determine eligibility; this field is not authenticated identity. |
+| Routing | OFFER, ANSWER, ICE_CANDIDATE preserve original text for a canonical sender, including whitespace, Unicode/NUL escapes and opaque nested fields. Self-routing is allowed. |
+| Claimed sender | Strict `spoofing` requires canonical socket identity for missing/null/forged/object sender claims. Shared passing forwarding tests use an already canonical sender and require exact bytes. |
 | Isolation | Foreign, unknown and stale targets, unknown types: no delivery; later ordered self-probe confirms progress. |
 | JSON shape | Missing/null/wrong-shaped fields and top-level null/list/number/string are ignored when they do not identify a supported same-user route. |
 | Empty/malformed | Empty text/binary bypass the limiter. Whitespace-only text is ignored by the parser but consumes rate credit. `{`, `{broken` and a literal NUL close with 1011. |
@@ -260,28 +261,18 @@ No Cargo/Verus/mutation commands were needed or run: this change touches no Rust
 body, specification or adapter. Existing proof counts and old CI results are not
 claimed as fresh validation. No WebRTC data channel was established.
 
-## Integration points and remaining adapter obligations
+## Integrated adapter and remaining boundaries
 
-The dedicated plugin, tests and runner are integrated. The
-[workflow](../.github/workflows/check.yml) now has a separate Java durable/P2P job
-including capacity/rate points; the [integration review](completed-tasks-review.md)
-records later local results. Workflow configuration alone is not a hosted CI pass.
-P2P remains separate from P2S `all`. A Rust launcher must supply an actual P2P
-process or use external mode with equivalent settings, never relabel P2S.
+The [Rust adapter](p2p-network-adapter.md) and `tools/run_rust_p2p.py` provide
+actual P2P configuration, bounded ordered writers, caps/rate/liveness and auth-owner
+admission/revocation. `run_sessions.py --mode p2p` checks fresh bindings and durable
+revocation after restart. P2P remains separate from P2S `all`. Current CI includes
+Rust/Java profiles and explicit matrix/strict selections; configuration alone is
+not a hosted CI pass. See [fresh review evidence](http-p2p-docs-review.md).
 
-The adapter must provide authenticated/origin-checked `/p2psignaling`, mode/STUN
-HTTP values, fresh peer IDs, ordered assignment/list effects, faithful text and
-binary conversion/parsing, the configured quotas/token bucket, heartbeat/pong and
-close-code mapping, and bounded writer/backpressure behavior. Authenticate and
-register peer generations under the same authority boundary as every revoke;
-recheck signaling admission against both endpoint generations and authorization.
-Wire revocation into both P2S and P2P owners without resurrecting old login events.
-Reject unsupported negative caps. Preserve untrusted `fromPeerId` as payload.
-
-The passing wire tests are one acceptance layer, not a replacement for internal
-controlled interleaving tests of auth-to-registration and check-to-write races,
-queue/backpressure limits, authorization expiry, or stale callbacks. Pending
-handshake accounting, slow writers, large-message/fragmentation ceilings and
-cross-process/durable-session P2P behavior remain additional work. The future Rust
-adapter must also pass the zero-cap correctness test and the strict race suite;
-a Java passing subset alone cannot establish its correctness.
+The canonical-sender correction replaces the historical Java preservation policy
+at the adapter boundary. It does not modify Java source or the proof's opaque
+payload reference. Internal controlled schedules check auth-to-upgrade and
+both-endpoint check-to-write races; network tests remain an independent layer.
+Queue budgets do not bound retained core history or total RSS. Signaling tests do
+not prove real client WebRTC transfer, encryption, NAT/STUN or multi-process service.
