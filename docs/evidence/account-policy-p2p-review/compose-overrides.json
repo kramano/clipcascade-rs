@@ -1,0 +1,11 @@
+{
+  "check": "Compose policy environment override",
+  "result": "passed",
+  "observed": {
+    "CLIPCASCADE_MAX_USER_ACCOUNTS": "2",
+    "CLIPCASCADE_ACCOUNT_PURGE_TIMEOUT_SECONDS": "-1"
+  },
+  "no_containers_started": true,
+  "command": "Docker Desktop bundled docker-compose -p cc-policy-config -f deploy/compose/compose.yml -f deploy/compose/compose.local.yml -f TEMP_OVERRIDE config --format json",
+  "environment_note": "Empty private Docker config has no CLI plugin discovery entry; invoked installed Compose directly. No global config/context change."
+}

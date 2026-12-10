@@ -7,6 +7,8 @@ Java JAR. This is stock package ↔ stock package, using the application's suppo
 Linux CLI and real, separate X11 clipboards. It is not two macOS executables,
 two physical machines, a synthetic peer result, or a GUI tray automation result.
 The historical [P2S desktop experiment](desktop-e2e.md) is unchanged.
+The [combined independent review](account-policy-p2p-review.md) records runner
+corrections and a fresh integrated Rust run; observations below retain their original identities.
 
 ## Identity and isolation
 

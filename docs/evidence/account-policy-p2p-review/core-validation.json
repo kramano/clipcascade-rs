@@ -1,0 +1,46 @@
+{
+  "integrated_rust_revision": "e68f3ce64175576969b73d33cd42881c1541eecf",
+  "cargo_tests": 200,
+  "account_policy_proof": {
+    "verified": 198,
+    "errors": 0
+  },
+  "mutations": [
+    {
+      "name": "quota-equality",
+      "function": "can_create",
+      "obligation": "allowed == (admin || maximum.is_none() || count < maximum.unwrap())",
+      "witness": "    assert!(can_create(false, 1, Some(1)));\n",
+      "kind": "postcondition not satisfied"
+    },
+    {
+      "name": "cutoff-equality",
+      "function": "should_purge",
+      "obligation": "purge == inactive(admin, signup, login, cutoff)",
+      "witness": "    assert!(should_purge(false, Some(1), Some(100), 100));\n",
+      "kind": "postcondition not satisfied"
+    },
+    {
+      "name": "admin-purge",
+      "function": "should_purge",
+      "obligation": "purge == inactive(admin, signup, login, cutoff)",
+      "witness": "    assert!(should_purge(true, Some(1), None, 100));\n",
+      "kind": "postcondition not satisfied"
+    }
+  ],
+  "mutation_result": "3 compiled witnesses passed; all named postconditions rejected; production sources unchanged during mutation run",
+  "mutation_revision": "c04859f54ee32ca672c02b49a3b55d2347974b3b",
+  "proof_boundary": "Actual library account_policy bodies; no SQL/async/HTTP proof claim. Bodies unchanged by review.",
+  "source_sha256": {
+    "server/src/account_policy.rs": "9aa615cee694a59bfb0cece36590e8e33ee8d164ddd5aecbe625b6e3774d425f",
+    "server/src/account_lifecycle.rs": "48c43f465d4eb0504525e34ed77a113d3171cd751f2d83bc9ea922480fe308d5",
+    "server/src/auth.rs": "269f73df23c679d256cc16fc2908ca3a771c0ac78cc2cd498eefba05e7ca0a79",
+    "server/src/account_lifecycle_tests.rs": "d2638079b213bf9784d8263197aae04d53bc88fcc97ff9e4bc834d5ff1c047b0",
+    "tools/p2p_client_e2e/run.py": "bedacc01cee7e32985f98c32676539cfa76c5c8577d7ebb809bb14e164271b30",
+    "tests/harness/test_stock_p2p_runner.py": "2c3c608ef0a2dc14a77d849483738acf0ddfba3be5c7b627e7e10f0c6546588b"
+  },
+  "local_caveats": [
+    "Initial shell shasum failed because Perl could not initialize C.UTF-8 locale; Python hashlib supplied the binary hashes.",
+    "Local Python 3.9 helper emits its existing urllib3/LibreSSL warning; actual clients use pinned container Python 3.12/OpenSSL."
+  ]
+}

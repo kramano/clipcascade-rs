@@ -1,0 +1,339 @@
+{
+  "source": "c04859f54ee32ca672c02b49a3b55d2347974b3b",
+  "checks": [
+    {
+      "name": "rust-all",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_rust.py",
+        "--suite",
+        "all"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 578.32,
+      "log_sha256": "b7f864622a17f651147efec4fb9ff7898cb739d4b801a5ee5331c6db75470115",
+      "junit": {
+        "tests": 493,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "rust-regressions",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_rust.py",
+        "--suite",
+        "regressions"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 21.64,
+      "log_sha256": "92ad7e9cfda22f2c7b2b0cdc4fc06fc4079898178d97466f2c97f4639b8f9c20",
+      "junit": {
+        "tests": 18,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "http-lifecycle",
+      "command": [
+        ".venv/bin/python",
+        "tools/check_http_lifecycle.py"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 11.86,
+      "log_sha256": "268c94f4e557839521a0ed4cc5390b9ea536ebcceb890cfce1bb7d55e38ebe03"
+    },
+    {
+      "name": "account-rust",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_account_lifecycle.py",
+        "--server",
+        "rust"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 19.48,
+      "log_sha256": "2273cbf24818aea9d7d41f09e3a93e388b9b4d3ab05956440b4bd5d5f0fed70a",
+      "runner_identity": {
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true,
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "profile": "p2s-durable-sessions",
+        "suite": "shared"
+      },
+      "junit": {
+        "tests": 8,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "account-rust-regressions",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_account_lifecycle.py",
+        "--server",
+        "rust",
+        "--suite",
+        "regressions"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 5.61,
+      "log_sha256": "2222797f6d15d3558f9c5b062f8035c01d4585e2605a36ac4fb9b5e8caf93cbf",
+      "runner_identity": {
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true,
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "profile": "p2s-durable-sessions",
+        "suite": "regressions"
+      },
+      "junit": {
+        "tests": 3,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "account-java",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_account_lifecycle.py",
+        "--server",
+        "java"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 77.93,
+      "log_sha256": "618d0924c44f85c26fee56fa83a9fba7ec194c4c05e5b004c6b28e82dc995435",
+      "runner_identity": {
+        "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+        "binary_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+        "profile": "p2s-durable-sessions",
+        "suite": "shared"
+      },
+      "junit": {
+        "tests": 8,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "account-java-regressions",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_account_lifecycle.py",
+        "--server",
+        "java",
+        "--suite",
+        "regressions"
+      ],
+      "exit": 1,
+      "expected_exit": 1,
+      "seconds": 12.21,
+      "log_sha256": "25b2143f5cdf19fcf2c00e397fbc6a31c54daa418c38cf4a8837bfbb469ced4c",
+      "runner_identity": {
+        "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+        "binary_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+        "profile": "p2s-durable-sessions",
+        "suite": "regressions"
+      },
+      "junit": {
+        "tests": 3,
+        "failure": 3,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "lockout-rust",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_lockout.py",
+        "--server",
+        "rust"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 12.95,
+      "log_sha256": "3aa2f36386e917c6788de45d51cae5d4cb9dcb8facec7305154d00a5c8ae38bc",
+      "runner_identity": {
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true,
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "profile": "p2s-memory-sessions",
+        "suite": "shared"
+      },
+      "junit": {
+        "tests": 5,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "lockout-rust-regressions",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_lockout.py",
+        "--server",
+        "rust",
+        "--suite",
+        "regressions"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 3.91,
+      "log_sha256": "625a9727a1a1e10a193660788940cee7a775ca7d05f9075df45161de4d28c99a",
+      "runner_identity": {
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true,
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "profile": "p2s-memory-sessions",
+        "suite": "regressions"
+      },
+      "junit": {
+        "tests": 3,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "sessions-rust",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_sessions.py",
+        "--server",
+        "rust"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 93.22,
+      "log_sha256": "0b0c8bfa64f83fa3a791fb328ebbd6748d638b4e85d50f7ba75c8d6b09497621",
+      "runner_identity": {
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true,
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "profile": "p2s-durable-sessions",
+        "suite": "sessions"
+      },
+      "junit": {
+        "tests": 25,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "sessions-rust-p2p",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_sessions.py",
+        "--server",
+        "rust",
+        "--mode",
+        "p2p"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 30.48,
+      "log_sha256": "7796bee6588a7c5786ff58f67f21fbc190a422b479a0cfa608a087310a955450",
+      "runner_identity": {
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true,
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "profile": "p2p-durable-sessions",
+        "suite": "sessions"
+      },
+      "junit": {
+        "tests": 12,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "p2p-rust",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_rust_p2p.py",
+        "--suite",
+        "all"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 228.58,
+      "log_sha256": "90b8fb3cb54a110cebb2ececd6b326cac8e538cae03a78689316d7acc51975bd",
+      "runner_identity": {
+        "profile": "p2p-memory-sessions",
+        "suite": "all",
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true
+      },
+      "junit": {
+        "tests": 40,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "p2p-races",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_rust_p2p.py",
+        "--suite",
+        "races"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "seconds": 15.97,
+      "log_sha256": "bc8ba4e21648ecb94a53a55185823379ed7dffe097514c15707c4a878d60e94e",
+      "runner_identity": {
+        "profile": "p2p-memory-sessions",
+        "suite": "races",
+        "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+        "source_commit": "e68f3ce64175576969b73d33cd42881c1541eecf",
+        "working_tree_dirty": true
+      },
+      "junit": {
+        "tests": 10,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "java-http",
+      "command": [
+        ".venv/bin/python",
+        "tools/run_reference.py",
+        "--http-only"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "junit": {
+        "tests": 122,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      },
+      "deselected": 177,
+      "log_sha256": "6ca71bd9bf5ef7ad24f2acb9bc3623c7df426a01550c2959de157db3fdd616e6"
+    }
+  ],
+  "identity_note": "Pipeline began on c04859f. Per-run identities distinguish later runs on e68f3ce; working-tree changes during those later runs are documentation/evidence only. Final hosted gates additionally validate the report-bearing SHA. Java strict failures are preserved reference defects, not passing gates."
+}

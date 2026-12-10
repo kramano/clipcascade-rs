@@ -1,0 +1,27 @@
+{
+  "reference": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+  "rust_shared": 8,
+  "rust_integrity": 3,
+  "java_shared": 8,
+  "java_integrity_failures": 3,
+  "skips": 0,
+  "failures": [
+    {
+      "case": "test_concurrent_creation_cannot_overbook_last_quota",
+      "reason": "AssertionError: Last quota must admit exactly one creation: [200, 200, 200, 200, 200, 200, 200, 200]\nassert 8 == 1\n +  where 8 = <built-in method count of list object at 0x10bb12fc0>(200)\n +    where <built-in method count of list object at 0x10bb12fc0> = [200, 200, 200, 200, 200, 200, ...].count"
+    },
+    {
+      "case": "test_freed_name_reuse_never_revives_old_cookie[delete]",
+      "reason": "AssertionError: User already exists or invalid user\nassert 400 == 200\n +  where 400 = <Response [400]>.status_code"
+    },
+    {
+      "case": "test_freed_name_reuse_never_revives_old_cookie[rename]",
+      "reason": "AssertionError: User already exists or invalid user\nassert 400 == 200\n +  where 400 = <Response [400]>.status_code"
+    }
+  ],
+  "classification": {
+    "quota": "Observed: eight HTTP 200 responses with regular cap one.",
+    "name_reuse": "Observed: HTTP 400 when recreating a deleted or renamed-away name.",
+    "null_age_and_overflow": "Source/invariant based, covered by Rust store/property checks; not claimed as arbitrary-metadata Java wire reproductions."
+  }
+}

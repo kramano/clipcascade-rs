@@ -16,7 +16,8 @@ admin read/metadata APIs, the full browser UI and optional deployment profiles.
 Rust currently supports one application process. This is not an official
 ClipCascade release. The library API is internal and unstable.
 
-Current integration: [HTTP/P2P/documentation review](docs/http-p2p-docs-review.md).
+Current integration: [account policy/P2P review](docs/account-policy-p2p-review.md);
+previous [HTTP/P2P/documentation review](docs/http-p2p-docs-review.md).
 The [documentation audit](docs/documentation-audit.md) preserves its separate
 `c125bd0` baseline and historical evidence.
 
@@ -30,7 +31,11 @@ implemented; see [account controls](docs/account-session-controls.md). The
 canonical sender identity, caps/rate/heartbeat and session revocation.
 [HTTP login policy](docs/http-lockout-integration.md) enforces the verified policy
 before hashing and serializes successful admission. Trackers reset on restart,
-including durable-session mode. Signaling checks do not prove WebRTC transfer.
+including durable-session mode. [Account lifecycle policy](docs/account-lifecycle-policy.md)
+adds activity metadata, an atomic regular-user cap and opt-in startup purge.
+[Stock Linux package E2E](docs/p2p-client-e2e.md) records encrypted P2P transfers
+between isolated X11 containers, with explicit test-runtime pins and network limits.
+Signaling checks alone do not prove WebRTC transfer.
 
 ## Install with Docker Compose
 
