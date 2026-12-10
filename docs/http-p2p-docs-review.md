@@ -5,7 +5,7 @@ and test integration, not authorization to merge main, push or publish.
 
 ## Findings first
 
-### P2 — unresolved baseline CI reliability: paused clock during SQLite I/O
+### P2 — local correction prepared; hosted validation pending: paused clock during SQLite I/O
 
 Locations: `server/src/durable_session_tests.rs:509` and `:535`.
 The existing Linux `Check` run for the common base failed in
@@ -29,8 +29,21 @@ SQLite-await boundary, then validate repeatedly on Linux. Do not add retries,
 ignore attributes, arbitrary sleeps or relaxed assertions. No production failure
 or durable-session correctness defect is established by this CI failure.
 
-This remains a CI-readiness issue. There is no hosted run of this unpushed review
-branch; the passing protocol/proof and Java jobs of the base are not its validation.
+The follow-up correction resumes Tokio time immediately after the explicit
+advance, before awaiting `restored` or releasing the post-renewal oneshot gate.
+The advanced monotonic instant is retained; every expiry, denied restoration and
+post-restart assertion is unchanged. Production code, SQL, timeouts and workflow
+selections are unchanged. This removes the paused-clock/real-worker overlap in
+these two tests; it does not claim an observed successful Linux rerun.
+
+The original tests passed 10 focused macOS executions (five of each), so the
+Linux failure was not reproduced locally. Follow-up validation passed 191 workspace tests, strict Clippy, both formatting
+checks and 40 focused executions (20 of each test), without failures. Exact
+commands and changed source hashes are recorded in the
+[CI follow-up evidence](evidence/http-p2p-ci-followup-2026-12-09.json).
+The original review evidence below remains a snapshot of its original source.
+Hosted validation remains pending: this branch has not been pushed. The earlier
+base's passing jobs and the local correction are not a green hosted CI result.
 
 ### P3 — fixed: included test escaped the formatting gate
 
@@ -44,8 +57,8 @@ No assertion or production behavior changed.
 
 No new production correctness defect was identified in the reviewed feature
 diffs or their integration. This is bounded review evidence, not proof of absence
-of bugs. Merge readiness remains conditional on resolving or explicitly accepting
-the identified baseline CI failure and validating the intended hosted revision.
+of bugs. Merge readiness remains conditional on validating the CI correction on the
+intended hosted revision; the currently observed hosted run is still red.
 
 ## Exact inputs and isolated integration
 
@@ -159,9 +172,11 @@ historical experiment reports remain identified as historical.
 The committed [evidence summary](evidence/http-p2p-docs-review-2026-12-09.json)
 records exact commands, exit codes, JUnit counts and case-identity hashes, 125
 tracked input hashes, per-run binary hashes, lifecycle outcomes and proof controls.
-The complete reviewed source/test revision is
-`711ef574ea9044f020b28a19515256ab92a4eb4a`. The final evidence commit changes only
-this report and its summary. Runtime Rust sources are identical to `72a56c8`.
+The original complete reviewed source/test revision is
+`711ef574ea9044f020b28a19515256ab92a4eb4a`. The original evidence commit changed only
+this report and its summary. The subsequent CI follow-up changes only the two
+durable test schedules, as described above; production Rust remains identical
+to `72a56c8`.
 Runs started at `72a56c8` may report a dirty tree while documentation and the two
 external integration tests were being prepared; they are not mislabeled as clean
 final-HEAD runs. Final Cargo/package checks ran after `711ef57` was committed.

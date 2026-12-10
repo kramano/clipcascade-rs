@@ -508,8 +508,10 @@ async fn expired_local_binding_cannot_renew_a_grant_then_revive_after_restart() 
     // remains unexpired. This also models the boundary crossed during SQL I/O.
     tokio::time::pause();
     tokio::time::advance(TTL + Duration::from_secs(1)).await;
-    assert!(restored(&backend, &user).await.is_none());
+    // Keep the advanced instant, but resume before awaiting the real SQLite
+    // worker: an idle paused runtime can auto-advance SQLx's pool timeout.
     tokio::time::resume();
+    assert!(restored(&backend, &user).await.is_none());
     backend.shutdown().await.unwrap();
     let backend = open(&url, true).await;
     assert!(restored(&backend, &user).await.is_none());
@@ -534,9 +536,11 @@ async fn expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_gran
     renewed.await.unwrap();
     tokio::time::pause();
     tokio::time::advance(TTL + Duration::from_secs(1)).await;
+    // Preserve the controlled expiry-after-renewal schedule without letting
+    // virtual time race the subsequent real SQLite grant deletion.
+    tokio::time::resume();
     resume.send(()).unwrap();
     assert!(restore.await.unwrap().unwrap().is_none());
-    tokio::time::resume();
     backend.shutdown().await.unwrap();
     let backend = open(&url, true).await;
     assert!(restored(&backend, &user).await.is_none());

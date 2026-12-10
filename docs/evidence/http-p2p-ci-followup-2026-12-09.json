@@ -1,0 +1,325 @@
+{
+  "review_base": "39c32e25e514ac2dd585763436f55936f45866a8",
+  "date_local": "2026-12-09",
+  "change": "Resume Tokio time after explicit expiry advance and before SQLite work; preserve the oneshot schedule and all assertions",
+  "changed_test_source": "server/src/durable_session_tests.rs",
+  "before_sha256": "ab1ebe3fabd945840b2f4e8df95b6c5b7699fd77fe26ebe38628ecf6ff384b62",
+  "after_sha256": "b6cf40856370f656b9f3188d35af12cb49087f344f668987ab6b26bfd38f130b",
+  "checks": [
+    {
+      "name": "fmt",
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "name": "included-fmt",
+      "command": "rustfmt --edition 2024 --check server/src/*tests.rs server/src/auth_sessions.rs",
+      "exit_code": 0
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+      "exit_code": 0
+    },
+    {
+      "name": "workspace",
+      "command": "cargo test --workspace --locked",
+      "exit_code": 0
+    },
+    {
+      "name": "build-focused",
+      "command": "cargo test --workspace --locked --bin clipcascade-rs --no-run --message-format=json",
+      "exit_code": 0
+    }
+  ],
+  "workspace_results": [
+    "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+    "test result: ok. 145 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.11s",
+    "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s",
+    "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s",
+    "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+    "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s",
+    "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.67s",
+    "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+  ],
+  "before_focused": {
+    "runs": 10,
+    "failures": 0,
+    "detail": [
+      {
+        "round": 0,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 0,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 1,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 1,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 2,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 2,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 3,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 3,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 4,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 4,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      }
+    ]
+  },
+  "after_focused": {
+    "runs": 40,
+    "failures": 0,
+    "detail": [
+      {
+        "round": 0,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 0,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 1,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 1,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 2,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 2,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 3,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 3,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 4,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 4,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 5,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 5,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 6,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 6,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 7,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 7,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 8,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 8,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 9,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 9,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 10,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 10,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 11,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 11,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 12,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 12,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 13,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 13,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 14,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 14,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 15,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 15,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 16,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 16,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 17,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 17,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 18,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 18,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      },
+      {
+        "round": 19,
+        "test": "auth::durable::tests::expired_local_binding_cannot_renew_a_grant_then_revive_after_restart",
+        "exit_code": 0
+      },
+      {
+        "round": 19,
+        "test": "auth::durable::tests::expiry_between_sql_renewal_and_local_admission_deletes_the_renewed_grant",
+        "exit_code": 0
+      }
+    ]
+  },
+  "focused_command": "<Cargo compiler-artifact executable> --exact <test name> --nocapture",
+  "log_sha256": {
+    "reports/review/ci-after.log": "2f6227185afcfc5b4c71787495e50f511d63c9efde5ab3e696904fb86255377c",
+    "reports/review/ci-before.log": "eba180cf4cf74ffa8467f084d07bca204840ae521bbdcb21425b3464e7a00d9a",
+    "reports/review/ci-fix-build-focused.log": "03ec9a1a2799a237370ebf041a4d3c13826b7e9bf30297cd7273ef4ab7d467d4",
+    "reports/review/ci-fix-clippy.log": "fcb414774dec3097248b06a7216f56a55d4336c345c6ff3f443332b517ab9aa1",
+    "reports/review/ci-fix-fmt.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "reports/review/ci-fix-included-fmt.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "reports/review/ci-fix-workspace.log": "a72bf7dc352d031e0cfa42da55d0d54fb823a1938408ba4ee4e4abce69498fbb"
+  },
+  "platform": "macOS aarch64",
+  "hosted_validation": "Not run; branch remains local, push not authorized",
+  "limitations": [
+    "The original Linux PoolTimedOut failure was not reproduced on macOS",
+    "Hosted green status is required before closing the CI finding",
+    "No production, SQL, assertions, ignore/retry or timeout changes"
+  ]
+}
