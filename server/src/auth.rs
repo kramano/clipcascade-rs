@@ -1441,6 +1441,8 @@ async fn create(
     let Some(id) = lifecycle::insert(pool, registry.lifecycle, &new).await? else {
         return Ok(Mutation::Invalid);
     };
+    #[cfg(test)]
+    durable::after_commit(registry).await;
     registry.reserved_names.insert(reserved_name);
     registry.accounts.insert(
         id,

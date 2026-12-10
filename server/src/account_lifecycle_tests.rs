@@ -213,9 +213,12 @@ async fn lifecycle_last_quota_concurrent_creation_failure_and_cancellation() {
         Mutation::Applied
     );
     let hash = backend.password_hash(digest("old")).await.unwrap();
-    let mut held = pool.begin().await.unwrap();
-    sqlx::query("UPDATE users SET enabled=enabled")
-        .execute(&mut *held)
+    // Control the actual owner boundary without introducing a competing SQLite
+    // writer: deferred transaction upgrades may correctly fail SQLITE_BUSY.
+    let (reached, committed) = oneshot::channel();
+    let (resume, blocked) = oneshot::channel();
+    backend
+        .request(|reply| Command::CommitGate(reached, blocked, reply))
         .await
         .unwrap();
     let (reply, cancelled) = oneshot::channel();
@@ -234,9 +237,10 @@ async fn lifecycle_last_quota_concurrent_creation_failure_and_cancellation() {
         })
         .await
         .unwrap();
+    committed.await.unwrap();
     drop(cancelled);
-    held.commit().await.unwrap();
-    // FIFO acknowledgement observes accepted creation after caller cancellation.
+    resume.send(()).unwrap();
+    // FIFO acknowledgement observes registry completion after waiter cancellation.
     assert!(
         backend
             .request(|reply| Command::Snapshot("cancelled".into(), reply))
