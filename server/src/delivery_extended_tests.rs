@@ -17,7 +17,7 @@ mod extended {
     async fn login(backend: &Backend, username: &str) -> usize {
         backend
             .authenticate(Credentials {
-            client_ip: "127.0.0.1".parse().unwrap(),
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: username.into(),
                 password: hex::encode(Sha3_512::digest(b"secret")),
             })

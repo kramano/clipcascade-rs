@@ -20,7 +20,7 @@ jobs:
         run: rustup show
       - run: cargo fmt --all -- --check
       - name: Check included Rust test formatting
-        run: rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_sessions.rs server/src/durable_session_tests.rs server/src/durable_http_tests.rs server/src/http_lockout_tests.rs server/src/auth_lockout_tests.rs
+        run: rustfmt --edition 2024 --check server/src/*tests.rs server/src/auth_sessions.rs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo package -p clipcascade-rs --locked
