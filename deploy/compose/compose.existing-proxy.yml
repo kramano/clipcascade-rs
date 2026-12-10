@@ -2,6 +2,7 @@
 services:
   clipcascade:
     environment:
+      CLIPCASCADE_TRUSTED_PROXIES: ${TRUSTED_PROXY_IPS:?Set TRUSTED_PROXY_IPS to the controlled immediate proxy IP literals}
       CLIPCASCADE_COOKIE_SECURE: 'true'
       CLIPCASCADE_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the exact https origin}
     networks: [backend, proxy]

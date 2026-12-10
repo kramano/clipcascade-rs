@@ -184,6 +184,13 @@ def check_runtime(stack):
     status = stack.call("exec", "-T", "clipcascade", "cat", "/proc/1/status")
     assert "Uid:\t10001\t10001\t10001\t10001" in status
     assert "CapEff:\t0000000000000000" in status
+    assert "NoNewPrivs:\t1" in status
+    assert info["HostConfig"]["ReadonlyRootfs"]
+    for path in ('/data', '/data/clipcascade.sqlite'):
+        permissions = stack.call('exec', '-T', 'clipcascade', 'stat', '-c', '%u:%g:%a', path)
+        assert permissions == ('10001:10001:700' if path == '/data' else '10001:10001:600'), permissions
+    stack.call('exec', '-T', '--user', '10001:10001', 'clipcascade', 'sh', '-ec',
+               'test -w /data/clipcascade.sqlite; test -r /run/clipcascade/bootstrap-password')
     mode = stack.call(
         "exec",
         "-T",
@@ -205,7 +212,7 @@ def check_runtime(stack):
     return info
 
 
-def backup_restore(stack, temp, image, http, password, username, ca):
+def backup_restore(stack, temp, image, http, password, username, ca, p2p=False):
     info = json.loads(run("docker", "inspect", stack.container()))[0]
     volume = next(m["Name"] for m in info["Mounts"] if m["Destination"] == "/data")
     stack.stop()
@@ -251,7 +258,7 @@ def backup_restore(stack, temp, image, http, password, username, ca):
         assert http.request("GET", "/whoami").status_code == 200
         with closing(client(http.base_url, ca)) as restored_user:
             restored_user.login(username, password)
-        delivery(http, password, ca)
+        transfer(http, password, ca, p2p)
         stack.stop()
     finally:
         try:
@@ -266,15 +273,186 @@ def backup_restore(stack, temp, image, http, password, username, ca):
                 run("docker", "volume", "rm", restored)
 
 
-def smoke(overlay, durable, image, base_env, temp, report):
+def transfer(http, password, ca, p2p):
+    if not p2p:
+        return delivery(http, password, ca)
+    from tests.support.p2p_client import Peer, joined, signal
+    with ExitStack() as close:
+        other = client(http.base_url, ca)
+        close.callback(other.close)
+        other.login('admin', password)
+        def connect(login):
+            peer = Peer(login, origin=http.base_url)
+            close.callback(peer.close)
+            return peer
+        first = joined(connect, http)
+        second = joined(connect, other, [first])
+        signal(first, second)
+        signal(second, first)
+
+
+def p2p_lifecycle(http, password, username, ca, idle):
+    from tests.support.p2p_client import Peer, joined, signal
+    import websocket
+    with ExitStack() as close:
+        anonymous = client(http.base_url, ca)
+        close.callback(anonymous.close)
+        try:
+            peer = Peer(anonymous, origin=http.base_url)
+        except websocket.WebSocketBadStatusException as error:
+            assert error.status_code in (302, 401, 403)
+        else:
+            peer.close()
+            raise AssertionError('Anonymous signaling admitted')
+        user = client(http.base_url, ca)
+        close.callback(user.close)
+        user.login(username, password)
+        def connect(login):
+            peer = Peer(login, origin=http.base_url)
+            close.callback(peer.close)
+            return peer
+        first = joined(connect, http)
+        foreign = joined(connect, user)
+        first.send({'type': 'OFFER', 'toPeerId': foreign.id, 'fromPeerId': first.id})
+        foreign.silent()
+        if idle:
+            # Observe three real 40s heartbeat ticks through TLS, answering pings.
+            began = time.monotonic()
+            while time.monotonic() - began < 125:
+                for peer in (first, foreign):
+                    peer.silent(1)
+            assert len(first.pings) >= 3 and len(foreign.pings) >= 3
+            signal(first, first, payload='idle-survivor')
+        assert user.request('POST', '/logout').status_code == 302
+        foreign.closed()
+        signal(first, first, payload='unrelated-login-survives')
+
+
+def session_expiry_revoke(stack, http, password, ca, p2p):
+    # Replayed cookie must remain revoked across process recreation in both stores.
+    with closing(client(http.base_url, ca)) as replay:
+        replay.session.cookies.update(http.session.cookies)
+        assert http.request('POST', '/logout').status_code == 302
+        assert replay.request('GET', '/whoami').status_code == 302
+        stack.stop()
+        stack.up()
+        assert replay.request('GET', '/whoami').status_code == 302
+    stack.env['SESSION_TTL_SECONDS'] = '4'
+    stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
+    http.login('admin', password)
+    with closing(client(http.base_url, ca)) as expired:
+        expired.session.cookies.update(http.session.cookies)
+        time.sleep(5)
+        assert expired.request('GET', '/whoami').status_code == 302
+        stack.stop()
+        stack.up()
+        assert expired.request('GET', '/whoami').status_code == 302
+    stack.env.pop('SESSION_TTL_SECONDS')
+    stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
+    http.login('admin', password)
+    transfer(http, password, ca, p2p)
+
+
+def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
+    from tests.support.client import digest
+    from compose_ip_probe import probe
+    # Give the policy a short count but a long block so elapsed build time cannot hide a bypass.
+    stack.env['MAX_ATTEMPTS_PER_IP'] = '2'
+    stack.env['LOCK_TIMEOUT_SECONDS'] = '600'
+    stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
+    if overlay == 'caddy':
+        caddy = stack.call('ps', '-q', 'caddy')
+    http.login('admin', password)
+    network_info = json.loads(run('docker', 'inspect', stack.container()))[0]['NetworkSettings']['Networks']
+    network = next(name for name in network_info if name.endswith('_backend'))
+    backend_ip = network_info[network]['IPAddress']
+    caddy_info = json.loads(run('docker', 'inspect', caddy))[0]
+    if overlay == 'existing-proxy':
+        network = stack.env['PROXY_NETWORK']
+        backend_ip = network_info[network]['IPAddress']
+    proxy_ip = None if overlay == 'host-proxy' else caddy_info['NetworkSettings']['Networks'][network]['IPAddress']
+
+    def account():
+        username = 'ip_' + secrets.token_hex(5)
+        assert http.request('POST', '/admin/register-user', json={
+            'username': username, 'password': digest(password), 'role': 'USER', 'enabled': True,
+        }).status_code == 200
+        return username
+
+    def attempt(valid, success, headers=()):
+        return {'valid': valid, 'success': success, 'headers': headers}
+
+    def invoke(username, attempts, *, source=10, direct=False, trusted=False):
+        config = {'username': username, 'password': password, 'attempts': attempts,
+                  'host': backend_ip if direct else proxy_ip, 'port': 8080 if direct else 443}
+        if overlay == 'host-proxy' and not direct:
+            from urllib.parse import urlsplit
+            config.update(host='127.0.0.1', port=urlsplit(http.base_url).port,
+                          source=f'127.0.0.{source}', ca=str(ca))
+            return probe(config)
+        args = ['docker', 'run', '--rm', '-i', '--network',
+                'container:' + (stack.container() if overlay == 'host-proxy' else caddy) if trusted else network]
+        if not trusted:
+            prefix = backend_ip.rsplit('.', 1)[0]
+            args += ['--ip', f'{prefix}.{source}']
+        args += ['-v', str(ROOT / 'tools/compose_ip_probe.py') + ':/probe.py:ro']
+        if not direct:
+            args += ['-v', str(ca) + ':/ca.pem:ro']
+            config['ca'] = '/ca.pem'
+        if trusted and overlay == 'host-proxy':
+            # Host NAT's gateway source is reproduced from a host connection below.
+            config.update(host='127.0.0.1', port=int(stack.env['HTTP_PORT']))
+            return probe(config)
+        args += ['python:3.13-slim', 'python', '/probe.py']
+        helper = 'cc-probe-' + secrets.token_hex(6)
+        args[2:2] = ['--name', helper]
+        try:
+            result = subprocess.run(args, input=json.dumps(config), text=True, capture_output=True, timeout=90)
+            assert result.returncode == 0, 'IP probe failed: ' + result.stderr[-1500:]
+        finally:
+            subprocess.run(['docker', 'rm', '-f', helper], capture_output=True, timeout=30)
+
+    # Two actual source IPs at each edge: blocking A must not block B for the same account.
+    username = account()
+    invoke(username, [attempt(False, False), attempt(False, False)])
+    spoof = [('X-Forwarded-For', '2001:db8::8'), ('X-Forwarded-For', '192.0.2.8'),
+             ('Forwarded', 'for=192.0.2.9'), ('X-Forwarded-Proto', 'http')]
+    invoke(username, [attempt(True, False, spoof)])
+    invoke(username, [attempt(True, True)], source=11)
+    # Untrusted direct peers cannot choose their own lockout identity.
+    username = account()
+    invoke(username, [attempt(False, False), attempt(False, False), attempt(True, False, spoof)], direct=True)
+    invoke(username, [attempt(True, True)], direct=True, source=11)
+    # Trusted immediate peer: malformed/duplicate chains fail closed; valid IPv6 works.
+    username = account()
+    for headers in ([('X-Forwarded-For', 'bad, 2001:db8::1')],
+                    [('X-Forwarded-For', '2001:db8::1'), ('X-Forwarded-For', '2001:db8::2')]):
+        invoke(username, [attempt(True, False, headers)], direct=True, trusted=True)
+    invoke(username, [attempt(True, True, [('X-Forwarded-For', '2001:db8::1')])], direct=True, trusted=True)
+    username = account()
+    # Stop peeling at the rightmost untrusted hop; changing the leftmost address cannot bypass it.
+    invoke(username, [attempt(False, False, [('X-Forwarded-For', '192.0.2.1, 2001:db8::5')])]*2,
+           direct=True, trusted=True)
+    invoke(username, [attempt(True, False, [('X-Forwarded-For', '192.0.2.2, 2001:db8::5')])], direct=True, trusted=True)
+    invoke(username, [attempt(True, True, [('X-Forwarded-For', '2001:db8::6')])], direct=True, trusted=True)
+    report.append(f'proxy IP: {overlay}; two real sources, untrusted direct peer, spoof/duplicate/malformed headers, IPv6 and chain boundary')
+    stack.env.pop('MAX_ATTEMPTS_PER_IP')
+    stack.env.pop('LOCK_TIMEOUT_SECONDS')
+    stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
+    http.login('admin', password)
+
+
+def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
     import websocket
     from tests.support.client import digest
 
     name = "cc-smoke-" + secrets.token_hex(6)
     env = dict(
-        base_env, HTTP_PORT=str(port()), SESSION_PERSISTENCE=str(durable).lower()
+        base_env, HTTP_PORT=str(port()), SESSION_PERSISTENCE=str(durable).lower(),
+        P2P_ENABLED=str(p2p).lower()
     )
     env["PROXY_NETWORK"] = name + "-proxy"
+    env["TRUSTED_PROXY_IPS"] = "172.30.242.2"
     secure = overlay != "local"
     tls_port = port()
     url = (
@@ -282,6 +460,10 @@ def smoke(overlay, durable, image, base_env, temp, report):
         if secure
         else f"http://127.0.0.1:{env['HTTP_PORT']}"
     )
+    secret = temp / "password"
+    secret.write_text(secrets.token_urlsafe(32))
+    secret.chmod(0o600)
+    env["BOOTSTRAP_PASSWORD_FILE"] = str(secret)
     env["PUBLIC_ORIGIN"] = url
     env["DOMAIN"] = "localhost"
     extra = temp / "test.yml"
@@ -323,9 +505,14 @@ def smoke(overlay, durable, image, base_env, temp, report):
     network_created = proxy_created = False
     try:
         if overlay == "existing-proxy":
-            run("docker", "network", "create", env["PROXY_NETWORK"])
+            run("docker", "network", "create", "--subnet", "172.30.242.0/24", env["PROXY_NETWORK"])
             network_created = True
         stack.up()
+        if overlay == "host-proxy":
+            info = json.loads(run("docker", "inspect", stack.container()))[0]
+            gateway = next(iter(info["NetworkSettings"]["Networks"].values()))["Gateway"]
+            env["TRUSTED_PROXY_IPS"] = gateway
+            stack.call("up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90")
         info = check_runtime(stack)
         if overlay in ("caddy", "existing-proxy"):
             assert all(
@@ -341,6 +528,7 @@ def smoke(overlay, durable, image, base_env, temp, report):
                     else [
                         "--network",
                         env["PROXY_NETWORK"],
+                        "--ip", "172.30.242.2",
                         "-p",
                         f"127.0.0.1:{tls_port}:443",
                     ]
@@ -379,7 +567,7 @@ def smoke(overlay, durable, image, base_env, temp, report):
             close.callback(http.close)
             http.login("admin", password)
             assert http.request("GET", "/validate-session").text == "OK"
-            assert http.request("GET", "/server-mode").json() == {"mode": "P2S"}
+            assert http.request("GET", "/server-mode").json() == {"mode": "P2P" if p2p else "P2S"}
             cookies = list(http.session.cookies)
             assert cookies and all(
                 c.secure == secure and c.has_nonstandard_attr("HttpOnly")
@@ -399,8 +587,8 @@ def smoke(overlay, durable, image, base_env, temp, report):
                 ).status_code
                 == 200
             )
-            delivery(http, password, ca)
-            if overlay == "local" and not durable:
+            transfer(http, password, ca, p2p)
+            if overlay == "local" and not durable and not p2p:
                 from runner_support import verify_test_report
 
                 junit = ROOT / "reports" / f"{name}-contract.xml"
@@ -429,7 +617,7 @@ def smoke(overlay, durable, image, base_env, temp, report):
             try:
                 bad = websocket.create_connection(
                     url.replace("https:", "wss:").replace("http:", "ws:")
-                    + "/clipsocket",
+                    + ("/p2psignaling" if p2p else "/clipsocket"),
                     cookie=http.websocket_cookie(),
                     origin="https://wrong.invalid",
                     timeout=5,
@@ -460,10 +648,15 @@ def smoke(overlay, durable, image, base_env, temp, report):
                 user = client(url, ca)
                 close.callback(user.close)
                 user.login(username, password)
-                delivery(http, password, ca)
-            backup_restore(stack, temp, image, http, password, username, ca)
+                transfer(http, password, ca, p2p)
+            if secure and not durable and not p2p:
+                proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report)
+            if p2p:
+                p2p_lifecycle(http, password, username, ca, idle=overlay == "caddy" and not durable)
+            session_expiry_revoke(stack, http, password, ca, p2p)
+            backup_restore(stack, temp, image, http, password, username, ca, p2p)
         report.append(
-            f"runtime: {overlay}, durable={durable}; TLS={secure}; login/session/STOMP bidirectional, "
+            f"runtime: {overlay}, durable={durable}, p2p={p2p}; TLS={secure}; login/session/bidirectional transport, "
             "Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore"
         )
     finally:
@@ -516,6 +709,7 @@ def main():
                 PROXY_NETWORK="existing-proxy",
                 HTTP_PORT="8080",
                 CADDY_IMAGE="caddy:2.11.9-alpine",
+                TRUSTED_PROXY_IPS="172.30.242.2",
             )
             config_checks(env, report["checks"])
             if not args.config_only:
@@ -545,9 +739,10 @@ def main():
                         )
                         continue
                     for durable in (False, True):
-                        scenario = temp / f"{overlay}-{durable}"
-                        scenario.mkdir()
-                        smoke(overlay, durable, image, env, scenario, report["checks"])
+                        for p2p in (False, True):
+                            scenario = temp / f"{overlay}-{durable}-{p2p}"
+                            scenario.mkdir()
+                            smoke(overlay, durable, image, env, scenario, report["checks"], p2p)
             report["status"] = "config-only passed" if args.config_only else "passed"
     finally:
         try:

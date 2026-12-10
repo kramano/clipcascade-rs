@@ -2,6 +2,7 @@
 services:
   clipcascade:
     environment:
+      CLIPCASCADE_TRUSTED_PROXIES: ${CADDY_BACKEND_IP:-172.30.241.2}
       CLIPCASCADE_COOKIE_SECURE: 'true'
       CLIPCASCADE_ALLOWED_ORIGINS: 'https://${DOMAIN:?Set DOMAIN to a dedicated hostname}'
   caddy:
@@ -19,7 +20,14 @@ services:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks: [backend]
+    networks:
+      backend:
+        ipv4_address: ${CADDY_BACKEND_IP:-172.30.241.2}
 volumes:
   caddy_data:
   caddy_config:
+networks:
+  backend:
+    ipam:
+      config:
+        - subnet: ${BACKEND_SUBNET:-172.30.241.0/24}

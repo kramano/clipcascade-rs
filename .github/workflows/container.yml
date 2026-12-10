@@ -3,14 +3,14 @@ name: Container
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing version tag to test (vX.Y.Z or vX.Y.Z-suffix)'
-        required: true
+        description: 'Existing version tag (required only for publication); empty tests this branch'
+        required: false
         type: string
       publish:
         description: 'Publish tested images to GHCR'
@@ -29,15 +29,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ (github.event.release.tag_name || inputs.tag) && format('refs/tags/{0}', github.event.release.tag_name || inputs.tag) || github.sha }}
+          ref: ${{ (github.event.release.tag_name || inputs.tag) && format('refs/tags/{0}', github.event.release.tag_name || inputs.tag) || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - id: identity
         env:
           VERSION_TAG: ${{ github.event.release.tag_name || inputs.tag }}
           EVENT: ${{ github.event_name }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
-          if [[ "$EVENT" == release || "$EVENT" == workflow_dispatch ]]; then
+          if [[ -n "$VERSION_TAG" ]]; then
             [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9][a-zA-Z0-9.-]*)?$ ]]
+            PACKAGE_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("server/Cargo.toml", "rb"))["package"]["version"])')
+            test "$VERSION_TAG" = "v$PACKAGE_VERSION"
+          fi
+          if [[ "$PUBLISH" == true || "$EVENT" == release ]]; then
+            test -n "$VERSION_TAG"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION_TAG:-test}" >> "$GITHUB_OUTPUT"
@@ -81,22 +87,34 @@ jobs:
       - name: Exercise the final image and all deployment paths
         run: .venv/bin/python tools/check_compose.py --image "clipcascade-rs:tested-$ARCH" --report "reports/compose-$ARCH.json"
       - name: Save the tested image without publishing
-        run: docker save "clipcascade-rs:tested-$ARCH" | gzip > "image-$ARCH.tar.gz"
-      - uses: actions/upload-artifact@v4
+        run: |
+          docker image inspect --format '{{.Id}}' "clipcascade-rs:tested-$ARCH" > "image-$ARCH.id"
+          docker save "clipcascade-rs:tested-$ARCH" | gzip > "image-$ARCH.tar.gz"
+          sha256sum "image-$ARCH.tar.gz" > "image-$ARCH.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: container-image-${{ matrix.arch }}-${{ needs.source.outputs.sha }}
-          path: image-${{ matrix.arch }}.tar.gz
+          path: |
+            image-${{ matrix.arch }}.tar.gz
+            image-${{ matrix.arch }}.id
+            image-${{ matrix.arch }}.sha256
           retention-days: 3
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: container-evidence-${{ matrix.arch }}-${{ needs.source.outputs.sha }}
           path: reports/
           retention-days: 14
 
+  check:
+    needs: source
+    uses: ./.github/workflows/check.yml
+    with:
+      source_sha: ${{ needs.source.outputs.sha }}
+
   publish:
-    needs: [source, verify]
+    needs: [source, verify, check]
     if: >-
       github.repository == 'kramano/clipcascade-rs' &&
       (github.event_name == 'release' ||
@@ -111,7 +129,7 @@ jobs:
       SOURCE_SHA: ${{ needs.source.outputs.sha }}
       VERSION: ${{ needs.source.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: container-image-*-${{ needs.source.outputs.sha }}
           merge-multiple: true
@@ -122,7 +140,11 @@ jobs:
       - name: Publish the tested images and multiarch manifests (no rebuild)
         run: |
           for arch in amd64 arm64; do
+            sha256sum -c "image-$arch.sha256"
             gunzip -c "image-$arch.tar.gz" | docker load
+            test "$(docker image inspect --format '{{.Id}}' "clipcascade-rs:tested-$arch")" = "$(cat "image-$arch.id")"
+            test "$(docker image inspect --format '{{.Architecture}}' "clipcascade-rs:tested-$arch")" = "$arch"
+            test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "clipcascade-rs:tested-$arch")" = "$VERSION"
             test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "clipcascade-rs:tested-$arch")" = "$SOURCE_SHA"
             docker tag "clipcascade-rs:tested-$arch" "$IMAGE:sha-$SOURCE_SHA-$arch"
             docker push "$IMAGE:sha-$SOURCE_SHA-$arch"
