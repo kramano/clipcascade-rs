@@ -91,6 +91,14 @@ impl TrustedProxies {
     }
 }
 
+/// Snapshot after the accepted attempt, before successful admission clears it.
+#[derive(Clone)]
+pub struct LoginActivity {
+    pub ip: IpAddr,
+    pub failures: i64,
+    pub lockout_seconds: i64,
+}
+
 pub struct Policy {
     core: Core,
     config: Config,
@@ -151,6 +159,34 @@ impl Policy {
         match self.core.attempt(self.config, self.now(), key, ip_key(ip)) {
             Decision::Allow(ticket) => Some(ticket),
             Decision::Deny(_) => None,
+        }
+    }
+
+    pub fn login_activity(&self, username: &str, ip: IpAddr) -> LoginActivity {
+        let entry = self.names.get(username).and_then(|user| {
+            self.core
+                .ips()
+                .iter()
+                .find(|entry| entry.live && entry.user == *user && entry.key == ip_key(ip))
+        });
+        let (failures, lockout_seconds) = entry.map_or((0, 0), |entry| {
+            let attempts = entry
+                .locks
+                .saturating_mul(self.config.attempts)
+                .saturating_add(entry.attempts);
+            let completed_locks = entry.locks.saturating_sub(u64::from(entry.attempts == 0));
+            (
+                attempts.saturating_sub(1),
+                self.config
+                    .base_seconds
+                    .saturating_mul(self.config.scale)
+                    .saturating_mul(completed_locks),
+            )
+        });
+        LoginActivity {
+            ip,
+            failures: failures.min(i64::MAX as u64) as i64,
+            lockout_seconds: lockout_seconds.min(i64::MAX as u64) as i64,
         }
     }
 

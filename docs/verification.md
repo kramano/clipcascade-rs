@@ -5,7 +5,10 @@ The original legacy selector/Core were checked on 2026-12-04. The December 5
 properties without extending proof claims to HTTP/async/codecs. Cargo and Verus
 use the same `recipients.rs`, `routing.rs` and `state.rs` in `clipcascade-rs`.
 HTTP/auth and network modules call that library but are tested separately.
-Kani, TLA+/TLC and Loom have not been run.
+Kani, TLA+/TLC and Loom have not been run. The later
+[account lifecycle policy](account-lifecycle-policy.md) adds executable quota and
+cutoff proofs with independent property tests and three negative mutations;
+its SQL transactions and startup/session effects remain outside Verus.
 
 The independent [P2P core](p2p-core.md) is now included by the same library target;
 its [proof/mutation report](p2p-core-mutations.md) distinguishes verified bodies

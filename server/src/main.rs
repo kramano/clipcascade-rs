@@ -40,12 +40,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Bind before touching bootstrap credentials or creating/migrating the DB.
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let bootstrap = config.bootstrap().await?;
-    let backend = auth::Backend::open_with_policy(
+    let backend = auth::Backend::open_with_lifecycle(
         &config.database_url,
         bootstrap,
         config.session_ttl,
         config.session_persistence,
         config.lockout,
+        config.lifecycle,
     )
     .await?;
     let (grace_tx, grace_rx) = watch::channel(false);

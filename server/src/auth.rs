@@ -35,6 +35,10 @@ use tokio::{
 #[path = "auth_sessions.rs"]
 mod durable;
 use durable::{admit_session, restore_session, revoke_session};
+#[path = "account_lifecycle.rs"]
+mod lifecycle;
+use lifecycle::NewAccount;
+pub use lifecycle::Settings as LifecycleSettings;
 
 const MAILBOX_CAPACITY: usize = 128;
 const HASH_CONCURRENCY: usize = 4;
@@ -116,6 +120,13 @@ pub struct Credentials {
     pub client_ip: std::net::IpAddr,
 }
 
+pub struct Registration {
+    pub username: String,
+    pub password: String,
+    pub role: String,
+    pub enabled: bool,
+}
+
 pub struct Bootstrap {
     pub username: String,
     /// Raw password from a private file; converted to the client's wire digest.
@@ -165,6 +176,7 @@ struct VerifiedLogin {
     account: VerifiedAccount,
     ticket: clipcascade_rs::lockout::Ticket,
     owner: mpsc::Sender<Command>,
+    activity: crate::login_policy::LoginActivity,
 }
 
 struct Registry {
@@ -173,7 +185,7 @@ struct Registry {
     network: Network,
     p2p: crate::p2p_network::Network,
     accounts: HashMap<u64, Account>,
-    // Java's deleted user info also prevents reuse during the running instance.
+    // Only live names are reserved; stable IDs prevent stale-cookie aliasing.
     reserved_names: HashSet<String>,
     // Retained until HTTP observes expiry, matching the memory-session principal registry.
     session_principals: HashSet<usize>,
@@ -182,6 +194,7 @@ struct Registry {
     ttl: Duration,
     next_event: u64,
     persistent: bool,
+    lifecycle: LifecycleSettings,
     #[cfg(test)]
     commit_gate: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
     bindings: HashMap<String, usize>,
@@ -206,6 +219,7 @@ impl Registry {
             ttl,
             next_event: 0,
             persistent: false,
+            lifecycle: LifecycleSettings::default(),
             #[cfg(test)]
             commit_gate: None,
             bindings: HashMap::new(),
@@ -350,7 +364,13 @@ enum Command {
     Attempt(
         String,
         std::net::IpAddr,
-        Reply<Option<(Account, clipcascade_rs::lockout::Ticket)>>,
+        Reply<
+            Option<(
+                Account,
+                clipcascade_rs::lockout::Ticket,
+                crate::login_policy::LoginActivity,
+            )>,
+        >,
     ),
     Admit(VerifiedLogin, Reply<Option<User>>),
     Unlock(usize, String, Reply<Mutation>),
@@ -362,10 +382,7 @@ enum Command {
     Logout(usize, LogoutScope, Reply<LogoutResult>),
     Create {
         actor: usize,
-        username: String,
-        password_hash: String,
-        role: String,
-        enabled: bool,
+        new: NewAccount,
         reply: Reply<Mutation>,
     },
     Delete(usize, String, Reply<Mutation>),
@@ -447,12 +464,32 @@ impl Backend {
         .await
     }
 
+    #[cfg(test)]
     pub async fn open_with_policy(
         database_url: &str,
         bootstrap: Option<Bootstrap>,
         ttl: Duration,
         persistent: bool,
         policy: clipcascade_rs::lockout::Config,
+    ) -> Result<Self, Error> {
+        Self::open_with_lifecycle(
+            database_url,
+            bootstrap,
+            ttl,
+            persistent,
+            policy,
+            LifecycleSettings::default(),
+        )
+        .await
+    }
+
+    pub async fn open_with_lifecycle(
+        database_url: &str,
+        bootstrap: Option<Bootstrap>,
+        ttl: Duration,
+        persistent: bool,
+        policy: clipcascade_rs::lockout::Config,
+        lifecycle: LifecycleSettings,
     ) -> Result<Self, Error> {
         if !crate::login_policy::valid_config(policy)
             || ttl.is_zero()
@@ -462,6 +499,7 @@ impl Backend {
         }
         let options = SqliteConnectOptions::from_str(database_url)?
             .create_if_missing(true)
+            .foreign_keys(true)
             .busy_timeout(Duration::from_secs(5))
             .synchronous(sqlx::sqlite::SqliteSynchronous::Full)
             .disable_statement_logging();
@@ -498,14 +536,21 @@ impl Backend {
             let hash = tokio::task::spawn_blocking(move || hash_password(&digest))
                 .await
                 .map_err(|_| Error::Password)??;
-            sqlx::query(
-                "INSERT INTO users (username,password_hash,role,enabled) VALUES (?,?,'ADMIN',1)",
+            lifecycle::insert(
+                &pool,
+                lifecycle,
+                &NewAccount {
+                    username: bootstrap.username,
+                    password_hash: hash,
+                    role: Role::Admin,
+                    enabled: true,
+                    ip: None,
+                },
             )
-            .bind(bootstrap.username)
-            .bind(hash)
-            .execute(&pool)
-            .await?;
+            .await?
+            .ok_or(Error::InvalidConfiguration)?;
         }
+        lifecycle::purge(&pool, lifecycle.purge_before).await?;
         let mut accounts = HashMap::new();
         for row in sqlx::query(
             "SELECT id,username,password_hash,role,enabled,credential_version FROM users",
@@ -532,6 +577,7 @@ impl Backend {
         let (tx, rx) = mpsc::channel(MAILBOX_CAPACITY);
         let mut registry = Registry::new(accounts, ttl);
         registry.persistent = persistent;
+        registry.lifecycle = lifecycle;
         registry.policy = crate::login_policy::Policy::new(policy);
         let task = tokio::spawn(owner(pool, registry, sessions.clone(), rx));
         #[cfg(not(test))]
@@ -573,7 +619,7 @@ impl Backend {
         let attempt = self
             .request(|reply| Command::Attempt(creds.username, creds.client_ip, reply))
             .await?;
-        let Some((account, ticket)) = attempt else {
+        let Some((account, ticket, activity)) = attempt else {
             return Ok(None);
         };
         let permit = self
@@ -593,6 +639,7 @@ impl Backend {
                     account: VerifiedAccount(account),
                     ticket,
                     owner,
+                    activity,
                 }))
         })
         .await
@@ -655,6 +702,7 @@ impl Backend {
         .map_err(|_| Error::Password)?
     }
 
+    #[cfg(test)]
     pub async fn create_user(
         &self,
         actor: usize,
@@ -663,6 +711,31 @@ impl Backend {
         role: String,
         enabled: bool,
     ) -> Result<Mutation, Error> {
+        self.create_user_from(
+            actor,
+            Registration {
+                username,
+                password,
+                role,
+                enabled,
+            },
+            None,
+        )
+        .await
+    }
+
+    pub async fn create_user_from(
+        &self,
+        actor: usize,
+        request: Registration,
+        ip: Option<std::net::IpAddr>,
+    ) -> Result<Mutation, Error> {
+        let Registration {
+            username,
+            password,
+            role,
+            enabled,
+        } = request;
         let Some(user) = self.get_user(&actor).await? else {
             return Ok(Mutation::Unauthorized);
         };
@@ -678,10 +751,13 @@ impl Backend {
         let password_hash = self.password_hash(password).await?;
         self.request(|reply| Command::Create {
             actor,
-            username,
-            password_hash,
-            role,
-            enabled,
+            new: NewAccount {
+                username,
+                password_hash,
+                role: Role::User,
+                enabled,
+                ip,
+            },
             reply,
         })
         .await
@@ -1027,7 +1103,7 @@ async fn owner(
                             .account_named(&username)
                             .filter(|a| a.enabled)
                             .cloned()
-                            .map(|a| (a, ticket))
+                            .map(|a| (a, ticket, registry.policy.login_activity(&username, ip)))
                     })
                 } else {
                     None
@@ -1043,7 +1119,7 @@ async fn owner(
                 // This owner cannot process attempt/unlock/cleanup/mutations between
                 // policy success and registration (including the local SQL grant).
                 let result = if current && registry.policy.success(verified.ticket) {
-                    admit_session(&pool, &mut registry, verified.account).await
+                    admit_session(&pool, &mut registry, verified.account, verified.activity).await
                 } else {
                     Ok(None)
                 };
@@ -1076,26 +1152,8 @@ async fn owner(
             Command::Logout(actor, scope, reply) => {
                 let _ = reply.send(logout_sessions(&pool, &mut registry, actor, scope).await);
             }
-            Command::Create {
-                actor,
-                username,
-                password_hash,
-                role,
-                enabled,
-                reply,
-            } => {
-                let _ = reply.send(
-                    create(
-                        &pool,
-                        &mut registry,
-                        actor,
-                        username,
-                        password_hash,
-                        role,
-                        enabled,
-                    )
-                    .await,
-                );
+            Command::Create { actor, new, reply } => {
+                let _ = reply.send(create(&pool, &mut registry, actor, new).await);
             }
             Command::ChangeAccount(actor, username, change, reply) => {
                 let _ = reply
@@ -1365,10 +1423,7 @@ async fn create(
     pool: &SqlitePool,
     registry: &mut Registry,
     actor: usize,
-    username: String,
-    password_hash: String,
-    role: String,
-    enabled: bool,
+    new: NewAccount,
 ) -> Result<Mutation, Error> {
     let Some(user) = registry.current_user(actor, Instant::now()) else {
         return Ok(Mutation::Unauthorized);
@@ -1376,30 +1431,25 @@ async fn create(
     if user.role != Role::Admin {
         return Ok(Mutation::Forbidden);
     }
-    // The Java repository's IgnoreCase query compares UPPER(username). Unicode
-    // lowercase is not equivalent: Straße/STRASSE and σ/ς share an uppercase key.
-    let reserved_name = username.to_uppercase();
-    if role != "USER" || registry.reserved_names.contains(&reserved_name) {
+    let reserved_name = new.username.to_uppercase();
+    if new.role != Role::User
+        || !valid_username(&new.username)
+        || registry.reserved_names.contains(&reserved_name)
+    {
         return Ok(Mutation::Invalid);
     }
-    let row = sqlx::query(
-        "INSERT INTO users (username,password_hash,role,enabled) VALUES (?,?,'USER',?)",
-    )
-    .bind(&username)
-    .bind(&password_hash)
-    .bind(enabled)
-    .execute(pool)
-    .await?;
-    let id = u64::try_from(row.last_insert_rowid()).map_err(|_| Error::Exhausted)?;
+    let Some(id) = lifecycle::insert(pool, registry.lifecycle, &new).await? else {
+        return Ok(Mutation::Invalid);
+    };
     registry.reserved_names.insert(reserved_name);
     registry.accounts.insert(
         id,
         Account {
             id,
-            username,
-            password_hash,
+            username: new.username,
+            password_hash: new.password_hash,
             role: Role::User,
-            enabled,
+            enabled: new.enabled,
             version: 0,
         },
     );
@@ -1431,6 +1481,7 @@ async fn delete(
         .await?;
     #[cfg(test)]
     durable::after_commit(registry).await;
+    registry.reserved_names.remove(&username.to_uppercase());
     registry.delete(id);
     Ok(Mutation::Applied)
 }
@@ -1482,6 +1533,7 @@ async fn change_account(
     // The mailbox owner continues even when the HTTP receiver is cancelled.
     #[cfg(test)]
     durable::after_commit(registry).await;
+    registry.reserved_names.remove(&username.to_uppercase());
     registry.revoke_account(replacement.id);
     registry
         .reserved_names
@@ -1509,12 +1561,15 @@ async fn change_password(
     };
     let id = account.id;
     let version = account.version.checked_add(1).ok_or(Error::Exhausted)?;
-    sqlx::query("UPDATE users SET password_hash=?,credential_version=? WHERE id=?")
-        .bind(&password_hash)
-        .bind(version)
-        .bind(id as i64)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET password_hash=?,credential_version=?,password_changed_at=? WHERE id=?",
+    )
+    .bind(&password_hash)
+    .bind(version)
+    .bind(lifecycle::now_seconds())
+    .bind(id as i64)
+    .execute(pool)
+    .await?;
     #[cfg(test)]
     durable::after_commit(registry).await;
     registry.replace_password(id, password_hash, version);
@@ -1825,7 +1880,7 @@ mod tests {
                 )
                 .await
                 .unwrap(),
-            Mutation::Invalid
+            Mutation::Applied
         );
         backend.shutdown().await.unwrap();
     }
@@ -1974,7 +2029,7 @@ mod tests {
                     )
                     .await
                     .unwrap(),
-                Mutation::Invalid
+                Mutation::Applied
             );
         }
         reopened.shutdown().await.unwrap();
@@ -1987,7 +2042,7 @@ mod tests {
         let backend = open(&url).await;
         let (_, alice) = create_alice(&backend).await;
         let connection = SqlitePool::connect(&url).await.unwrap();
-        sqlx::query("CREATE TRIGGER reject_password BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+        sqlx::query("CREATE TRIGGER reject_password BEFORE UPDATE OF password_hash ON users BEGIN SELECT RAISE(ABORT, 'test failure'); END")
             .execute(&connection).await.unwrap();
         assert!(matches!(
             backend
@@ -2242,6 +2297,7 @@ mod tests {
             }
         }
     }
+    include!("account_lifecycle_tests.rs");
     include!("account_session_tests.rs");
     include!("auth_lockout_tests.rs");
 }

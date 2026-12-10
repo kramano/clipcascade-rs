@@ -12,6 +12,7 @@ pub struct Config {
     pub session_ttl: Duration,
     pub max_message_size_mib: u32,
     pub allowed_origins: String,
+    pub lifecycle: crate::auth::LifecycleSettings,
     pub lockout: clipcascade_rs::lockout::Config,
     pub trusted_proxies: crate::login_policy::TrustedProxies,
     pub p2p: crate::p2p_network::Settings,
@@ -49,6 +50,10 @@ impl Config {
             max_message_size_mib,
             allowed_origins: value("CLIPCASCADE_ALLOWED_ORIGINS", "*")?,
             lockout: lockout_config(value)?,
+            lifecycle: crate::auth::LifecycleSettings::parse(
+                value,
+                time::OffsetDateTime::now_utc().unix_timestamp(),
+            )?,
             trusted_proxies: crate::login_policy::TrustedProxies::parse(&value(
                 "CLIPCASCADE_TRUSTED_PROXIES",
                 "",

@@ -61,6 +61,7 @@ separate selectors and launchers, not interchangeable `--profile` flags.
 | Java session options | `--jar PATH`; `--java-write-delay-ms 0` default; `500` explicitly reproduces delayed-flush defaults, including known crash failures |
 | `tools/run_reference_p2p.py` | Starts Java `p2p-memory-sessions`; default `--suite fixed`; `--profile` accepts only that P2P profile |
 | `tools/run_rust_p2p.py` | Same selections as the Java launcher; starts the real Rust P2P binary |
+| `tools/run_account_lifecycle.py --server rust\|java` | Shared cap/purge/login/restart checks; `--suite regressions` asserts atomic quota and safe immediate name reuse |
 | `tools/run_lockout.py --server rust\|java` | Shared lockout/restart checks; `--suite regressions` selects strict security/capacity corrections |
 | `tools/run_sessions.py --server rust\|java --mode p2p` | P2P memory/durable recovery and revocation |
 | P2P selections | `fixed/generated/slow/limits/rate/regressions/spoofing/races/all`; `all` is fixed + generated/replay + slow. `--replay FILE` selects only that fixture; matrix uses `--global-cap`, `--user-cap`, `--rate` |

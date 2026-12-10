@@ -58,6 +58,7 @@ async fn success_tickets_are_single_use_and_cannot_cross_auth_owners() {
         .unwrap()
         .unwrap();
     let copy = |v: &VerifiedLogin| VerifiedLogin {
+        activity: v.activity.clone(),
         account: VerifiedAccount(v.account.0.clone()),
         ticket: v.ticket,
         owner: v.owner.clone(),

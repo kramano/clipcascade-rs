@@ -5,3 +5,5 @@ pub mod p2p;
 pub mod recipients;
 pub mod routing;
 pub mod state;
+
+pub mod account_policy;

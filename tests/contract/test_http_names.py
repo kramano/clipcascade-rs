@@ -10,7 +10,7 @@ pytestmark = [pytest.mark.contract, pytest.mark.http]
 
 
 @pytest.mark.parametrize("names", [("Straße", "STRASSE"), ("σ", "ς")])
-def test_unicode_case_equivalent_names_stay_reserved(admin, base_url, names):
+def test_unicode_case_equivalent_live_names_are_unique(admin, base_url, names):
     prefix = "contract_" + secrets.token_hex(8) + "_"
     original, variant = (prefix + name for name in names)
     password = secrets.token_urlsafe(24)
@@ -35,9 +35,6 @@ def test_unicode_case_equivalent_names_stay_reserved(admin, base_url, names):
         response = admin.request("DELETE", "/admin/delete-user", json={"username": original})
         assert response.status_code == 200, response.text
         created.remove(original)
-        response = register(variant, "not-installed")
-        assert response.status_code == 400
-        assert response.text == "User already exists or invalid user"
     finally:
         for username in reversed(created):
             response = admin.request("DELETE", "/admin/delete-user", json={"username": username})

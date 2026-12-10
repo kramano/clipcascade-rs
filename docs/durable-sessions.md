@@ -38,6 +38,12 @@ actual SQL storage with auth-hash bytes, an integer above u64 and a long decimal
 Invalid MessagePack/envelopes/auth/CSRF data are invalid sessions and redirect
 normally; database errors remain errors and never select a cached principal.
 
+Migration 0003 adds [account activity](account-lifecycle-policy.md). Startup purge
+is opt-in and deletes users plus their grants in one transaction before registry
+loading. Recreating a name assigns a new ID; neither stale records nor old grants
+can bind to it. Credential admission commits last-login metadata and its grant
+atomically; restoring a cookie does not refresh last-login metadata.
+
 ## Authorization and linearization
 
 The cookie identifies a library HTTP record. Its axum-login user ID is a random

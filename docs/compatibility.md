@@ -33,6 +33,10 @@ checks pending-effect currentness. Auth serializes credential-version admission
 against revoke; the bounded writer coordinates effect validity with transport
 admission through a revision gate.
 
+[Account lifecycle](account-lifecycle-policy.md) adds atomic USER quotas, nullable
+activity and opt-in startup purge. Deleted-name reservations are intentionally
+replaced by safe immediate name reuse with fresh stable account IDs.
+
 [Account controls](account-session-controls.md) add explicit user/global logout,
 rename and enable/disable with shared scenarios and separate Java-defect regressions.
 [Generated P2S scenarios and replay](protocol-properties.md) now run alongside the

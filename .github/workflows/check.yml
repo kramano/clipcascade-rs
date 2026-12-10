@@ -53,6 +53,8 @@ jobs:
       - run: .venv/bin/python tools/run_rust.py --suite all
       - run: .venv/bin/python tools/run_rust.py --suite regressions
       - run: .venv/bin/python tools/check_http_lifecycle.py
+      - run: .venv/bin/python tools/run_account_lifecycle.py --server rust
+      - run: .venv/bin/python tools/run_account_lifecycle.py --server rust --suite regressions
       - run: .venv/bin/python tools/run_lockout.py --server rust
       - run: .venv/bin/python tools/run_lockout.py --server rust --suite regressions
       - run: .venv/bin/python tools/run_sessions.py --server rust
@@ -61,6 +63,7 @@ jobs:
       - run: python3 tools/check_state_mutations.py
       - run: python3 tools/check_extended_mutations.py
       - run: python3 tools/check_p2p_mutations.py
+      - run: python3 tools/check_account_policy_mutations.py
       - run: python3 tools/check_lockout_mutations.py
 
   java-new-profiles:
@@ -79,6 +82,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/python -m pip install -r requirements-test.txt
           .venv/bin/python tools/fetch_reference.py
+      - run: .venv/bin/python tools/run_account_lifecycle.py --server java
       - run: .venv/bin/python tools/run_lockout.py --server java
       - run: .venv/bin/python tools/run_sessions.py --server java
       - run: .venv/bin/python tools/run_sessions.py --server java --mode p2p
