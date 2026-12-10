@@ -1,167 +1,123 @@
 # Remaining Java feature port
 
-Planning baseline: 2026-12-09, Rust `ef8e1d0`, Java source
-`2f027d88b2a6b4f77d2b100840072df17343d3d8`. This is a backlog, not a statement
-that the listed functions or tests are implemented. The Java release JAR is
-pinned separately in [the manifest](../reference/java/manifest.json); each new
-profile must establish what that artifact actually does before using it as an oracle.
+Current-state audit: **2026-12-09**, Rust
+`c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. Java source remains
+`2f027d88b2a6b4f77d2b100840072df17343d3d8`; the release JAR is independently pinned
+in [the manifest](../reference/java/manifest.json). The original gap inventory at
+`ef8e1d0` is historical and available in Git history. The table below replaces it;
+completed stages are not instructions to implement the same work again.
 
-The objective is client-visible feature coverage of this Java revision, with
-independent Rust internals. Preserve the working P2S profile throughout. No change
-to the Java reference, dependency pins or production code is part of this plan.
+The objective is client-visible coverage with independent Rust internals. Java
+is evidence of observable behavior, not an unconditional correctness oracle:
+confirmed defects require explicit deviations and regressions. Plans below are
+not implemented features or authorization to start every stage. See the
+[audit](documentation-audit.md) for sources and conditions for the next refresh.
 
-## Inventory at the planning baseline
+## Current coverage and remaining backlog
 
-The inventory was checked against the [Java API](../reference/java/upstream/ClipCascade_Server/API.md),
-[HTTP controller](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/controller/ClipCascadeController.java),
-[configuration](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/ClipCascadeProperties.java)
-and the [Rust router](../server/src/http.rs), [config](../server/src/config.rs)
-and [account schema](../server/migrations/0001_users.sql).
+Checked against the [Rust router](../server/src/http.rs),
+[configuration](../server/src/config.rs), [package](../server/Cargo.toml),
+[completed-task review](completed-tasks-review.md), and the pinned
+[Java API](../reference/java/upstream/ClipCascade_Server/API.md) and
+[controller](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/controller/ClipCascadeController.java).
 Endpoint presence alone does not establish equivalent behavior.
 
-| Area | Current Rust coverage | Remaining work / stage |
+| Area / original stage | Implemented at the audited revision | Remaining work |
 | --- | --- | --- |
-| P2S transport | HTTP auth, STOMP, legacy/targeted JSON, CCB1, discovery and revocation implemented | Preserve coverage; broaden configuration boundaries in stage 8 |
-| Account mutations | Register/delete, password changes, enabled flag on registration | Enable/disable existing accounts, rename, explicit session revocation: stage 1 |
-| HTTP sessions | In memory; account data persists in SQLite | Opt-in durable sessions and restart recovery: stage 2 |
-| Login/account policy | Password verification, disabled-account denial, bounded hash concurrency | Brute-force tracking/lockouts, unlock, account cap, activity metadata and inactive-account purge: stage 3 |
-| Public signup | Absent | Signup form, CAPTCHA and registration flow: stage 4 |
-| P2P | Absent; `/server-mode` reports P2S and `/stun-url` is empty | Signaling, peer lifecycle, limits and liveness: stage 5 |
-| Admin read APIs | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time: stage 6 |
-| Browser application | Minimal login/logout/home pages | Useful home/admin UI and supporting metadata/help routes: stage 7 |
-| Operator options | SQLite, bind/origin/cookie/TTL and integer MiB settings | Byte-size override, deployment/logging controls, PostgreSQL and external broker profiles: stage 8 |
-| Client/deployment evidence | Recorded desktop P2S experiment and specific benchmarks | New-mode desktop/mobile and proxy checks: stage 9 |
+| P2S transport | HTTP auth, STOMP 1.0/1.1/1.2, legacy/targeted JSON, CCB1, discovery and revocation | Preserve coverage; broaden configuration/deployment boundaries (8) |
+| Shared generated harness (0) | Bounded Hypothesis wire/lifecycle cases, independent oracle and portable JSON replay | General rule-based state machine and malformed-wire fuzzing |
+| Account mutations (1) | Register/delete, own/admin password changes, explicit user/global logout, rename and enable/disable | No implementation remaining in the defined mutation slice; admin read/metadata APIs are stage 6 |
+| HTTP sessions (2) | Memory default; opt-in SQLite records/grants, durable revocation and clean/SIGKILL restart tests | Single-process SQLite slice complete; power-loss/storage guarantees are not established; PostgreSQL optional |
+| Login/account policy (3) | Password verification, disabled-account denial, bounded hashing, standalone verified lockout core | HTTP/trusted-IP enforcement and unlock route; account cap, activity metadata and inactive-account purge |
+| Public signup (4) | Absent | Signup/CAPTCHA/registration flow, disabled by default |
+| P2P (5) | Independent verified peer/routing/quota core; Java wire contract, generated/replay/heartbeat and limit runners | Rust WebSocket/auth adapter, live P2P mode, timer/writer integration and real-client transfer |
+| Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
+| Browser application (7) | Minimal login/logout/home pages | Operational home/admin UI, supporting metadata/help routes |
+| Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, tested TLS/proxy deployment, logging; optional PostgreSQL/external broker |
+| Client/deployment evidence (9) | Dated desktop P2S experiment and specific benchmarks | New-mode desktop/mobile, WebRTC transfer, proxy and wider load checks |
 
-## Implementation progress
+Memory is the default session mode. HTTP recovery creates fresh process-local
+login bindings; clients must reconnect WebSockets. Neither live WebSockets nor
+WebRTC channels are restored. Process crashes are not physical power-loss tests.
 
-The inventory above records the original gap analysis. Subsequent work:
+Rust's `/server-mode` still returns P2S and `/stun-url` an empty URL. There is no
+Rust `/p2psignaling` route or HTTP lockout enforcement at this revision. Java-only
+signaling results are not Rust network results. PostgreSQL and an external STOMP
+broker are optional deployment choices, not v1 blockers. A Java external-broker
+option does not establish multi-node application correctness: peers, revocation
+and account state require coordination of their own. Rust supports one process.
 
-| Stage | Implemented slice | Still remaining |
-| --- | --- | --- |
-| 0 | Bounded Hypothesis wire/lifecycle scenarios, per-example isolation, JSON corpus/replay | Broader rule-based state machine, additional profiles and malformed-wire fuzzing |
-| 1 | Three explicit logout routes, enable/disable and rename, shared tests and account regressions | No remaining implementation in this stage's defined scope |
-| 2 | Opt-in SQLite sessions, durable revocation, restart/crash recovery and shared Java/Rust checks | No remaining implementation in the single-process SQLite slice; PostgreSQL is optional |
-| 3 | Bounded synchronous lockout core with Verus, model and mutation checks | HTTP/trusted-IP integration, unlock routes and remaining account policy |
-| 5 | Independent synchronous peer/routing/quota core with Verus and proptest; Java wire contract and network runner | WebSocket/auth adapter, heartbeat scheduling and real-client P2P transfer |
+## Remaining delivery order
 
-See [account controls](account-session-controls.md), [P2P core](p2p-core.md) and
-[protocol properties](protocol-properties.md), [durable sessions](durable-sessions.md),
-[lockout core](lockout-core.md) and [P2P contract](p2p-wire-contract.md). The next
-integration slices are HTTP login policy and the P2P adapter. PostgreSQL and an
-external STOMP broker are optional deployment choices, not v1 blockers.
-
-Java has an external STOMP broker option. That does **not** establish a working
-multi-node application: live peers, revocation and account state need their own
-coordination. Clustering is outside this port backlog unless a separate requirement
-and supported reference behavior are established.
-
-## Delivery order
-
-Use small implementation tasks followed by review and integration. Stage 0 starts
-with stage 1 and grows with each feature; it is not a prerequisite to build every
-future test before doing useful work. Stage 5 can follow stage 2 if P2P becomes
-the priority, but requires its own admission and rate-limit tests. Stage 6 consumes
-the account metadata/tracker work from stage 3; stage 7 consumes the APIs.
+Preserve the working P2S/profile gates while integrating HTTP lockout and P2P
+adapters as separate slices. Stages 1 and 2 are complete in their defined scope.
+Stage 6 depends on account metadata/tracker work from stage 3; stage 7 consumes
+those APIs. Original stage numbers are retained for existing references.
 
 ### 0. Extend the shared test harness as features arrive
 
-Keep `p2s-memory-sessions` as the existing baseline. Introduce explicitly configured
-profiles for durable sessions, signup, P2P and external broker as those stages land.
-Both runners must map a profile to actual configuration and record it in reports;
-today they force P2S, memory sessions, disabled signup and an internal broker.
-Unknown profiles fail. A selected profile with missing behavior fails rather than
-skipping tests. A deliberate selection of a smaller suite is reported as such.
+The current [runner/profile table](testing-strategy.md#runners-and-profiles)
+distinguishes three launch paths: `run_rust.py`/`run_reference.py` retain the
+`p2s-memory-sessions` default; `run_sessions.py` configures restartable Rust/Java
+durable sessions; `run_reference_p2p.py` configures Java P2P or checks an already
+configured external endpoint. A profile label alone does not configure a server.
+Signup and external-broker profiles remain future work. Unknown profiles fail.
 
-Add Hypothesis to Python/pytest for generated protocol actions, in addition to
-the existing Rust proptest models. Start with login/revoke sequences in stage 1,
-then add restart, account policy and P2P peer sequences. Introduce a versioned,
-sanitized JSON scenario/replay format and retain minimized failures as regression
-fixtures. Reset accounts/connections or disposable servers for every generated
-example and shrink attempt. A seed alone does not reproduce network scheduling.
+Bounded Hypothesis wire/lifecycle scenarios, per-example isolation and versioned
+sanitized JSON replay already exist; see [protocol properties](protocol-properties.md).
+Extend them to a broader independent state machine and malformed-wire inputs.
+Keep the same assertions for both languages, explicit known-defect regressions,
+no server/database imports, isolated accounts/transports per example and shrink,
+and bounded deadlines. A seed or action replay does not reproduce OS scheduling.
 
-The same scenario and independent assertions run against both languages; only
-process setup differs. Tests never read the server database or import server code.
-A runner can expose a restart operation while preserving its disposable data
-directory and endpoint. Time-based network tests use short configured durations
-and bounded deadlines; pure policy tests receive explicit time values.
+### 1. Account and session mutations — completed scope
 
-### 1. Complete account and session mutations
+The three explicit logout routes, enable/disable and rename are implemented with
+permission/CSRF checks, stable account IDs and serialized revocation; see
+[account controls](account-session-controls.md). `POST /logout` revokes one login;
+`DELETE /logout-session` revokes all logins of the caller; admin user logout
+revokes all logins of the named account; global logout includes the administrator.
+There is no arbitrary individual-session selector in this API. Username changes
+also affect official-client encryption-key derivation.
 
-Split into two tasks:
+Preserve these checks in later adapters; do not reopen this completed stage as
+missing account administration. Read APIs, policy metadata and UI remain separate.
 
-1. `DELETE /logout-session`, `/admin/logout-user-session`,
-   `/admin/logout-all-sessions`, using the existing Core revocation paths.
-2. `PUT /admin/toggle-user-status` and `/admin/update-username`, including durable
-   updates, credential-version changes and serialized admission/revocation.
+### 2. Durable sessions — completed single-process SQLite scope
 
-Despite its name, `/admin/logout-user-session` revokes **all sessions of the named
-user**. `/logout-session` revokes all logins of the caller. Global logout also
-revokes the administrator. A single arbitrary-session selection API is not present
-in this reference and must not be invented as a compatibility requirement.
+[tower-sessions-sqlx-store 0.16.0 is integrated](durable-sessions.md), with JSON
+record adaptation, versioned durable grants, expiry/cleanup and fresh Core bindings
+after restart. Revocation is recorded before acknowledgement. Tests cover stale
+saves, clean/SIGKILL restarts, mutation/recovery, invalid records and persistence
+disable/re-enable. Memory startup clears saved sessions, preventing revival when
+persistence is enabled again. Java's shared crash profile explicitly uses H2
+`WRITE_DELAY=0`; it does not validate Java's delayed-flush defaults.
 
-Acceptance: anonymous/USER/ADMIN permissions, CSRF, reference response shapes,
-unknown users, empty/invalid inputs, duplicate/case-sensitive names, self/admin
-operations, repeated requests and disabled-account login. Existing cookies and
-open or pre-CONNECT sockets lose access after revocation; unrelated users survive
-user-scoped operations. Exercise concurrent old-password verification, queued
-delivery, rename and disable. Failed database changes must not partially rename
-an account or leave an acknowledged mutation without revocation.
+Keep the existing grants/admission boundary when adding P2P. Java serialized
+sessions, PostgreSQL, multi-process revocation and physical power-loss durability
+are not included in this completed scope.
 
-Use stable internal account IDs rather than routing by a mutable display name.
-Document that a username change affects official-client encryption-key derivation.
-Keep existing stronger username validation and document any newly confirmed Java
-defect instead of reproducing it.
+### 3. Integrate login policy and complete account lifecycle
 
-### 2. Durable sessions and restart recovery
+The [lockout core](lockout-core.md) and [mutation checks](lockout-core-mutations.md)
+already cover explicit time, bounded storage, threshold/deadline arithmetic and
+stale-success tickets. HTTP does not call it yet. Bounded password hashing is not
+login-attempt enforcement.
 
-Source: [Java session configuration](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/SessionPersistenceConfiguration.java)
-and [session service](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/service/SessionService.java).
+Next: apply this policy before expensive verification and serialize successful
+admission with account/session changes; define trusted client-IP extraction,
+cleanup scheduling and `PUT /admin/unlock-user`. Preserve the documented Java
+policy corrections, including bounded retention, unknown-name tracking and stale
+success protection. Do not trust arbitrary forwarded headers as an IP authority.
+Add controlled integration checks for concurrent attempts, unlock/revoke/cleanup,
+capacity pressure, disabled/deleted/renamed accounts and proxy spoofing.
 
-Keep memory storage as the default; add an opt-in SQL session store. Evaluate the
-existing planned `tower-sessions-sqlx-store` candidate against the pinned session
-and SQLx dependencies before choosing a version. Use a library for storage/expiry;
-the application still owns authorization and Core binding.
-
-Do not merely replace Moka with SQL. A persisted cookie must be revalidated against
-current account state/version and obtain a fresh process-local Core login binding
-after restart. Old Core identifiers/events must never be interpreted in a new
-process as authorization. Decide and test how user/global logout is durably recorded
-before acknowledging it, including races with session saves and abrupt termination.
-
-Acceptance: reuse the same cookie across a clean restart; reconnect WebSockets;
-expiry survives restart; logout, password/status/name changes and deletion remain
-revoked after restart. Test a crash after durable mutation, concurrent saves, cleanup
-of expired sessions, corrupted/missing records, and database unavailability.
-Memory mode still loses sessions on restart. Disabling persistence must prevent
-old saved sessions from returning when it is enabled again, as in Java. Preserve
-cookie/CSRF behavior without promising reuse of Java's serialized sessions.
-
-### 3. Brute-force protection and account lifecycle
-
-Sources: [brute-force service](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/service/BruteForceProtectionService.java),
-[account facade](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/service/FacadeUserService.java)
-and [user metadata](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/service/UserInfoService.java).
-
-Separate tasks: login-attempt policy and `PUT /admin/unlock-user`; then account
-metadata, maximum regular-user count and opt-in inactive-account purge at startup.
-Track the reference's per-username/per-IP attempts, unique-IP threshold, increasing
-lock durations, successful-login reset behavior and scheduled cleanup. Bounded
-password hashing already exists but is not a substitute for these policies.
-
-Use a pure policy with explicit time and independent proptest/Hypothesis models.
-Library rate-limit primitives are candidates, not assumed matches for Java's
-account/IP policy. Check counters/duration overflow, exact threshold boundaries,
-simultaneous attempts, cleanup/unlock races and bounded tracker growth. Use trusted
-proxy configuration for client IPs: Java's IP resolver reads caller-supplied headers;
-do not silently inherit that trust boundary. Record the chosen deviation and test
-that arbitrary forwarded headers cannot bypass lockouts.
-
-Acceptance includes metadata updates on signup/login/password change, null/optional
-record fields, concurrent registration at the account cap, admin exclusion from
-the cap/purge, disabled purge by default, and explicit timestamp cutoff cases.
-Inspect the actual startup purge path before freezing its contract. Deleted-name
-reservations/tombstones and restart cleanup need an explicit decision; do not
-recreate a known reference defect simply to match it.
+Separate remaining work: account activity metadata, maximum regular-user count
+and opt-in inactive-account purge at startup. Inspect the Java facade/metadata
+and actual purge path before freezing that contract. Test optional fields,
+concurrent registration at the cap, admin exclusion, disabled purge by default,
+explicit timestamp cutoffs and deleted-name reservation/restart behavior. Do not
+recreate a confirmed reference defect to claim parity.
 
 ### 4. Optional signup and CAPTCHA
 
@@ -187,31 +143,25 @@ Rust component tests additionally establish correct-answer consumption and races
 Sources: [handler](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/P2PWebSocketHandler.java)
 and [endpoint configuration](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/P2PWebSocketConfig.java).
 
-Split into: pure peer-state/routing core; authenticated WebSocket adapter; liveness
-and quotas; real-client interoperability. Reuse Axum/Tokio, session admission,
-revocation and bounded writers. No server-side WebRTC media/data-channel stack is
-needed: clients exchange clipboard data directly.
+The [synchronous core](p2p-core.md) and [Java wire contract](p2p-wire-contract.md)
+are complete preparation. Remaining implementation: authenticated `/p2psignaling`,
+selectable mode/STUN responses, fresh UUIDs, ordered ASSIGNED_ID/PEER_LIST execution,
+faithful text/binary conversion, quotas/token bucket, heartbeat/pong timers,
+close-code mapping and bounded writers. Reuse Axum/Tokio and authoritative
+session admission/revocation; no server-side WebRTC stack is needed.
 
-Implement a selectable P2P mode, `/p2psignaling`, `/server-mode` and `/stun-url`.
-Match fresh peer IDs, ASSIGNED_ID before PEER_LIST, same-user full peer snapshots
-including self, join/leave/reconnect behavior, and routing of OFFER/ANSWER/
-ICE_CANDIDATE. Cover unknown targets/types, malformed JSON, text and reference
-binary-as-UTF-8 behavior, per-peer ordering and backpressure. Java forwards the
-claimed `fromPeerId` unchanged: explicitly settle spoofed-sender handling against
-the identity invariant and clients, then document/test any intentional deviation.
+The sender-field decision is already settled: `fromPeerId` is untrusted payload
+preserved unchanged; routing uses the authenticated socket and target. Do not
+reinterpret it as authenticated identity. Java's per-user-zero-cap and upgrade/
+revoke defects have strict regressions; the Rust adapter must pass them, not just
+the passing Java subset. Check malformed JSON, unknown/foreign/stale targets,
+concurrent limits, overflow/backpressure, expiry and pending-upgrade revocation.
 
-Add ping/pong liveness (Java: 40-second ping, 120-second stale-pong threshold),
-global/per-user connection limits, and the optional per-connection token bucket.
-Prove/test count and token boundaries without sleeps in the pure core; verify
-timer, close-code and silent-drop behavior separately over the network. Revoke
-signaling sockets on logout/account changes. This cannot remotely revoke an already
-established WebRTC channel; that is a client responsibility.
-
-Acceptance: two peers connect and negotiate, a third joins/leaves, foreign users
-cannot route to or discover each other, stale events cannot affect replacement
-peers, revoked senders cannot obtain new delivery admission, and limits remain
-correct under concurrent connects. A signaling pass is not a WebRTC transfer pass;
-stage 9 must exercise actual client data channels.
+Java's ping interval is 40 seconds; stale pong means strictly more than 120
+seconds, checked on a scheduler tick. The core proofs do not prove timer execution
+or close delivery. Logout can revoke signaling, but cannot remotely revoke an
+already established client WebRTC channel. A signaling pass is not a transfer
+pass: stage 9 must exercise actual client data channels separately.
 
 ### 6. Admin read APIs and operational metadata
 
@@ -305,29 +255,15 @@ compatibility results; never silently xfail or skip an incompatibility.
 
 ## Verus scope
 
-Start from the existing verified Core, not a replacement model. Stage 1 should
-reuse established revocation proofs; extend contracts only for genuinely new
-transitions. Candidate new proof targets are:
+Use the existing production bodies and independent contracts. The P2S selector,
+state transitions and extended routing, P2P peer/routing/quota core and bounded
+lockout policy have proofs and mutation evidence; see [verification](verification.md).
+Do not describe these completed synchronous proofs as future candidates, or as
+proofs of an adapter that does not yet exist.
 
-| Area | Property to establish in actual executable bodies |
-| --- | --- |
-| Account/session admission | Stale credential generations cannot authorize a new live binding; affected-user revocation preserves foreign users |
-| P2P peer state and routing | Unique live identities, complete same-user snapshots/recipient selection, no foreign delivery, stale-event isolation |
-| Connection quotas/token bucket | Counters stay within configured bounds, refill/consume arithmetic cannot overflow, rejected admission leaves valid state |
-| Lockout policy | Explicit time/counter invariants and safe timeout arithmetic, if implemented as a small synchronous policy |
-
-For each selected property, write an independent contract, check the production
-body, and require a meaningful negative mutation plus runtime witness. Storage
-crash consistency, session middleware, CAPTCHA rendering, timers, WebRTC and
-asynchronous transport require integration tests; a Verus result does not prove them.
-
-## Original first implementation task (completed within stage 1)
-
-Implement only stage 1's three explicit logout routes, with shared Java/Rust
-permission/CSRF/response/revocation tests and a first small generated sequence of
-multiple logins, user-scoped logout and global logout. Confirm HTTP denial and
-WebSocket closure/admission behavior, including the caller's session, unrelated
-users, repeated requests and logout followed by a fresh valid login. Preserve
-ordinary `POST /logout` as current-login-only. Review before extending to rename,
-disable or durable session recovery. This is a concrete next slice; the rest of
-this document does not authorize starting every implementation at once.
+Remaining integration obligations include authoritative account/version binding,
+serialized auth/revoke, stale-event isolation, currentness at transport admission,
+and correct effect execution. Extend body proofs only for new synchronous rules;
+require an independent model and meaningful negative mutations for new properties.
+Storage/crash consistency, HTTP middleware, codecs, timers, writers, CAPTCHA,
+cryptography and WebRTC still need their own tests and evidence.

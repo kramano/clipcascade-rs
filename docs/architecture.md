@@ -1,6 +1,8 @@
 # Rust server architecture and stack
 
-The direction was agreed on 2026-11-25; HTTP integration followed on December 5.
+Current implementation audited at `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`
+(2026-12-09); [audit sources](documentation-audit.md). The direction was agreed
+on 2026-11-25; HTTP integration followed on December 5.
 The synchronous core, HTTP authentication and P2S WebSocket adapters are now
 implemented. See [HTTP/auth](http-auth.md), [legacy wire contract](legacy-websocket.md)
 and [P2S extensions](p2s-extensions.md) for exact scope.
@@ -21,6 +23,22 @@ The default profile is `p2s-memory-sessions`: HTTP, legacy/targeted JSON,
 capabilities, recipient updates and CCB1. Capability declaration, subscription
 readiness and permission to receive are distinct conditions.
 
+## Cryptography and transport
+
+The pinned desktop client derives a 256-bit key with PBKDF2-HMAC-SHA256 and uses
+AES-GCM for clipboard encryption; see its
+[cipher manager](../reference/java/upstream/ClipCascade_Desktop/src/utils/cipher_manager.py).
+The username participates in key derivation, so account rename requires client
+reconfiguration. The login SHA3-512 digest is a separate wire credential; Rust
+hashes it with salted Argon2id for storage. The server relays opaque clipboard
+content and does not implement client encryption or hold its derived key.
+
+`main.rs` binds a TCP listener and serves plain HTTP/WebSocket. There is no native
+TLS listener. The Secure cookie option changes only a cookie attribute; HTTPS/wss
+requires TLS termination outside this process. Reverse-proxy/TLS interoperability
+has not been established by the loopback HTTP tests. Verus proves neither
+cryptographic primitives nor this transport stack.
+
 ## Library choices
 
 | Area | Choice/direction | Application responsibility |
@@ -40,7 +58,10 @@ tower-sessions 0.15.0, SQLx 0.9.1, Argon2 0.6.0 and CSRF 0.1.4. In-memory sessio
 use tower-sessions-moka-store 0.16.0 and library expiry. Opt-in durable sessions
 use tower-sessions-sqlx-store 0.16.0 with the same HTTP policy; see
 [durability and restart recovery](durable-sessions.md). `Cargo.lock` pins the full
-graph. The process and crate are single-instance; PostgreSQL, external brokers,
+graph. `server/Cargo.toml` defines no package `[features]` or alternate database/
+broker modes. SQLx enables SQLite, migrations, macros and the Tokio runtime;
+Axum enables WebSockets. Both session stores are built in; the environment chooses
+the store at startup. The process and crate are single-instance; PostgreSQL, external brokers,
 multiple nodes, tracing and tokio-util are not claimed
 as implemented merely because they appear in this direction table.
 

@@ -3,6 +3,9 @@
 See [architecture](architecture.md) for stack decisions and [testing strategy](testing-strategy.md)
 for test development. Module boundaries do not imply hand-written replacements
 for standard infrastructure: sessions, authentication, transport and storage use libraries.
+Current-state revision: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`;
+see [the audit](documentation-audit.md). Paths in the component table are relative
+to `server/`.
 
 The Cargo workspace contains one package, `clipcascade-rs`, in `server/`.
 `Cargo.lock` is committed as an application lockfile. Registry publication is
@@ -41,7 +44,10 @@ as verification. Recipient-update admission checks revision, subscription instal
 Core token and authorization deadlines of all listed peers.
 
 Unit tests live beside implementation modules; internal integration/property models
-are in `server/tests/`. HTTP/auth tests exercise real SQLite/backend/middleware
+are in `server/tests/`. Included binary test modules also live in `server/src/`
+(`account_session_tests`, `durable_session_tests`, `durable_http_tests` and delivery
+test modules); the workflow formats the out-of-line modules explicitly. HTTP/auth
+tests exercise real SQLite/backend/middleware
 composition. Do not add empty modules or placeholder tests ahead of implementation.
 
 `tests/contract/` specifies observable behavior using the independent client in
@@ -57,7 +63,13 @@ handling. HTTP selection does not execute WebSocket cases. The same tests also
 accept an external disposable-server URL.
 
 Additional `properties`, `replay` and `baseline` selections and `--replay FILE`
-are described in [protocol properties](protocol-properties.md). `all` includes
+are described in [protocol properties](protocol-properties.md). Both default to
+HTTP and always launch the memory/P2S profile. `tools/run_sessions.py` separately
+launches Rust/Java durable-session restart scenarios in `tests/sessions/`;
+`tools/run_reference_p2p.py` launches Java signaling scenarios in `tests/p2p/` or
+checks an already configured endpoint. These directories are outside default
+pytest discovery and P2S network `all`; see [runner selection](testing-strategy.md#runners-and-profiles).
+`all` includes
 the generated tests and corpus; Java fails a known CRLF partition property.
 
 `verify_verus.py` installs pinned tools under ignored `target/verus/` and verifies

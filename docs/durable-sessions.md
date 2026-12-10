@@ -1,8 +1,10 @@
 # Durable HTTP sessions and restart recovery
 
-Stage 2 implementation, based on `0bf1503e801264490c90752c806a11d1f704218f`.
-This document describes this branch; the shared backlog and workflow are not
-changed by this independently integrated slice.
+Stage 2 implementation was based on `0bf1503e801264490c90752c806a11d1f704218f`
+and delivered in `e70b84b5c2a1de08bae3033865fae0000e4011fc`. It is integrated at
+the audited revision `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`; see the
+[completed-task review](completed-tasks-review.md) for subsequent test corrections
+and integrated results. Counts below retain their original branch provenance.
 
 ## Configuration and storage
 
@@ -150,27 +152,28 @@ revocation, socket ownership and transport admission proofs apply to the same
 functions. SQL, serialization, request cancellation and asynchronous durability
 are tested here; they are not claimed as Verus proofs.
 
-## Integration requirements
+## Integrated boundary and future P2P obligations
 
-Integrate this branch's migration, dependency/lockfile changes, auth/session
-modules, startup/config/router hooks and tests together. Keep 0001 unchanged and
-do not edit the pinned Java source/JAR. The only common test-fixture change adds
-the explicit durable profile choice; existing runners keep their memory defaults.
-The restart runner/tests are separate files. No shared README, backlog, workflow,
-P2P runner or lockout implementation is changed. macos-15 and explicit fetch fixes
-are preserved. A CI integration can invoke the commands above after the existing
-Python setup; the Java invocation must resolve the manifest-verified artifact.
+Migration 0002, storage dependencies, auth/session modules, config/router hooks
+and tests are integrated together. Migration 0001 and the Java pins are unchanged.
+The [workflow](../.github/workflows/check.yml) invokes the separate Rust and Java
+session runners; their base P2S runners still default to memory sessions.
+
+HTTP session recovery does not restore an open WebSocket, a queued delivery or a
+client WebRTC channel. The shared tests explicitly reconnect P2S with the recovered
+cookie. P2P reconnection/expiry/revocation needs evidence after its adapter lands.
 
 For a future P2P adapter, the current AuthSession yields a current User and
 process-local login binding. It must reserve/open via the same owner before
 upgrade, and run connection/delivery admission and revocation in that owner.
 Never persist or accept a login index from a client, or transfer one between
 Backend instances. Add P2P effect execution to the existing revoke boundary;
-this branch deliberately does not implement the P2P network adapter.
+the audited revision does not implement the P2P network adapter.
 
-## Fresh validation
+## Historical branch validation
 
-These commands were executed on this branch; the base revision's CI is not reused.
+These commands were executed during the stage-2 branch work, not rerun by the
+documentation audit. The base revision's CI was not reused.
 
 Validation on 2026-12-09 (macOS aarch64, Rust 1.100.0):
 

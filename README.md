@@ -8,11 +8,16 @@ synchronous routing core checked by [Verus](https://github.com/verus-lang/verus)
 **Experimental, single-process P2S server.** Implemented: HTTP authentication and
 CSRF, account administration, WebSocket/STOMP 1.0/1.1/1.2, legacy and targeted
 JSON, CCB1 binary relay, capabilities, recipient discovery and session revocation.
-Opt-in durable sessions survive restarts with persisted revocation.
+Opt-in SQLite HTTP sessions support restart recovery with persisted revocation;
+clients must reconnect sockets. Process-crash tests do not establish power-loss durability.
 Remaining Java features include P2P signaling, login lockout integration, signup/CAPTCHA,
-full account administration, the browser UI and optional deployment profiles.
+admin read/metadata APIs, the full browser UI and optional deployment profiles.
 Rust currently supports one application process. This is not an official
 ClipCascade release. The library API is internal and unstable.
+
+Current-state audit: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef` (2026-12-09);
+see [sources, corrections and follow-up conditions](docs/documentation-audit.md).
+Later implementation work is outside this snapshot.
 
 The [remaining Java feature plan](docs/remaining-java-port.md) lists the missing
 functions and their acceptance criteria. Multi-node support is a separate Rust
@@ -54,6 +59,14 @@ Set `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED=true` for
 [SQLite session persistence](docs/durable-sessions.md); run one process per database.
 See the [crate README](server/README.md) for environment variables and
 [HTTP/auth](docs/http-auth.md) for endpoint, expiry and revocation semantics.
+The binary reads environment variables; it has no CLI option parser or `--help`
+mode. It serves plain HTTP/WebSocket: HTTPS requires a separate TLS terminator.
+`CLIPCASCADE_COOKIE_SECURE=true` sets the cookie flag; it does not enable TLS.
+
+Clipboard AES-GCM encryption and PBKDF2 key derivation happen on the clients.
+Authentication separately sends a SHA3-512 wire credential, which Rust stores
+as a salted Argon2id hash. Opaque relay checks do not prove client encryption;
+see [the security boundary](docs/architecture.md#cryptography-and-transport).
 
 ## What has been checked
 
@@ -70,7 +83,7 @@ See the [crate README](server/README.md) for environment variables and
 - [Java/Rust measurements](docs/performance.md) and [routing A/B measurements](docs/routing-performance.md)
   record specific commits and workloads. They are not a universal language comparison.
 
-Latest integration review: [completed tasks](docs/completed-tasks-review.md).
+Recorded integration review: [completed tasks](docs/completed-tasks-review.md).
 Earlier implementation/review evidence: [P2S review](docs/p2s-review.md) and
 [user-routing review](docs/user-routing-review.md). Historical reports keep their
 original counts, commits and artifact identifiers; they are not fresh runs of
@@ -86,9 +99,10 @@ copied or hidden with weaker assertions. See [compatibility](docs/compatibility.
 | Path | Purpose |
 | --- | --- |
 | `server/` | Rust package, binary, core library, migrations and embedded assets |
-| `server/src/{recipients,routing,state}.rs` | Executable core and adjacent Verus specifications |
+| `server/src/{recipients,routing,state,p2p,lockout}.rs` | Synchronous production core and adjacent Verus specifications; P2P/lockout adapters remain pending |
 | `server/tests/` | Independent runtime/property models of the core |
 | `tests/contract/` | Shared HTTP, legacy STOMP and extended P2S network contract |
+| `tests/sessions/`, `tests/p2p/` | Separate restart/session and Java P2P network profiles |
 | `tests/regressions/` | Correct-behavior checks exposing confirmed Java defects |
 | `tests/support/`, `tests/harness/` | Independent client, fixtures and runner self-tests |
 | `reference/java/` | Pinned manifest, unchanged upstream submodule and ignored JAR cache |
@@ -120,7 +134,12 @@ node tools/check_login_asset.cjs
 .venv/bin/python tools/check_http_lifecycle.py
 ```
 
-`--suite http|legacy|extended` selects a subset; `--http-only` aliases `--suite http`.
+`run_rust.py` and `run_reference.py` default to `--suite http`; `--http-only`
+aliases it. Other selections are `legacy`, `extended`, `all`, `regressions`,
+`properties`, `replay` and `baseline`; `--replay FILE` selects a portable corpus.
+The Rust-only `--interactive` mode keeps a disposable P2S server until Enter.
+These two runners always configure memory/P2S; they have no `--profile` switch.
+The separate runners below configure durable sessions and Java P2P.
 The Rust runner builds the workspace, creates a private temporary password file
 and SQLite database, waits for `/health`, runs the selected tests and checks clean
 shutdown. Reports are kept in new `reports/rust-*` directories; credentials are
@@ -142,6 +161,24 @@ that no arbitrarily late delivery can occur. Hypothesis generates bounded wire
 inputs and lifecycle scenarios with [portable JSON replay](docs/protocol-properties.md).
 A general protocol state machine, malformed-wire fuzzing and cargo-fuzz remain
 future work.
+
+## Separate session and P2P profiles
+
+After the Python/reference prerequisites below:
+
+```sh
+.venv/bin/python tools/run_sessions.py --server rust
+.venv/bin/python tools/run_sessions.py --server java
+.venv/bin/python tools/run_reference_p2p.py --suite all
+```
+
+The session runner owns restartable disposable processes; Java uses H2
+`WRITE_DELAY=0` explicitly. The P2P runner starts Java, not Rust. Its `all`
+selection includes fixed/generated/replay/heartbeat tests; capacity, rate and
+known-defect race/regression selections are separate. Neither runner is included
+in the P2S runner’s `all` network selection. See the
+[profile and CLI table](docs/testing-strategy.md#runners-and-profiles),
+[durable sessions](docs/durable-sessions.md) and [P2P contract](docs/p2p-wire-contract.md).
 
 ## Java reference
 
@@ -170,7 +207,7 @@ The fetcher verifies existing files and installs downloads only after checksum
 verification. The runner rechecks the checksum, uses a temporary database and
 loopback port, and records JUnit, server logs and reference identity under
 `reports/java-*`. `--jar PATH` accepts another location for the same pinned JAR.
-The profile is P2S with the built-in broker, in-memory sessions, a 1 MiB limit
+`run_reference.py` uses P2S with the built-in broker, in-memory sessions, a 1 MiB limit
 and signup disabled. `--suite regressions` intentionally exposes reference defects
 and is a separate failing suite on Java.
 
@@ -183,6 +220,7 @@ python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
 python3 tools/check_p2p_mutations.py
+python3 tools/check_lockout_mutations.py
 ```
 
 Installation downloads the pinned official Verus archive, checks its SHA-256 and
