@@ -77,7 +77,7 @@ def execute(scenario, admin, base_url, artifact_dir):
                     sender = clients[source]
                     target_id = stale.get(target) if op == "stale" else clients[target].id if target in clients else None
                     value = {"type": "UNKNOWN" if op == "unknown" else "OFFER", "toPeerId": target_id,
-                             "fromPeerId": "symbolic-untrusted", "data": {"step": index}}
+                             "fromPeerId": sender.id, "data": {"step": index}}
                     wire = sender.send(value)
                     eligible = op == "route" and target in clients and source // 2 == target // 2
                     if eligible:

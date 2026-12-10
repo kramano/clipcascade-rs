@@ -186,19 +186,22 @@ pub(crate) enum Authorization {
 }
 
 #[derive(Clone)]
-struct Budget {
+pub(crate) struct Budget {
     messages: Arc<Semaphore>,
     bytes: Arc<Semaphore>,
 }
 
 impl Budget {
-    fn new(messages: usize, bytes: usize) -> Self {
+    pub(crate) fn new(messages: usize, bytes: usize) -> Self {
         Self {
             messages: Arc::new(Semaphore::new(messages)),
             bytes: Arc::new(Semaphore::new(bytes)),
         }
     }
-    fn reserve(&self, bytes: u32) -> Option<[OwnedSemaphorePermit; 2]> {
+    pub(crate) fn in_use(&self) -> bool {
+        Arc::strong_count(&self.messages) > 1 || Arc::strong_count(&self.bytes) > 1
+    }
+    pub(crate) fn reserve(&self, bytes: u32) -> Option<[OwnedSemaphorePermit; 2]> {
         Some([
             self.messages.clone().try_acquire_owned().ok()?,
             self.bytes.clone().try_acquire_many_owned(bytes).ok()?,

@@ -18,9 +18,10 @@ from runner_support import stop_server
 
 
 class RestartServer:
-    def __init__(self, kind, executable, reports, *, persistent=True, ttl=3600, java_write_delay_ms=0):
+    def __init__(self, kind, executable, reports, *, persistent=True, ttl=3600, java_write_delay_ms=0, p2p=False):
         if kind not in ("rust", "java"):
             raise ValueError(f"Unsupported server: {kind}")
+        self.p2p = p2p
         self.java_write_delay_ms = java_write_delay_ms
         self.kind = kind
         self.executable = executable
@@ -76,6 +77,11 @@ class RestartServer:
                        CC_SERVER_DB_URL="jdbc:h2:file:./database/clipcascade;CIPHER=AES;MODE=PostgreSQL;"
                                         f"WRITE_DELAY={self.java_write_delay_ms}")
             command = ["java", "-jar", str(self.executable), "--server.address=127.0.0.1"]
+        if self.p2p:
+            from tests.support.p2p_fixtures import STUN, ORIGIN
+            prefix = "CLIPCASCADE_" if self.kind == "rust" else "CC_"
+            env.update({prefix + "P2P_ENABLED": "true", prefix + "P2P_STUN_URL": STUN,
+                        prefix + "ALLOWED_ORIGINS": ORIGIN})
         generation = len([event for event in self.events if event["action"] == "start"])
         self.log = (self.reports / f"server-{generation}.log").open("w")
         try:
@@ -86,7 +92,7 @@ class RestartServer:
             self.log = None
             raise
         self.events.append({"action": "start", "generation": generation,
-                            "profile": "p2s-durable-sessions" if self.persistent else "p2s-memory-sessions",
+                            "profile": ("p2p" if self.p2p else "p2s") + ("-durable-sessions" if self.persistent else "-memory-sessions"),
                             "ttl_seconds": self.ttl,
                             "storage_settings": {"sqlite_synchronous": "FULL"} if self.kind == "rust"
                                 else {"h2_write_delay_ms": self.java_write_delay_ms}})

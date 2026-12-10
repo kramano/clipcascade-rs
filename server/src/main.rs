@@ -6,6 +6,7 @@ mod http;
 #[cfg(test)]
 mod http_tests;
 mod legacy;
+mod p2p_network;
 mod sessions;
 mod stomp;
 mod websocket;
@@ -52,10 +53,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!(
         "ClipCascade HTTP listening on {} ({})",
         listener.local_addr()?,
-        if config.session_persistence {
-            "p2s-durable-sessions"
-        } else {
-            "p2s-memory-sessions"
+        match (config.p2p.enabled, config.session_persistence) {
+            (true, true) => "p2p-durable-sessions",
+            (true, false) => "p2p-memory-sessions",
+            (false, true) => "p2s-durable-sessions",
+            (false, false) => "p2s-memory-sessions",
         }
     );
     let server = axum::serve(listener, app)

@@ -12,6 +12,7 @@ pub struct Config {
     pub session_ttl: Duration,
     pub max_message_size_mib: u32,
     pub allowed_origins: String,
+    pub p2p: crate::p2p_network::Settings,
 }
 
 impl Config {
@@ -45,6 +46,7 @@ impl Config {
             session_ttl: Duration::from_secs(ttl),
             max_message_size_mib,
             allowed_origins: value("CLIPCASCADE_ALLOWED_ORIGINS", "*")?,
+            p2p: crate::p2p_network::Settings::from_env()?,
         })
     }
 
@@ -83,7 +85,7 @@ impl Config {
     }
 }
 
-fn value(key: &str, default: &str) -> Result<String, String> {
+pub(crate) fn value(key: &str, default: &str) -> Result<String, String> {
     match env::var(key) {
         Ok(value) => Ok(value),
         Err(env::VarError::NotPresent) => Ok(default.into()),

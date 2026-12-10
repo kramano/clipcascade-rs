@@ -43,8 +43,14 @@ class Peer:
         frame = self.ws.recv_frame()  # NOT recv_data_frame: that method auto-pongs.
         if frame.opcode == websocket.ABNF.OPCODE_CLOSE:
             code = struct.unpack("!H", frame.data[:2])[0] if len(frame.data) >= 2 else None
-            self.ws.send_close(code or 1000)
-            self.ws.shutdown()
+            try:
+                self.ws.send_close(code or 1000)
+            except (BrokenPipeError, ConnectionResetError, websocket.WebSocketConnectionClosedException):
+                # The peer's close frame is already evidence. Failure to reply
+                # after TCP shutdown must not discard its observed close code.
+                pass
+            finally:
+                self.ws.shutdown()
             raise PeerClosed(code)
         return frame
 
@@ -120,7 +126,7 @@ def joined(connect, http, existing=()):
 
 
 def signal(sender, target, *, kind="OFFER", payload=None):
-    value = {"type": kind, "toPeerId": target.id, "fromPeerId": {"untrusted": True},
+    value = {"type": kind, "toPeerId": target.id, "fromPeerId": sender.id,
              "opaque": payload if payload is not None else [None, "é☃\u0000", {"n": 7}]}
     wire = sender.send(value)
     assert target.text() == wire, "Signaling payload bytes must be preserved"

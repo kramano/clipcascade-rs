@@ -32,6 +32,7 @@ fn config() -> Config {
         session_persistence: false,
         session_ttl: Duration::from_secs(3600),
         max_message_size_mib: 1,
+        p2p: Default::default(),
         allowed_origins: "*".into(),
     }
 }

@@ -70,6 +70,7 @@ jobs:
           .venv/bin/python -m pip install -r requirements-test.txt
           .venv/bin/python tools/fetch_reference.py
       - run: .venv/bin/python tools/run_sessions.py --server java
+      - run: .venv/bin/python tools/run_sessions.py --server java --mode p2p
       - run: .venv/bin/python tools/run_reference_p2p.py --suite all
       - name: Check P2P capacity and rate boundaries
         run: |
@@ -80,3 +81,31 @@ jobs:
           for rate in -1 0 1; do
             .venv/bin/python tools/run_reference_p2p.py --suite rate --rate "$rate"
           done
+
+  rust-p2p:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Rust and test dependencies
+        run: |
+          rustup show
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.txt
+      - run: .venv/bin/python tools/run_rust_p2p.py --suite all
+      - run: .venv/bin/python tools/run_rust_p2p.py --suite races
+      - run: .venv/bin/python tools/run_rust_p2p.py --suite spoofing
+      - run: .venv/bin/python tools/run_rust_p2p.py --suite regressions --user-cap 0
+      - name: Check P2P capacity and rate boundaries
+        run: |
+          for caps in '0 -1' '1 -1' '2 -1' '-1 1' '-1 2' '2 1'; do
+            read -r global_cap user_cap <<< "$caps"
+            .venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap "$global_cap" --user-cap "$user_cap"
+          done
+          for rate in -1 0 1; do
+            .venv/bin/python tools/run_rust_p2p.py --suite rate --rate "$rate"
+          done
+      - run: .venv/bin/python tools/run_sessions.py --server rust --mode p2p
+      - run: .venv/bin/python -m tests.support.p2p_process_audit --server rust

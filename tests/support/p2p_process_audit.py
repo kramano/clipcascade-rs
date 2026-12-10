@@ -1,6 +1,6 @@
 """Opt-in real-process failure audit: python -m tests.support.p2p_process_audit --jar FILE.
 
-Not pytest discovery: creates disposable Java processes and requires loopback access.
+Not pytest discovery: creates disposable Java/Rust processes and requires loopback access.
 """
 import argparse
 import json
@@ -40,16 +40,24 @@ def report_path(output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jar", required=True, type=Path)
+    parser.add_argument("--server", choices=["java", "rust"], default="java")
+    parser.add_argument("--jar", type=Path)
     args = parser.parse_args()
-    jar = args.jar.resolve(strict=True)
-    checksum = verify_artifact(jar, load_reference())
+    if args.server == "java" and not args.jar:
+        parser.error("Java requires --jar")
+    jar = args.jar.resolve(strict=True) if args.jar else None
+    checksum = verify_artifact(jar, load_reference()) if jar else None
+    binary = None
+    if args.server == "rust":
+        subprocess.run(["cargo", "build", "--workspace", "--locked"], cwd=ROOT, check=True)
+        cargo = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"], cwd=ROOT))
+        binary = Path(cargo["target_directory"]) / "debug" / "clipcascade-rs"
     audit = Path(tempfile.mkdtemp(prefix="p2p-audit-", dir=ROOT / "reports"))
     result = {"verified_sha256": checksum}
-    command = [sys.executable, str(ROOT / "tools/run_reference_p2p.py")]
+    command = [sys.executable, str(ROOT / "tools/run_reference_p2p.py"), "--server", args.server]
     log = audit / "interruption.log"
     with log.open("w") as output:
-        runner = subprocess.Popen([*command, "--jar", str(jar), "--suite", "slow"], cwd=ROOT,
+        runner = subprocess.Popen([*command, *(["--jar", str(jar)] if jar else []), "--suite", "slow"], cwd=ROOT,
                                   stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 120
@@ -89,12 +97,24 @@ def main():
                 port = reserve.getsockname()[1]
             base = f"http://127.0.0.1:{port}"
             env = {key: value for key, value in os.environ.items()
-                   if not key.startswith(("CC_", "APP_", "SPRING_", "SERVER_"))
+                   if not key.startswith(("CLIPCASCADE_", "CC_", "APP_", "SPRING_", "SERVER_"))
                    and key not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
             env.update(configuration(argparse.Namespace(global_cap=-1, user_cap=-1, rate=-1, suite="generated")))
             env.update(CC_P2P_ENABLED=str(enabled).lower(), CC_PORT=str(port), CC_TEST_ADMIN_PASSWORD="admin123")
-            with open(Path(runtime) / "java.log", "w") as output:
-                server = subprocess.Popen(["java", "-jar", str(jar), "--server.address=127.0.0.1"], cwd=runtime,
+            launch = ["java", "-jar", str(jar), "--server.address=127.0.0.1"]
+            if binary:
+                secret = Path(runtime) / "password"
+                with os.fdopen(os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+                    file.write("admin123")
+                env.update(CLIPCASCADE_BIND=f"127.0.0.1:{port}",
+                    CLIPCASCADE_DATABASE_URL=f"sqlite://{runtime}/db",
+                    CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE=str(secret),
+                    CLIPCASCADE_P2P_ENABLED=str(enabled).lower(),
+                    CLIPCASCADE_ALLOWED_ORIGINS=env["CC_ALLOWED_ORIGINS"],
+                    CLIPCASCADE_P2P_STUN_URL=env["CC_P2P_STUN_URL"])
+                launch = [str(binary)]
+            with open(Path(runtime) / "server.log", "w") as output:
+                server = subprocess.Popen(launch, cwd=runtime,
                                           env=env, stdout=output, stderr=subprocess.STDOUT)
             try:
                 wait_ready(server, base)
