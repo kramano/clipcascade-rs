@@ -140,6 +140,7 @@ For an existing **container proxy**, select its existing Docker network:
 ```sh
 export PUBLIC_ORIGIN=https://clipboard.example.com
 export PROXY_NETWORK=my-existing-proxy-network
+export TRUSTED_PROXY_IPS=172.20.0.2 # Replace with the controlled proxy container IP
 export COMPOSE_FILE=compose.yml:compose.existing-proxy.yml
 docker compose config --quiet
 docker compose up -d --wait
@@ -156,6 +157,7 @@ For a proxy installed **directly on the Docker host**:
 
 ```sh
 export PUBLIC_ORIGIN=https://clipboard.example.com
+export TRUSTED_PROXY_IPS=172.20.0.1 # Replace with the measured host proxy peer IP
 export COMPOSE_FILE=compose.yml:compose.host-proxy.yml
 docker compose config --quiet
 docker compose up -d --wait
@@ -166,7 +168,8 @@ loopback-only; a container's `localhost` is a different network namespace.
 This option does not start a second proxy. An HTTPS origin with an explicit public
 port is supported by `PUBLIC_ORIGIN` when your existing proxy handles that port.
 
-Configure HTTP/1.1 WebSocket Upgrade/Connection forwarding for `/clipsocket`,
+Configure HTTP/1.1 WebSocket Upgrade/Connection forwarding for `/clipsocket` and
+`/p2psignaling`,
 preserve Host including the public port and Origin, and set upstream read/write
 idle timeouts longer than the client's heartbeat/expected idle interval (e.g.
 3600 seconds). Caddy supports upgrades automatically without a forced stream
@@ -180,28 +183,47 @@ Forwarded/Prefix/Port unless you explicitly and safely rebuild them. A CDN/tunne
 adds a trust hop and requires a separate explicit trust configuration; these
 examples assume a single HTTPS edge.
 
-### Trusted-proxy / HTTP lockout integration gate
+### Trusted proxy and HTTP lockout
 
-Base `c125bd07c6eea9f64066316ed0cc29680ff4a2ef` has no working HTTP trusted-proxy
-configuration or integrated HTTP IP lockout. These files do not pretend to enable
-one. After the independent HTTP review is merged, before publishing/deploying its
-combined result:
+The current server enforces login lockout before password hashing. Only exact IP
+literals in `CLIPCASCADE_TRUSTED_PROXIES` can supply X-Forwarded-For. CIDRs,
+hostnames and wildcards are rejected. Forwarded and X-Real-IP never select an
+identity. Duplicate, malformed or oversized XFF from a trusted peer fails closed;
+valid chains are read right to left until the first untrusted hop. IPv4-mapped
+IPv6 is canonicalized to IPv4. See [HTTP policy](http-lockout-integration.md).
 
-1. Read the merged setting names and IP extraction code. Configure only the
-   actual immediate proxy address/range; do not trust all private addresses or
-   arbitrary XFF. For host-proxy Docker NAT, measure the peer address Rust sees:
-   it may be the bridge gateway, not `127.0.0.1`.
-2. Give the dedicated Caddy backend a documented bounded network/subnet if the
-   merged API requires a stable CIDR. An existing proxy needs its own precise
-   range; do not invent an unimplemented env variable in today's Compose files.
-3. Through each proxy option, make failed logins from two independently addressed
-   clients and prove that IP lockout separates them. Prove that untrusted spoofed
-   XFF/Forwarded cannot select another identity or bypass lockout. Check both
-   trusted and untrusted direct peers and multi-hop rejection rules.
-4. Re-run the merged lockout/HTTP/session suites and the complete container smoke
-   on the exact prospective release SHA. Preserve the unpublished backend and
-   host-loopback bindings. This is a required integration gate; proxy TLS alone
-   does not establish correct client-IP accounting.
+The local overlay trusts nobody. Bundled Caddy uses backend address
+`172.30.241.2`, and Rust trusts only that address, not the subnet. If the default
+`172.30.241.0/24` overlaps your routes, set `BACKEND_SUBNET` and
+`CADDY_BACKEND_IP` together to an unused subnet and one fixed address in it.
+Only controlled services may join this dedicated network.
+
+Existing-container and host-proxy overlays require `TRUSTED_PROXY_IPS`, a
+comma-separated list of the immediate proxy's exact source IPs as seen by Rust.
+Give the existing container proxy a stable address. Do not trust its entire
+Docker network, all private IPs or public client addresses. A host proxy's
+connection through Docker port forwarding normally appears as the backend
+bridge gateway on native Linux. Inspect that network and verify with requests;
+Docker Desktop, rootless networking and other NAT arrangements may differ:
+
+```sh
+docker inspect "$(docker compose ps -q clipcascade)" \
+  --format '{{json .NetworkSettings.Networks}}'
+```
+
+Set the measured gateway as `TRUSTED_PROXY_IPS` only if all processes able to
+reach the host-loopback upstream are trusted. NAT can collapse multiple local
+processes to that address; Rust cannot distinguish them. Use the dedicated
+container proxy when that host trust boundary is unsuitable. Never expose the
+host-proxy upstream beyond loopback. A CDN or additional proxy needs a separately
+reviewed chain and edge sanitization policy.
+
+Compose maps `MAX_ATTEMPTS_PER_IP` (30), `MAX_UNIQUE_IP_ATTEMPTS` (15),
+`LOCK_TIMEOUT_SECONDS` (60), `LOCK_TIMEOUT_SCALING_FACTOR` (2),
+`LOCKOUT_MAX_USERS` (4096), `LOCKOUT_MAX_IPS` (16384) and
+`LOCKOUT_RETENTION_SECONDS` (86400) to the corresponding `CLIPCASCADE_*`
+variables. All must be positive; lockout history resets on process restart even
+with durable sessions. Keep defaults unless you have a concrete policy need.
 
 ## Update a pinned image
 
@@ -335,8 +357,12 @@ jobs have only `contents: read`, no registry login/secrets, and no
 publish job gets `packages: write`. Publication loads those images without a
 rebuild and checks revision labels, then publishes version and full `sha-<commit>`
 multiarch manifests to `ghcr.io/kramano/clipcascade-rs`; no floating `latest` tag.
-Manual testing defaults to `publish=false` and requires an existing version tag.
-No workflow has been dispatched and no image pushed as part of this change.
+Manual testing defaults to `publish=false`; an empty tag tests the selected branch.
+A supplied tag must exactly match `v` plus the crate version. Publication requires
+a version tag, both native image jobs and the reusable full Check workflow on the
+same source SHA. Archive checksums, image IDs, architecture and revision/version
+labels are checked before pushing the loaded images. PRs, main and `codex/**`
+pushes run tests without publishing. No GHCR publication is part of this review.
 
 Before the first public binary distribution, verify the tag's corresponding source
 is publicly retrievable, dependency notices in `/usr/share/doc/clipcascade-rs` are
@@ -368,27 +394,30 @@ header block with a loopback upstream/local issuer; it does not substitute for
 the container runner. Sanitized evidence and file hashes are retained under
 `deploy/compose/evidence/`; full local reports remain under `reports/`.
 
-## P2S/P2P boundaries and post-merge checks
+## P2S/P2P selection and remaining boundaries
 
-This base supports P2S. The native-protocol harness checks HTTP authentication,
-session cookies, WebSocket/STOMP and server relay delivery; it does not prove OS
-clipboard monitoring, client encryption or mobile behavior. **Do not advertise
-P2P mode as working on this base.** The separate review integrates that feature.
+P2S is the default. Set `P2P_ENABLED=true` and recreate to select authenticated
+`/p2psignaling`; P2S `/clipsocket` is then unavailable. `P2P_STUN_URL` controls
+the advertised STUN URL. Both modes use the same accounts, login policy and
+`SESSION_PERSISTENCE` toggle. `SESSION_TTL_SECONDS` sets inactivity expiry.
+Clients must open fresh sockets after every restart, including durable sessions.
+For custom connection caps/rates, add a Compose environment override using the
+actual variables listed in the [server configuration](../server/README.md).
 
-After that review merges, rerun both architecture container jobs on the exact
-combined SHA; verify the real P2P configuration and `/p2psignaling` route through
-each HTTPS proxy; test cookies/origin, revocation, heartbeat/idle limits and durable
-reconnect. Then test two real clients across different networks for WebRTC/NAT
-transfer. HTTPS signaling alone cannot establish that transfer. Run the HTTP
-trusted-proxy/lockout gate above independently. Also complete public ACME
-issuance/renewal and at least one real desktop/mobile P2S transfer before broad
-deployment claims.
+Current integration evidence, exact CI identities and limitations are recorded in
+[Docker Compose review](docker-compose-review.md). The earlier table above is
+historical evidence for the original input, not a current container result.
+The runtime gate now includes both modes, both session stores and all four access
+overlays; real-source-IP lockout checks through all three proxy deployments;
+malformed/duplicate XFF, IPv6 chain identities and direct untrusted peers;
+Host/Origin/scheme capture; P2P isolation/revoke and actual heartbeat ticks through
+Caddy; session expiry/revocation replay, restart and same-schema recreation;
+stopped backup/restore and non-root database reopening.
 
-Exact shared-document follow-up after integration: add a primary-installation
-link to `docs/docker-compose.md` in the root README's installation section; keep
-crates.io as an additional channel; update compatibility/deployment claims only
-to the evidence actually obtained. Shared README/docs were deliberately left
-unchanged while the independent review edits them.
+Signaling is not WebRTC/NAT data transfer. Public ACME issuance/renewal, real
+cross-network WebRTC, rootless/SELinux variants, desktop/mobile deployment E2E
+and production load remain separate deployment-specific checks. No crates.io
+or GHCR release and no full Java feature parity is claimed.
 
 Sources: [Docker file secret semantics](https://docs.docker.com/reference/compose-file/services/#secrets),
 [Caddy proxy headers/WebSockets](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy),

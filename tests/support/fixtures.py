@@ -1,5 +1,6 @@
 import os
 import secrets
+from pathlib import Path
 from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -35,7 +36,8 @@ def base_url(request):
 
 @pytest.fixture(scope="session")
 def admin(base_url, request):
-    password = os.environ.get("CC_TEST_ADMIN_PASSWORD")
+    password_file = os.environ.get("CC_TEST_ADMIN_PASSWORD_FILE")
+    password = Path(password_file).read_text() if password_file else os.environ.get("CC_TEST_ADMIN_PASSWORD")
     if not password:
         raise pytest.UsageError("Set CC_TEST_ADMIN_PASSWORD for the disposable server")
     client = HttpClient(base_url)

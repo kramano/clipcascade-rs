@@ -110,8 +110,9 @@ snapshotting of every Java response. Cookies/session IDs/timestamps, JSON key or
 and implementation version are normalized rather than compared literally.
 
 Coverage is not the full API: real client WebRTC transfer, external broker,
-CAPTCHA/signup, full admin matrix, TLS/reverse proxy, mobile clients and sustained
-production load remain outside established claims. [Desktop E2E](desktop-e2e.md)
+CAPTCHA/signup, full admin matrix, public ACME, mobile clients and sustained
+production load remain outside established claims. The bounded Compose/TLS/proxy
+gates are described in [container review](docker-compose-review.md). [Desktop E2E](desktop-e2e.md)
 and [benchmarks](performance.md) cover specified clients/workloads only. Server
 contract tests preserve opaque bytes; only separate E2E can establish client encryption
 interoperability. See [future test strategy](testing-strategy.md).

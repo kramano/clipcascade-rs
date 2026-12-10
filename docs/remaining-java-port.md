@@ -33,8 +33,8 @@ Endpoint presence alone does not establish equivalent behavior.
 | P2P (5) | Verified core plus Rust network adapter, ordered bounded writers, canonical sender, caps/rate/heartbeat, shared and strict tests, restart/revoke | Real-client WebRTC transfer and broader deployment/load evidence |
 | Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
 | Browser application (7) | Minimal login/logout/home pages | Operational home/admin UI, supporting metadata/help routes |
-| Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, tested TLS/proxy deployment, logging; optional PostgreSQL/external broker |
-| Client/deployment evidence (9) | Dated desktop P2S experiment and specific benchmarks | New-mode desktop/mobile, WebRTC transfer, proxy and wider load checks |
+| Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, public ACME and deployment variants, logging; optional PostgreSQL/external broker |
+| Client/deployment evidence (9) | Dated desktop P2S experiment and specific benchmarks | New-mode desktop/mobile, WebRTC transfer, public ACME and wider load checks |
 
 Memory is the default session mode. HTTP recovery creates fresh process-local
 login bindings; clients must reconnect WebSockets. Neither live WebSockets nor
@@ -258,3 +258,10 @@ and correct effect execution. Extend body proofs only for new synchronous rules;
 require an independent model and meaningful negative mutations for new properties.
 Storage/crash consistency, HTTP middleware, codecs, timers, writers, CAPTCHA,
 cryptography and WebRTC still need their own tests and evidence.
+
+## Compose delivery boundary
+
+[Compose deployment](docker-compose.md) integrates current HTTP lockout and P2P
+selection. [Review evidence](docker-compose-review.md) records native-image,
+trusted local TLS/proxy, session and backup gates. Public certificate issuance,
+cross-network WebRTC transfer and production load remain separate work.

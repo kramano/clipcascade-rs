@@ -382,9 +382,12 @@ def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
     def attempt(valid, success, headers=()):
         return {'valid': valid, 'success': success, 'headers': headers}
 
-    def invoke(username, attempts, *, source=10, direct=False, trusted=False):
+    def invoke(username, attempts, *, source=10, direct=False, trusted=False, ipv6=False):
         config = {'username': username, 'password': password, 'attempts': attempts,
                   'host': backend_ip if direct else proxy_ip, 'port': 8080 if direct else 443}
+        if ipv6:
+            config['host'] = caddy_info['NetworkSettings']['Networks'][network]['GlobalIPv6Address']
+            assert config['host']
         if overlay == 'host-proxy' and not direct:
             from urllib.parse import urlsplit
             config.update(host='127.0.0.1', port=urlsplit(http.base_url).port,
@@ -395,6 +398,8 @@ def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
         if not trusted:
             prefix = backend_ip.rsplit('.', 1)[0]
             args += ['--ip', f'{prefix}.{source}']
+            if ipv6:
+                args += ['--ip6', f'fdcc:{241 if overlay == "caddy" else 242}::{source}']
         args += ['-v', str(ROOT / 'tools/compose_ip_probe.py') + ':/probe.py:ro']
         if not direct:
             args += ['-v', str(ca) + ':/ca.pem:ro']
@@ -419,6 +424,11 @@ def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
              ('Forwarded', 'for=192.0.2.9'), ('X-Forwarded-Proto', 'http')]
     invoke(username, [attempt(True, False, spoof)])
     invoke(username, [attempt(True, True)], source=11)
+    if overlay != 'host-proxy':
+        username = account()
+        invoke(username, [attempt(False, False), attempt(False, False), attempt(True, False, spoof)], ipv6=True)
+        invoke(username, [attempt(True, True)], source=11, ipv6=True)
+        report.append(f'proxy IP: {overlay}; two real IPv6 client sources')
     # Untrusted direct peers cannot choose their own lockout identity.
     username = account()
     invoke(username, [attempt(False, False), attempt(False, False), attempt(True, False, spoof)], direct=True)
@@ -440,6 +450,50 @@ def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
     stack.env.pop('LOCK_TIMEOUT_SECONDS')
     stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
     http.login('admin', password)
+
+
+def proxy_headers(stack, overlay, caddy, caddyfile, http, ca, report):
+    info = json.loads(run('docker', 'inspect', stack.container()))[0]
+    network = stack.env['PROXY_NETWORK'] if overlay == 'existing-proxy' else next(
+        name for name in info['NetworkSettings']['Networks'] if name.endswith('_backend'))
+    helper = 'cc-headers-' + secrets.token_hex(6)
+    original = caddyfile.read_text()
+    if overlay == 'caddy':
+        caddy = stack.call('ps', '-q', 'caddy')
+    args = ['docker', 'run', '-d', '--name', helper, '--network',
+            'host' if overlay == 'host-proxy' else network,
+            '-v', str(ROOT / 'tools/compose_header_probe.py') + ':/probe.py:ro',
+            'python:3.13-slim', 'python', '/probe.py']
+    capture_port = port() if overlay == 'host-proxy' else 8090
+    try:
+        run(*args, str(capture_port))
+        capture = json.loads(run('docker', 'inspect', helper))[0]
+        capture_ip = '127.0.0.1' if overlay == 'host-proxy' else capture['NetworkSettings']['Networks'][network]['IPAddress']
+        upstream = f"127.0.0.1:{stack.env['HTTP_PORT']}" if overlay == 'host-proxy' else 'clipcascade:8080'
+        caddyfile.write_text(original.replace(upstream, f'{capture_ip}:{capture_port}'))
+        run('docker', 'restart', caddy)
+        tls_ready(http.base_url, ca)
+        # Anonymous capture request avoids copying any authenticated cookies to the helper.
+        with closing(client(http.base_url, ca)) as request:
+            response = request.request('GET', '/headers', headers={
+                'Origin': http.base_url, 'X-Forwarded-For': '203.0.113.99',
+                'Forwarded': 'for=203.0.113.99;proto=http', 'X-Forwarded-Host': 'evil.invalid',
+                'X-Forwarded-Proto': 'http', 'X-Forwarded-Prefix': '/evil', 'X-Forwarded-Port': '1',
+            })
+        assert response.status_code == 200
+        observed = response.json()
+        assert observed['host'] == observed['x-forwarded-host'] == http.base_url.removeprefix('https://')
+        assert observed['origin'] == http.base_url and observed['x-forwarded-proto'] == 'https'
+        assert observed['x-forwarded-for'] != '203.0.113.99'
+        assert not {'forwarded', 'x-forwarded-prefix', 'x-forwarded-port'} & observed.keys()
+        report.append(f'proxy headers: {overlay}; actual Host/Origin/HTTPS scheme and edge sanitization')
+    finally:
+        caddyfile.write_text(original)
+        try:
+            run('docker', 'restart', caddy)
+            tls_ready(http.base_url, ca)
+        finally:
+            subprocess.run(['docker', 'rm', '-f', helper], capture_output=True, timeout=30)
 
 
 def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
@@ -470,7 +524,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
     caddyfile = temp / "Caddyfile"
     caddy = name + "-edge"
     ca = temp / "ca.pem" if secure else None
-    extra.write_text("services: {}\n")
+    extra.write_text("services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n")
     if secure:
         # Same upstream/header policy as production; only issuer/listener differs.
         config = (COMPOSE / "caddy/Caddyfile").read_text()
@@ -490,7 +544,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
             + config
         )
         extra.write_text(
-            "services:\n  clipcascade:\n    environment:\n"
+            "services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n    environment:\n"
             f"      CLIPCASCADE_ALLOWED_ORIGINS: {url}\n"
         )
         if overlay == "caddy":
@@ -499,13 +553,16 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                     "  caddy:\n    ports: !override\n"
                     f"      - '127.0.0.1:{tls_port}:443'\n    volumes:\n"
                     f"      - '{caddyfile}:/etc/caddy/Caddyfile:ro'\n"
+                    "    networks:\n      backend:\n        ipv6_address: fdcc:241::2\n"
+                    "networks:\n  backend:\n    enable_ipv6: true\n    ipam:\n      config: !override\n"
+                    "        - subnet: 172.30.241.0/24\n        - subnet: fdcc:241::/64\n"
                 )
     stack = Stack(name, overlay, env, extra)
     ca_env = os.environ.get("WEBSOCKET_CLIENT_CA_BUNDLE")
     network_created = proxy_created = False
     try:
         if overlay == "existing-proxy":
-            run("docker", "network", "create", "--subnet", "172.30.242.0/24", env["PROXY_NETWORK"])
+            run("docker", "network", "create", "--subnet", "172.30.242.0/24", "--ipv6", "--subnet", "fdcc:242::/64", env["PROXY_NETWORK"])
             network_created = True
         stack.up()
         if overlay == "host-proxy":
@@ -528,7 +585,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                     else [
                         "--network",
                         env["PROXY_NETWORK"],
-                        "--ip", "172.30.242.2",
+                        "--ip", "172.30.242.2", "--ip6", "fdcc:242::2",
                         "-p",
                         f"127.0.0.1:{tls_port}:443",
                     ]
@@ -592,7 +649,8 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                 from runner_support import verify_test_report
 
                 junit = ROOT / "reports" / f"{name}-contract.xml"
-                test_env = dict(os.environ, CC_TEST_ADMIN_PASSWORD=password)
+                test_env = dict(os.environ, CC_TEST_ADMIN_PASSWORD_FILE=env["BOOTSTRAP_PASSWORD_FILE"])
+                test_env.pop("CC_TEST_ADMIN_PASSWORD", None)
                 test_env.pop("PYTEST_ADDOPTS", None)
                 run(
                     sys.executable,
@@ -606,6 +664,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                     url,
                     "--profile",
                     "p2s-memory-sessions",
+                    "--tb=short",
                     "--junitxml",
                     str(junit),
                     env=test_env,
@@ -630,7 +689,23 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                 raise AssertionError("Wrong Origin was accepted")
             # Restart and recreate both preserve accounts; cookie lifetime differs.
             for operation in ("restart", "recreate"):
+                from tests.support.client import StompClient
+                from tests.support.p2p_client import Peer, PeerClosed
+                stale = Peer(http, origin=url).assigned() if p2p else StompClient(http)
+                if p2p:
+                    stale.listed([stale])
                 stack.stop()
+                try:
+                    if p2p:
+                        stale.text()
+                    else:
+                        stale.receive()
+                except (PeerClosed, ConnectionError, websocket.WebSocketConnectionClosedException):
+                    pass
+                else:
+                    raise AssertionError('Old socket remained usable across process stop')
+                finally:
+                    stale.close()
                 if operation == "recreate":
                     # Existing DB must ignore a different bootstrap password.
                     Path(env["BOOTSTRAP_PASSWORD_FILE"]).write_text(
@@ -649,8 +724,21 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                 close.callback(user.close)
                 user.login(username, password)
                 transfer(http, password, ca, p2p)
+            if overlay == "caddy" and not durable and not p2p:
+                from tests.support.client import StompClient
+                with closing(StompClient(http, {"heart-beat": "0,10000"})) as idle:
+                    ticks = []
+                    for _ in range(2):
+                        idle.ws.settimeout(15)
+                        _, body = idle.ws.recv_data()
+                        assert body in (b"\n", b"\r\n")
+                        ticks.append(time.monotonic())
+                    assert ticks[1] - ticks[0] >= 8
+                transfer(http, password, ca, p2p)
+                report.append('P2S: two real STOMP heartbeat ticks through trusted TLS')
             if secure and not durable and not p2p:
                 proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report)
+                proxy_headers(stack, overlay, caddy, caddyfile, http, ca, report)
             if p2p:
                 p2p_lifecycle(http, password, username, ca, idle=overlay == "caddy" and not durable)
             session_expiry_revoke(stack, http, password, ca, p2p)

@@ -32,6 +32,14 @@ canonical sender identity, caps/rate/heartbeat and session revocation.
 before hashing and serializes successful admission. Trackers reset on restart,
 including durable-session mode. Signaling checks do not prove WebRTC transfer.
 
+## Install with Docker Compose
+
+Use the [Docker Compose guide](docs/docker-compose.md) for local loopback,
+bundled HTTPS or an existing proxy. Build the image from this clone: GHCR images
+have not been published. The guide covers private bootstrap files, persistent
+SQLite data, P2S/P2P selection and stopped backup/restore. See the
+[container integration evidence](docs/docker-compose-review.md) for tested scope.
+
 ## Build and run
 
 Requires Rust 1.100.0. Java, Python and the standalone Verus verifier are **not**

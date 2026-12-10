@@ -69,7 +69,8 @@ or regenerate the real incoming chain. See repository documents
 thresholds, proxy parsing, queue budgets and close semantics.
 
 The listener serves plain HTTP/WebSocket. HTTPS/wss requires an external TLS
-terminator; a tested reverse-proxy deployment is still separate work. Rust has
+terminator. The repository's `docs/docker-compose.md` provides Compose deployment
+and `docs/docker-compose-review.md` records actual container/TLS evidence. Rust has
 no PostgreSQL or external-broker runtime profile and no multi-node coordination.
 There are no package feature switches for these modes; SQLite session persistence
 is selected at runtime. Client AES-GCM/PBKDF2 is separate from authentication:

@@ -39,8 +39,9 @@ content and does not implement client encryption or hold its derived key.
 
 `main.rs` binds a TCP listener and serves plain HTTP/WebSocket. There is no native
 TLS listener. The Secure cookie option changes only a cookie attribute; HTTPS/wss
-requires TLS termination outside this process. Reverse-proxy/TLS interoperability
-has not been established by the loopback HTTP tests. Verus proves neither
+requires TLS termination outside this process. Compose terminates TLS at Caddy or an existing proxy; see the
+[deployment guide](docker-compose.md) and [runtime evidence](docker-compose-review.md).
+Loopback HTTP tests alone do not establish reverse-proxy/TLS interoperability. Verus proves neither
 cryptographic primitives nor this transport stack.
 
 ## Library choices
