@@ -9,6 +9,10 @@ Accounts persist in SQLite. HTTP sessions default to memory; opt-in
 [durable sessions](durable-sessions.md) retain valid cookies across restart and
 persist revocation. Historical results below describe their original profiles.
 
+Current-state revision: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`
+(2026-12-09). Route/config claims below follow the actual router, not the older
+HTTP-stage test count. The lockout library is not used by HTTP login at this revision.
+
 ## Routes and observable responses
 
 Except health/ping, login/logout pages and two JS assets, listed GET routes require
@@ -22,6 +26,7 @@ bodies and significant redirects.
 | `POST /login` | URL-encoded username, password (SHA3-512 hex), CSRF; success `302 /`, failure `302 /login?error` |
 | `GET /logout` | Confirmation form with `_csrf`; no revocation yet |
 | `POST /logout` | CSRF; revoke one login, clear session, `302 /login?logout` |
+| `GET /assets/js/sha3.min.js`, `GET /assets/js/login.js` | Public embedded browser login assets |
 | `GET /` | Minimal private page, not a full administration UI |
 | `GET /whoami` | Username and role `USER` or `ADMIN` |
 | `GET /validate-session` | `200`, body `OK` |
@@ -30,6 +35,13 @@ bodies and significant redirects.
 | `GET /max-size` | `{"maxsize":1048576}` in bytes for 1 MiB configuration |
 | `GET /max-message-size` | `{"maxmessagesize":1}` in MiB |
 | `GET /csrf-token` | `token`, `headerName: "X-CSRF-TOKEN"`, `parameterName: "_csrf"` |
+| `GET /clipsocket` | Authenticated/origin-checked P2S WebSocket upgrade; see [STOMP contract](legacy-websocket.md) |
+| `GET /clipbinary/recipients` | Authenticated same-user recipient snapshot; see [discovery](p2s-extensions.md) |
+| `DELETE /logout-session` | Revoke all caller logins |
+| `DELETE /admin/logout-user-session` | Admin JSON username; revoke all target-account logins |
+| `DELETE /admin/logout-all-sessions` | Admin revokes all accounts, including caller |
+| `PUT /admin/toggle-user-status` | Admin JSON username/enabled; set status and revoke target logins |
+| `PUT /admin/update-username` | Admin JSON oldUsername/newUsername; rename and revoke target logins |
 | `POST /admin/register-user` | Admin creates USER from JSON username/password/role/enabled; `200 User registered successfully` |
 | `DELETE /admin/delete-user` | Admin deletes USER by JSON username; `200 User deleted successfully`; revoke all account logins |
 | `PUT /update-password` | JSON newPassword; update own password and revoke all own logins; `200 Password updated successfully` |
@@ -39,14 +51,21 @@ Administrative passwords also use SHA3-512 hex. SQLite stores a library-generate
 randomly salted Argon2id PHC hash of that value. Raw passwords are used only for
 bootstrap and the browser form. BCrypt import is not implemented.
 
-A normal user's administrative operation returns Java's unusual `400 Forbidden`.
+For administrative register/delete/password/name/status mutations, a normal user receives Java's
+unusual `400 Forbidden`. The explicit admin logout routes instead return
+`403 Forbidden`; [account controls](account-session-controls.md) documents their
+success bodies and input rules. Unsafe methods require CSRF before effects.
 Creating ADMIN returns `400 Role must be user`; deleting admin returns
 `400 admin user cannot be deleted`. Disabled users cannot log in. Login is
 case-sensitive, trims Java `String.trim` edge characters U+0000..U+0020 and uses
 the first duplicate form value. Missing credentials cause ordinary login failure.
 Duplicate account detection uses uppercase names, including `Straße`/`STRASSE`
 and `σ`/`ς`, matching the selected Java IgnoreCase/UPPER behavior. Deleted names
-stay reserved until restart. This is only a minimal administrative surface.
+stay reserved until restart. The mutation subset is implemented; user-list,
+metadata/tracker, pagination and statistics APIs are still absent. There is no
+P2P/signaling, signup/CAPTCHA or unlock route in this router. Unmatched authenticated GET
+requests reach the 404 fallback; anonymous requests pass through the login redirect.
+Axum supplies HEAD for GET routes; this table lists explicit application methods.
 
 Registration/bootstrap reject names changed by login normalization, an intentional
 fix for Java's creation of inaccessible accounts. Login still accepts edge trim
@@ -83,19 +102,23 @@ admission allocates a non-wrapping AuthEventId. axum-login stores an opaque gran
 token; principal loading resolves a process-local LoginId and rechecks registry
 and Core validity. Durable mode also checks the persisted grant/account version.
 
-Password change/deletion complete durable SQL first, then synchronously revoke
-Core logins/update registry, then acknowledge. No next command or network I/O
+Password/name/enabled-status changes and deletion complete durable SQL first,
+then synchronously revoke Core logins/update registry, then acknowledge. No next command or network I/O
 intervenes. SQL failure does not revoke valid logins. Accepted mutations finish
 even if the HTTP waiter is canceled. Actor permissions are rechecked inside the
 owner after hash work.
 
-Logout revokes one LoginId; password change/deletion revoke the account's logins.
+`POST /logout` revokes one LoginId. Explicit self/user logout and password/name/
+status/deletion mutations revoke all affected-account logins; global logout revokes
+every account, including the administrator. Durable mode records grant/version
+revocation before reply; see [commit boundaries](durable-sessions.md#authorization-and-linearization).
 Admission after the revocation barrier rejects the old login. Previously admitted
 responses may finish later; bytes cannot be recalled. Writer `start_send` uses a
 [revision gate](legacy-delivery-internals.md) against revocation.
 
 Registry deadlines are checked on access and by periodic expiry; MokaStore reclaims
-expired records. In memory mode, restart discards sessions and old Core together, so old cookies
+expired memory records, and durable mode runs SQL session/grant cleanup. In memory
+mode, restart discards sessions and old Core together, so old cookies
 cannot address new LoginIds. Durable mode restores fresh Core bindings from
 authorized grants. Multiple processes sharing this SQLite, external database edits
 and distributed revocation are unsupported.
@@ -108,11 +131,16 @@ and distributed revocation are unsupported.
 | `CLIPCASCADE_DATABASE_URL` | `sqlite://clipcascade.sqlite` |
 | `CLIPCASCADE_BOOTSTRAP_USERNAME` | `admin` |
 | `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE` | Raw password file for an empty database, never a process argument |
-| `CLIPCASCADE_COOKIE_SECURE` | `false`; enable for HTTPS |
+| `CLIPCASCADE_COOKIE_SECURE` | `false`; Secure cookie attribute only; does not enable HTTPS |
 | `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED` | `false`; opt-in SQLite session persistence |
 | `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; valid range `1..=315576000` |
 | `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`; metadata plus 2x wire overhead, 16 MiB transport hard cap |
 | `CLIPCASCADE_ALLOWED_ORIGINS` | `*`, or comma-separated exact WebSocket origins |
+
+The binary has no CLI option parser or help-only mode. `main.rs` binds plain HTTP;
+HTTPS/wss requires an external TLS terminator. Client PBKDF2/AES-GCM is separate
+from SHA3-512 login credentials and Argon2id storage; see
+[cryptography and transport](architecture.md#cryptography-and-transport).
 
 Bootstrap only runs with an empty user table and never resets an existing admin.
 The password file must be regular, nonempty UTF-8, at most 4096 bytes, and on Unix

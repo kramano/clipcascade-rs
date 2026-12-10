@@ -11,7 +11,11 @@ The independent [P2P core](p2p-core.md) is now included by the same library targ
 its [proof/mutation report](p2p-core-mutations.md) distinguishes verified bodies
 from future adapter obligations. The [lockout core](lockout-core.md) and its
 [mutation report](lockout-core-mutations.md) similarly cover synchronous policy,
-not HTTP login enforcement. Counts below describe the historical P2S work.
+not HTTP login enforcement. At the audited revision
+`c125bd07c6eea9f64066316ed0cc29680ff4a2ef`, neither core has a network
+adapter. The [completed-task review](completed-tasks-review.md) records the later
+196/0 whole-library result with source hashes; it is not a new run by this
+documentation audit. Counts below describe the historical P2S work.
 
 ## Selector contract
 
@@ -205,5 +209,7 @@ paths must remain reachable; contradictory assumptions can make proofs vacuous.
 Save counterexamples as regressions rather than narrowing inputs to get green checks.
 Timeout/unknown/skips are not success. Expensive tools get explicit budgets rather
 than all being enabled by default. Network/property tests complement proofs;
-Hypothesis/replay/fuzzing remain planned. Publication CI configuration is separate
+bounded Hypothesis wire/lifecycle scenarios and portable replay are implemented;
+a general external state machine and malformed-wire/cargo-fuzz work remain planned.
+Publication CI configuration is separate
 from proof results actually observed on a hosted runner.

@@ -1,6 +1,7 @@
 # Compatibility rules
 
-Current implementation includes synchronous legacy/extended Core, HTTP/auth with
+At `c125bd07c6eea9f64066316ed0cc29680ff4a2ef` (2026-12-09),
+current implementation includes synchronous legacy/extended Core, HTTP/auth with
 SQLite and memory/opt-in durable sessions, authorized STOMP, legacy/targeted JSON, CCB1,
 capabilities and recipient updates. See [HTTP/auth](http-auth.md),
 [legacy contract](legacy-websocket.md), [extensions](p2s-extensions.md) and
@@ -8,7 +9,7 @@ capabilities and recipient updates. See [HTTP/auth](http-auth.md),
 
 ## Profile and test boundary
 
-The supported profile `p2s-memory-sessions` means P2S, built-in routing/broker,
+The default profile `p2s-memory-sessions` means P2S, built-in routing/broker,
 in-memory sessions, 1 MiB message metadata and disabled signup. Rust wire limits allow
 2x overhead with 16 MiB hard cap; HTTP body cap 64 KiB is separate. `--profile` selects
 expectations, not external-process configuration; unknown profiles fail. Runners
@@ -16,8 +17,11 @@ configure their disposable processes appropriately.
 
 Tests receive URL/credentials and use HTTP/WebSocket only: no implementation imports,
 server-database reads or Java/Rust branches. Launch differences belong in tools.
-Explicit markers/suites are http, legacy, extended and all; all also retains the
-original 11 extended WebSocket cases and harness. Separate regressions assert correct
+P2S runner selections are `http`, `legacy`, `extended`, `all`, `baseline`,
+`properties`, `replay` and `regressions`; `all` includes `tests/contract` plus
+`tests/harness`, including generated/replay tests. Durable sessions and Java P2P
+use separate runners, not the P2S `all` selection; see
+[profiles and commands](testing-strategy.md#runners-and-profiles). Separate regressions assert correct
 behavior broken by Java, without skip/xfail or weakened assertions.
 
 Only disposable instances are appropriate: fixtures create/delete contract_* users
@@ -66,8 +70,8 @@ separate boundaries.
 | Delivery policy |No-self-echo, inclusive receive limits and echo exemption|
 | STOMP |Versions, escapes, partial/coalesced frames, order, unauthorized destinations, outgoing heartbeat|
 | CCB1/discovery |Ready peers, opaque bytes, no sender/legacy/foreign-user binary delivery, envelopes/limits|
-| HTTP sessions |One-login logout; all-login password/delete revoke; unrelated users survive|
-| WebSockets |Logout/password/delete and pre-CONNECT/open-socket revocation|
+| HTTP sessions |One-login logout; explicit user/global logout; password/name/status/delete revoke; unrelated users survive user-scoped operations; opt-in restart recovery|
+| WebSockets |Logout/password/name/status/delete and pre-CONNECT/open-socket revocation; reconnect required after restart|
 | Independent client |Binary split boundaries, CRLF, duplicate headers and invalid lengths|
 
 Positive expectations use deadlines. Extended fixtures confirm readiness by recipient

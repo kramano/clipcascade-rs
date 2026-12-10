@@ -252,17 +252,14 @@ nor the entire pre-existing correctness-regression suite was rerun in this task;
 the explicit baseline, generated suite, ordinary replay and two new regression
 replays are reported separately.
 
-## Integration notes
+## Integrated status
 
-Potential overlap with the parallel account/P2P branches is limited to
-`tests/support/fixtures.py` (extracting `account_scope`, new pytest options/hooks),
-`pytest.ini` markers, `requirements-test.txt`, and `tools/run_reference.py`,
-`tools/run_rust.py`, `tools/runner_support.py` selections/report checks. Preserve
-the shared no-skip verifier, per-attempt resource scope and explicit profile.
-New support/contract/corpus/harness/regression files have task-specific names.
-No `test_account_session_controls.py` or future endpoints are required.
+The generated tests, fixtures, markers, dependencies and runner selections are
+integrated at `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. Central coverage and
+[test strategy](testing-strategy.md) describe this implemented bounded scope;
+[the integration review](parallel-integration-review.md) records subsequent
+corrections. Historical branch counts above are not current aggregate counts.
+Preserve the no-skip report verifier, per-attempt resource scope, portable corpus
+and explicit profile/selection boundary.
 
-This separate document supersedes only the external-Hypothesis/corpus
-"not implemented" descriptions in the planning-era `docs/testing-strategy.md`;
-central planning/coverage documents were left for coordinated integration.
-Retain the confirmed Java-defect distinction when integrating those descriptions.
+Keep the confirmed Java-defect distinction in future profile extensions.

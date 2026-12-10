@@ -1,5 +1,7 @@
 # P2P wire contract and disposable network checks
 
+The contract was delivered in `65ed91dc4b86874f4196c23a57be3afa2e7b3535` and
+is integrated at audited revision `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`.
 This is preparation for the stage-5 adapter, not its implementation. Rust still
 has no `/p2psignaling` network endpoint. These tests exercise the unchanged Java
 release JAR and can exercise an explicitly configured disposable Rust endpoint
@@ -55,8 +57,8 @@ The dependency files and shared runners were not changed.
 From the worktree root:
 
 ```sh
-PY=target/p2p-venv/bin/python
-JAR=/Users/max/projects/rust-clip-cascade/reference/java/artifacts/ClipCascade-Server-v3.5.1.jar
+PY=.venv/bin/python
+JAR=reference/java/artifacts/ClipCascade-Server-v3.5.1.jar
 
 $PY -m pytest tests/harness/test_p2p_runner.py -q
 $PY tools/run_reference_p2p.py --jar "$JAR" --suite all
@@ -204,7 +206,7 @@ it does not weaken the invariants or hide failures. Do not port either defect.
 No Rust production code, Java source/JAR/pin, shared configuration, requirement,
 workflow or P2S runner was modified.
 
-## Runner integrity and fresh validation (2026-12-09)
+## Runner integrity and historical validation (2026-12-09)
 
 The runner records manifest identity, Java/Python/Hypothesis versions, requested
 settings, collected node IDs, test exit, process lifecycle and elapsed time.
@@ -227,7 +229,7 @@ running until its owner tears it down. Startup/deadline errors and empty,
 incomplete, wrong-identity, failed/skipped JUnit are covered by offline harness
 negative controls.
 
-Fresh results, all from this task (local reports are ignored artifacts):
+Recorded branch results, not rerun by the documentation audit (local reports are ignored artifacts):
 
 | Command/selection | Result | Evidence directory under `reports/` |
 | --- | --- | --- |
@@ -260,13 +262,12 @@ claimed as fresh validation. No WebRTC data channel was established.
 
 ## Integration points and remaining adapter obligations
 
-Only this task's tests/support plugin, P2P tests/harness, dedicated runner and this
-document need integration. No shared hook is required to run them today. A future
-CI job can call the commands above with its own interpreter/JAR and isolated ports;
-keep the existing macos-15 and explicit `cargo fetch --locked` mutation setup.
-Do not fold P2P into P2S `all`. A later Rust launcher may supply a dedicated P2P
-process profile or invoke this runner's external mode; it must validate equivalent
-effective settings instead of relabeling a P2S process.
+The dedicated plugin, tests and runner are integrated. The
+[workflow](../.github/workflows/check.yml) now has a separate Java durable/P2P job
+including capacity/rate points; the [integration review](completed-tasks-review.md)
+records later local results. Workflow configuration alone is not a hosted CI pass.
+P2P remains separate from P2S `all`. A Rust launcher must supply an actual P2P
+process or use external mode with equivalent settings, never relabel P2S.
 
 The adapter must provide authenticated/origin-checked `/p2psignaling`, mode/STUN
 HTTP values, fresh peer IDs, ordered assignment/list effects, faithful text and

@@ -46,6 +46,47 @@ random sleeps are not evidence of a revocation race being handled. The external
 oracle must not call the algorithm or parser it is testing. Internal tests may call
 real implementation functions while deriving expectations independently.
 
+## Runners and profiles
+
+Audited at `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. Run from the repository
+root with the dependencies in `requirements-test.txt` installed. These are
+separate selectors and launchers, not interchangeable `--profile` flags.
+
+| Entry point | Actual configuration / selection |
+| --- | --- |
+| `tools/run_rust.py` | Builds Rust; disposable `p2s-memory-sessions`; default `--suite http`; `--interactive` retains a server until Enter |
+| `tools/run_reference.py` | Starts checksum-verified Java JAR; P2S, memory sessions, internal broker, signup disabled; default `--suite http`; optional `--jar PATH` still checks the pin |
+| Both P2S runners | `--suite http/legacy/extended/all/baseline/properties/replay/regressions`; `--replay FILE`; `--property-budget local/ci` (default local). No `--profile` option |
+| `tools/run_sessions.py --server rust` or `--server java` | Separate `tests/sessions` restart suite; `p2s-durable-sessions`, with per-case persistence/TTL transitions including memory mode; `-k EXPRESSION` narrows selection |
+| Java session options | `--jar PATH`; `--java-write-delay-ms 0` default; `500` explicitly reproduces delayed-flush defaults, including known crash failures |
+| `tools/run_reference_p2p.py` | Starts Java `p2p-memory-sessions`; default `--suite fixed`; `--profile` accepts only that P2P profile |
+| P2P selections | `fixed/generated/slow/limits/rate/regressions/races/all`; `all` is fixed + generated/replay + slow. `--replay FILE` selects only that fixture; matrix uses `--global-cap`, `--user-cap`, `--rate` |
+| P2P external mode | `--base-url URL` checks an already configured disposable endpoint and never starts/stops it; no Rust P2P implementation exists at this revision |
+
+P2S `all` selects `tests/contract` and `tests/harness`, including generated cases
+and corpus replay. `baseline` excludes `properties` and `replay`; `regressions`
+selects `tests/regressions`. HTTP-only runs do not execute WebSocket or harness
+cases. `all` does not include the separate `tests/sessions` or `tests/p2p` network
+suites. Default pytest discovery is also only contract + harness. Java generated
+P2S fails the split-CRLF defect; Java P2P zero-cap/race correctness suites remain
+explicit failures rather than weakened compatibility claims.
+
+For direct P2S pytest, `--profile p2s-memory-sessions` selects expectations and
+requires an externally configured disposable `--base-url` plus private test
+credentials. It does not change the external server. The restart suite needs its
+runner-provided process fixture; selecting a durable label alone is insufficient.
+P2P uses its dedicated plugin; see [commands](p2p-wire-contract.md#commands-and-selection).
+
+```sh
+.venv/bin/python tools/run_rust.py --help
+.venv/bin/python tools/run_reference.py --help
+.venv/bin/python tools/run_sessions.py --help
+.venv/bin/python tools/run_reference_p2p.py --help
+```
+
+These Python help paths exit before building or starting a server. The Rust
+binary itself has no CLI parser; invoking it with `--help` is not a safe help check.
+
 ## Generated wire data
 
 Generate Unicode, empty fields, binary NUL bodies, boundary sizes, malformed

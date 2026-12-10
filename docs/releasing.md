@@ -1,9 +1,9 @@
 # Release preparation
 
 The prepared package/binary is `clipcascade-rs` version 0.1.0, with Rust library name
-`clipcascade_rs`. The intended repository is
+`clipcascade_rs`. The repository recorded in package metadata is
 [github.com/kramano/clipcascade-rs](https://github.com/kramano/clipcascade-rs).
-Setting repository metadata does not create that repository or publish the crate.
+Git repository publication and crates.io publication are separate actions.
 The name was available when checked on 2026-12-09; it is not reserved by a local build.
 
 The package uses GPL-3.0-only, includes the full GPL, README, third-party/asset notices,
@@ -13,24 +13,31 @@ credentials outside the crate. The binary is the primary deliverable; the core
 library API is experimental and unstable. No precompiled release binaries are
 prepared by this workflow.
 
+Current instructions follow `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`.
+The preparation results below remain a historical snapshot of `14f2815`;
+[the later integration review](completed-tasks-review.md) records newer package
+and test results without making them registry-publication evidence.
+
 ## Local gates
 
 From a clean release commit:
 
 ```sh
 cargo fmt --all -- --check
-rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs
+rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_sessions.rs server/src/durable_session_tests.rs server/src/durable_http_tests.rs
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 .venv/bin/python tools/run_rust.py --suite all
 .venv/bin/python tools/run_rust.py --suite regressions
 .venv/bin/python tools/check_http_lifecycle.py
+.venv/bin/python tools/run_sessions.py --server rust
 node tools/check_login_asset.cjs
 python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
 python3 tools/check_p2p_mutations.py
+python3 tools/check_lockout_mutations.py
 cargo package -p clipcascade-rs --list --locked
 cargo package -p clipcascade-rs --locked
 cargo publish -p clipcascade-rs --dry-run --locked
@@ -43,19 +50,26 @@ health/login and stop it cleanly. A workspace build alone does not establish tha
 packaged assets/migrations are present. Dry-run is not upload and does not reserve
 the name or establish account permission to publish.
 
-Shared protocol assertions were previously run against the pinned Java reference;
-rerun it for protocol changes. Separate Java regressions intentionally fail and
+For changes to the relevant profile, also run the Java session and P2P commands
+in [testing strategy](testing-strategy.md#runners-and-profiles). The session
+runner selects H2 `WRITE_DELAY=0`. Shared protocol assertions were previously
+run against the pinned Java reference; rerun the relevant selections for protocol
+changes. Separate Java regressions intentionally fail and
 must not be folded into an apparently successful all run. Historical hashes/logs
 and Unicode vectors remain unchanged even if they contain the old executable name.
 New runs must identify their actual revision and package.
 
 ## Hosted checks
 
-`.github/workflows/check.yml` prepares Linux Rust quality/package checks and macOS
-full protocol/lifecycle/Verus/mutation checks. macOS is intentional: the harness
+The [workflow](../.github/workflows/check.yml) configures three jobs: Linux
+Rust quality/package checks; macOS P2S protocol, lifecycle, durable sessions,
+Verus and all five mutation families; and Linux Java durable sessions plus P2P
+fixed/generated/replay/heartbeat, six capacity points and three rate points.
+The Java job verifies the pinned JAR; it does not run the known-failing full
+Java P2S suite or P2P correctness regressions/races. macOS is intentional: the harness
 includes a macOS-only resource-unit test and the runner rejects skipped tests.
 The workflow requires no publish secrets and performs no upload. A committed workflow
-is not evidence of successful hosted CI; inspect actual runs after GitHub publication.
+is not evidence of successful hosted CI; inspect the actual run for the release commit.
 The checksum-pinned [checkout action](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
 uses read-only permissions and does not retain credentials.
 
@@ -91,8 +105,8 @@ ignored under `reports/publication/`; they are not shipped in the crate.
 
 ## Publication, as a separate authorized action
 
-Create the agreed GitHub repository and push reviewed history with the unchanged
-submodule pointer and notices. Confirm the public README/source links work, hosted
+For an authorized release, push reviewed history to the project repository with
+the unchanged submodule pointer and notices. Confirm the public README/source links work, hosted
 checks pass, package contents match the reviewed commit and the name is still free.
 Use a crates.io account/token with appropriate rights, then publish the reviewed
 version. Update the README's unpublished status only after registry confirmation.

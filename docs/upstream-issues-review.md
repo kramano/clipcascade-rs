@@ -9,11 +9,13 @@ Integration note: the baseline and unmerged-task statuses below are the original
 snapshot, not current feature status. Durable sessions, the lockout core and the
 Java P2P contract were subsequently integrated; see the
 [completed-task review](completed-tasks-review.md). This does not establish a fix
-for any client issue, and HTTP lockout/P2P adapters remain unimplemented.
+for any client issue, and HTTP lockout/P2P adapters remain unimplemented at the documentation audit
+revision `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. This audit did not refresh
+GitHub issue/PR state or comment counts.
 
 ## Findings
 
-There are **12 open issues**, not 21: GitHub's repository issues endpoint also
+At that retrieval there were **12 open issues**, not 21: GitHub's repository issues endpoint also
 returned **9 open pull requests**. No open issue is established as fully fixed
 by this Rust server. Most describe local client behavior, packaging or access
 through an edge proxy. Existing Rust server guarantees are useful prerequisites,
@@ -48,10 +50,10 @@ email/OTP, multi-node operation or server-side plaintext clipboard history.
   query, timestamps, all IDs, expected/read comment counts, comment permalinks
   and related PR identities. It deliberately does not copy comment bodies,
   signed attachment URLs, credentials or email notification tokens.
-- [Current upstream main](https://github.com/Sathvik-Rao/ClipCascade/commit/2f027d88b2a6b4f77d2b100840072df17343d3d8)
+- [Upstream main at retrieval](https://github.com/Sathvik-Rao/ClipCascade/commit/2f027d88b2a6b4f77d2b100840072df17343d3d8)
   resolved to **the same SHA as our source pin**,
   `2f027d88b2a6b4f77d2b100840072df17343d3d8` (commit date 2026-11-08).
-  Verified the local read-only source checkout's HEAD separately. A current main
+  Verified the local read-only source checkout's HEAD separately. That main
   source match does not make every older report reproducible on that source.
 - [Reference manifest](../reference/java/manifest.json) independently pins release
   JAR **v3.5.1**, SHA-256
