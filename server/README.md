@@ -5,11 +5,12 @@ core whose executable bodies are also checked by Verus. This is an independent
 port of [ClipCascade](https://github.com/Sathvik-Rao/ClipCascade) by Sathvik Rao
 Poladi, not an official upstream release.
 
-Implemented: HTTP login/CSRF, SQLite users, in-memory sessions, WebSocket/STOMP,
+Implemented: HTTP login/CSRF, SQLite users, memory or opt-in SQLite sessions, WebSocket/STOMP,
 legacy and targeted JSON, CCB1 binary relay, capabilities and recipient updates.
 Account controls include rename, enable/disable and explicit user/global logout.
 An independent P2P core is available in the library, without a network adapter.
-P2P server support, persistent sessions and production readiness are not claimed. Verus checks
+The lockout core is not yet integrated with HTTP login.
+P2P server support and production readiness are not claimed. Verus checks
 the synchronous core, not the parsers, database or asynchronous network adapters.
 The library API is internal to this experimental server and is not yet stable.
 
@@ -41,12 +42,16 @@ The executable is `clipcascade-rs`. Configure it using environment variables:
 | `CLIPCASCADE_COOKIE_SECURE` | `false`; enable for HTTPS deployments |
 | `CLIPCASCADE_ALLOWED_ORIGINS` | `*`; WebSocket origin policy |
 | `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`; wire limit allows 2x overhead, capped at 16 MiB |
+| `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED` | `false`; opt into SQLite sessions and restart recovery |
 | `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; inactivity TTL, range `1..=315576000` |
 
 The bootstrap file contains the exact password, including any newline, and on
 Unix must not be accessible to group or others (for example, mode `0600`).
 Bootstrap creates an administrator only in an empty database. In-memory sessions
-are lost on restart. Start with a disposable local database and synthetic data.
+are lost on restart. Persistent sessions retain expiry and revocation across
+restarts. Run one process per database. Starting in memory mode clears previously
+persisted sessions, so enabling persistence again cannot revive them.
+Start with a disposable local database and synthetic data.
 
 ## License and notices
 

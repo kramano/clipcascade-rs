@@ -14,6 +14,8 @@ measured results are in [routing performance](routing-performance.md).
 | External generated tests | Hypothesis/pytest | Implemented: bounded wire/lifecycle generators, independent recipient oracle and portable replay; general state machine remains future work |
 | Internal generated tests | Rust/proptest | Implemented: recipient, transition, capability/target/snapshot models and arbitrary CCB1 bytes |
 | HTTP/auth integration | Rust, SQLite/Core, Tower | Real backend, middleware and controlled verify/admit/revoke ordering |
+| Durable sessions | Shared restart runner, SQLite component tests | Clean/SIGKILL recovery, persisted revocation and stale-save/commit schedules; [scope](durable-sessions.md) |
+| P2P signaling | Independent Python client and Java runner | Fixed/generated/replay, real heartbeat and limits; Rust adapter still pending; [scope](p2p-wire-contract.md) |
 | Rust fuzzing | cargo-fuzz | Selected, not implemented |
 | Formal verification | Verus | Actual synchronous core; see proof reports for scope and assumptions |
 
@@ -118,8 +120,9 @@ Extend the current Hypothesis generators to a broader independent external state
 machine and malformed-wire inputs while preserving per-example isolation and
 portable replay. Extend proptest with new semantics and place future fuzz targets
 in `server/fuzz/` when implemented.
-Expand profiles separately for durable sessions, P2P and stock-client E2E; a signaling
-test does not prove WebRTC or client encryption. Split fast checks from longer
+The separate durable-session and Java P2P profiles are implemented. Extend them
+to the future Rust P2P adapter and stock-client E2E; a signaling test does not
+prove WebRTC or client encryption. Split fast checks from longer
 property/fuzz runs after measuring runtime and stability. Update pytest discovery
 when adding new test directories; do not create empty placeholders in advance.
 

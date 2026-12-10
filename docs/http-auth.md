@@ -1,11 +1,13 @@
 # HTTP, authentication and sessions
 
 The HTTP stage lives in the `clipcascade-rs` binary: Axum/Tokio, SQLite,
-axum-login, tower-sessions/MokaStore and real Core login registration. The library
+axum-login, library session stores and real Core login registration. The library
 contains the synchronous verified core; binary modules have no alternative core
 body. [Legacy WebSocket](legacy-websocket.md) and [P2S extensions](p2s-extensions.md)
 were implemented in later stages. Historical HTTP results below remain dated evidence.
-Accounts persist in SQLite; HTTP sessions do not survive restart.
+Accounts persist in SQLite. HTTP sessions default to memory; opt-in
+[durable sessions](durable-sessions.md) retain valid cookies across restart and
+persist revocation. Historical results below describe their original profiles.
 
 ## Routes and observable responses
 
@@ -77,8 +79,9 @@ Argon2 runs via `spawn_blocking` outside it, limited to four concurrent hash/ver
 Login snapshots immutable account ID and `credential_version`, verifies outside
 the owner, then rechecks existence, enabled state and version before admission.
 An old password result completing after a change cannot create a login. Only
-admission allocates a non-wrapping AuthEventId. axum-login stores the resulting
-LoginId; principal loading rechecks registry and Core validity.
+admission allocates a non-wrapping AuthEventId. axum-login stores an opaque grant
+token; principal loading resolves a process-local LoginId and rechecks registry
+and Core validity. Durable mode also checks the persisted grant/account version.
 
 Password change/deletion complete durable SQL first, then synchronously revoke
 Core logins/update registry, then acknowledge. No next command or network I/O
@@ -92,9 +95,10 @@ responses may finish later; bytes cannot be recalled. Writer `start_send` uses a
 [revision gate](legacy-delivery-internals.md) against revocation.
 
 Registry deadlines are checked on access and by periodic expiry; MokaStore reclaims
-expired records. Restart discards sessions and old Core together, so old cookies
-cannot address new LoginIds. Durable sessions, multiple processes sharing this
-SQLite, external database edits and distributed revocation are unsupported.
+expired records. In memory mode, restart discards sessions and old Core together, so old cookies
+cannot address new LoginIds. Durable mode restores fresh Core bindings from
+authorized grants. Multiple processes sharing this SQLite, external database edits
+and distributed revocation are unsupported.
 
 ## Configuration and bootstrap
 
@@ -105,6 +109,7 @@ SQLite, external database edits and distributed revocation are unsupported.
 | `CLIPCASCADE_BOOTSTRAP_USERNAME` | `admin` |
 | `CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE` | Raw password file for an empty database, never a process argument |
 | `CLIPCASCADE_COOKIE_SECURE` | `false`; enable for HTTPS |
+| `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED` | `false`; opt-in SQLite session persistence |
 | `CLIPCASCADE_SESSION_TTL_SECONDS` | `31557600`; valid range `1..=315576000` |
 | `CLIPCASCADE_MAX_MESSAGE_SIZE_MIB` | `1`; metadata plus 2x wire overhead, 16 MiB transport hard cap |
 | `CLIPCASCADE_ALLOWED_ORIGINS` | `*`, or comma-separated exact WebSocket origins |

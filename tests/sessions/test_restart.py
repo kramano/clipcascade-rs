@@ -65,8 +65,9 @@ def test_same_cookie_restart_reconnect_and_csrf(session_server, crash):
                                   headers={"X-CSRF-TOKEN": "incorrect"},
                                   json={"newPassword": digest("changed")}).status_code == 403
             active(client, name)
-            assert client.request("POST", "/logout").status_code == 302
             with closing(replay_cookie(client)) as old:
+                assert old.websocket_cookie() == cookie
+                assert client.request("POST", "/logout").status_code == 302
                 server.restart()
                 revoked(old)
 
@@ -149,7 +150,7 @@ def test_inactivity_expiry_survives_restart(session_server):
             deadline = time.monotonic() + 62
             server.restart()
             while time.monotonic() < deadline:
-                time.sleep(min(0.2, deadline - time.monotonic()))
+                time.sleep(max(0, min(0.2, deadline - time.monotonic())))
             revoked(old)
             server.restart()
             revoked(old)

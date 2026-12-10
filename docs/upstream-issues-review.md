@@ -5,6 +5,12 @@ retrieved at approximately **23:35–23:39 UTC**. Rust implementation under revi
 `0bf1503e801264490c90752c806a11d1f704218f`, the supplied main baseline.
 This is analysis, not authorization to implement the proposed tasks.
 
+Integration note: the baseline and unmerged-task statuses below are the original
+snapshot, not current feature status. Durable sessions, the lockout core and the
+Java P2P contract were subsequently integrated; see the
+[completed-task review](completed-tasks-review.md). This does not establish a fix
+for any client issue, and HTTP lockout/P2P adapters remain unimplemented.
+
 ## Findings
 
 There are **12 open issues**, not 21: GitHub's repository issues endpoint also

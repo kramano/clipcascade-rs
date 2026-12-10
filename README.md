@@ -8,7 +8,8 @@ synchronous routing core checked by [Verus](https://github.com/verus-lang/verus)
 **Experimental, single-process P2S server.** Implemented: HTTP authentication and
 CSRF, account administration, WebSocket/STOMP 1.0/1.1/1.2, legacy and targeted
 JSON, CCB1 binary relay, capabilities, recipient discovery and session revocation.
-Remaining Java features include P2P signaling, durable sessions, signup/CAPTCHA,
+Opt-in durable sessions survive restarts with persisted revocation.
+Remaining Java features include P2P signaling, login lockout integration, signup/CAPTCHA,
 full account administration, the browser UI and optional deployment profiles.
 Rust currently supports one application process. This is not an official
 ClipCascade release. The library API is internal and unstable.
@@ -20,7 +21,10 @@ limitation, not a claim that the Java reference implements a complete cluster.
 Account enable/disable, rename and explicit user/global session revocation are
 implemented; see [account controls](docs/account-session-controls.md). The
 [verified P2P core](docs/p2p-core.md) is available as a library module, but its
-WebSocket adapter and live P2P server mode are not implemented yet.
+WebSocket adapter and live P2P server mode are not implemented yet. The
+[lockout core](docs/lockout-core.md) is also available, but HTTP login does not
+yet use it. The [P2P wire contract](docs/p2p-wire-contract.md) is checked against
+the pinned Java artifact.
 
 ## Build and run
 
@@ -45,7 +49,9 @@ CLIPCASCADE_BOOTSTRAP_PASSWORD_FILE=/path/to/bootstrap-password clipcascade-rs
 
 The default address is `127.0.0.1:8080`; the default database is
 `sqlite://clipcascade.sqlite` in the current directory. Bootstrap creates `admin`
-only in an empty database. Sessions are in memory and expire on restart.
+only in an empty database. Sessions default to memory and expire on restart.
+Set `CLIPCASCADE_SESSION_PERSISTENCE_ENABLED=true` for
+[SQLite session persistence](docs/durable-sessions.md); run one process per database.
 See the [crate README](server/README.md) for environment variables and
 [HTTP/auth](docs/http-auth.md) for endpoint, expiry and revocation semantics.
 
@@ -64,7 +70,8 @@ See the [crate README](server/README.md) for environment variables and
 - [Java/Rust measurements](docs/performance.md) and [routing A/B measurements](docs/routing-performance.md)
   record specific commits and workloads. They are not a universal language comparison.
 
-Latest implementation/review evidence: [P2S review](docs/p2s-review.md) and
+Latest integration review: [completed tasks](docs/completed-tasks-review.md).
+Earlier implementation/review evidence: [P2S review](docs/p2s-review.md) and
 [user-routing review](docs/user-routing-review.md). Historical reports keep their
 original counts, commits and artifact identifiers; they are not fresh runs of
 this publication branch. Source paths and old executable names inside recorded

@@ -20,7 +20,7 @@ jobs:
         run: rustup show
       - run: cargo fmt --all -- --check
       - name: Check included Rust test formatting
-        run: rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs
+        run: rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_sessions.rs server/src/durable_session_tests.rs server/src/durable_http_tests.rs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo package -p clipcascade-rs --locked
@@ -46,8 +46,37 @@ jobs:
       - run: .venv/bin/python tools/run_rust.py --suite all
       - run: .venv/bin/python tools/run_rust.py --suite regressions
       - run: .venv/bin/python tools/check_http_lifecycle.py
+      - run: .venv/bin/python tools/run_sessions.py --server rust
       - run: python3 tools/verify_verus.py
       - run: python3 tools/check_verus_mutations.py
       - run: python3 tools/check_state_mutations.py
       - run: python3 tools/check_extended_mutations.py
       - run: python3 tools/check_p2p_mutations.py
+      - run: python3 tools/check_lockout_mutations.py
+
+  java-new-profiles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare Java and Python
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.txt
+          .venv/bin/python tools/fetch_reference.py
+      - run: .venv/bin/python tools/run_sessions.py --server java
+      - run: .venv/bin/python tools/run_reference_p2p.py --suite all
+      - name: Check P2P capacity and rate boundaries
+        run: |
+          for caps in '0 -1' '1 -1' '2 -1' '-1 1' '-1 2' '2 1'; do
+            read -r global_cap user_cap <<< "$caps"
+            .venv/bin/python tools/run_reference_p2p.py --suite limits --global-cap "$global_cap" --user-cap "$user_cap"
+          done
+          for rate in -1 0 1; do
+            .venv/bin/python tools/run_reference_p2p.py --suite rate --rate "$rate"
+          done

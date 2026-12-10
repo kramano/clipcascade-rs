@@ -17,7 +17,7 @@ are separate tasks. The incoming SHA3-512 digest remains part of the stock-clien
 protocol; stored credentials can use a different format. Use library cryptography.
 The server does not need the clipboard encryption key.
 
-The current profile is `p2s-memory-sessions`: HTTP, legacy/targeted JSON,
+The default profile is `p2s-memory-sessions`: HTTP, legacy/targeted JSON,
 capabilities, recipient updates and CCB1. Capability declaration, subscription
 readiness and permission to receive are distinct conditions.
 
@@ -30,16 +30,18 @@ readiness and permission to receive are distinct conditions.
 | HTTP sessions | tower-sessions | Cookie/expiry policy and connection/login binding |
 | Authentication | axum-login | User backend, credentials, roles and response adaptation |
 | Database | SQLx with SQLite | Schema, queries and transaction boundaries |
-| Persistent sessions | tower-sessions-sqlx-store, future | Store integration and expiry cleanup |
+| Persistent sessions | tower-sessions-sqlx-store 0.16.0 | JSON envelope, durable grants, serialized revocation and expiry cleanup |
 | JSON/buffers | Serde, bytes::Bytes | Envelope models and validation |
 | Channels/timers | Tokio; tokio-util if needed | Budgets and overflow/disconnect policy |
 | Diagnostics | tracing, future | Events/metrics without clipboard contents or credentials |
 
 Pinned HTTP dependencies include Tokio 1.54.1, Axum 0.8.9, axum-login 0.19.0,
 tower-sessions 0.15.0, SQLx 0.9.1, Argon2 0.6.0 and CSRF 0.1.4. In-memory sessions
-use tower-sessions-moka-store 0.16.0 and library expiry. `Cargo.lock` pins the full
+use tower-sessions-moka-store 0.16.0 and library expiry. Opt-in durable sessions
+use tower-sessions-sqlx-store 0.16.0 with the same HTTP policy; see
+[durability and restart recovery](durable-sessions.md). `Cargo.lock` pins the full
 graph. The process and crate are single-instance; PostgreSQL, external brokers,
-multiple nodes, tracing, tokio-util and persistent session storage are not claimed
+multiple nodes, tracing and tokio-util are not claimed
 as implemented merely because they appear in this direction table.
 
 `axum-login` checks `session_auth_hash` when loading authorization. The backend
@@ -144,7 +146,8 @@ it does not require a server-side WebRTC data channel.
    [properties](protocol-properties.md).
 8. Independent [P2P core](p2p-core.md), proof and model tests: implemented;
    HTTP/WebSocket adapter and live P2P mode remain future work.
-9. Persistent sessions/restart recovery, P2P integration, remaining administration, signup/CAPTCHA,
+9. Opt-in SQLite sessions/restart recovery: implemented; see [durable sessions](durable-sessions.md).
+10. P2P integration, HTTP lockout integration, remaining administration, signup/CAPTCHA,
    mobile E2E and wider deployment/load coverage: separate future tasks.
 
 The [remaining Java feature plan](remaining-java-port.md) inventories these gaps,

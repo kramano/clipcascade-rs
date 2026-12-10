@@ -40,12 +40,15 @@ The inventory above records the original gap analysis. Subsequent work:
 | --- | --- | --- |
 | 0 | Bounded Hypothesis wire/lifecycle scenarios, per-example isolation, JSON corpus/replay | Broader rule-based state machine, additional profiles and malformed-wire fuzzing |
 | 1 | Three explicit logout routes, enable/disable and rename, shared tests and account regressions | No remaining implementation in this stage's defined scope |
-| 5 | Independent synchronous peer/routing/quota core with Verus and proptest | WebSocket/auth adapter, heartbeat scheduling and real-client P2P transfer |
+| 2 | Opt-in SQLite sessions, durable revocation, restart/crash recovery and shared Java/Rust checks | No remaining implementation in the single-process SQLite slice; PostgreSQL is optional |
+| 3 | Bounded synchronous lockout core with Verus, model and mutation checks | HTTP/trusted-IP integration, unlock routes and remaining account policy |
+| 5 | Independent synchronous peer/routing/quota core with Verus and proptest; Java wire contract and network runner | WebSocket/auth adapter, heartbeat scheduling and real-client P2P transfer |
 
 See [account controls](account-session-controls.md), [P2P core](p2p-core.md) and
-[protocol properties](protocol-properties.md). Persistent sessions (stage 2)
-remain the next account/auth slice; P2P adapter integration can now be planned
-against the established core API.
+[protocol properties](protocol-properties.md), [durable sessions](durable-sessions.md),
+[lockout core](lockout-core.md) and [P2P contract](p2p-wire-contract.md). The next
+integration slices are HTTP login policy and the P2P adapter. PostgreSQL and an
+external STOMP broker are optional deployment choices, not v1 blockers.
 
 Java has an external STOMP broker option. That does **not** establish a working
 multi-node application: live peers, revocation and account state need their own

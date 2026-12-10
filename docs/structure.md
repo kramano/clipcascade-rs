@@ -7,7 +7,7 @@ for standard infrastructure: sessions, authentication, transport and storage use
 The Cargo workspace contains one package, `clipcascade-rs`, in `server/`.
 `Cargo.lock` is committed as an application lockfile. Registry publication is
 restricted to crates.io; preparation and publication are separate actions.
-The library exports `recipients`, `routing`, `state` and `p2p`. Their executable bodies
+The library exports `recipients`, `routing`, `state`, `p2p` and `lockout`. Their executable bodies
 and Verus specifications live in the same files; there is no separate proved copy.
 
 `recipients` selects legacy JSON recipients from an explicit snapshot. `state::Core`
@@ -23,7 +23,8 @@ current core state; `delivery` implements the separate transport-admission bound
 | `config` | Environment configuration and private bootstrap file |
 | `auth` | axum-login backend, Argon2, roles, SQLite, owner task and Core login binding |
 | `http` | Routes, HTML, CSRF/form adapter and library sessions |
-| `migrations/` | SQLx account schema and credential version |
+| `sessions`, `auth_sessions` | Library memory/SQLite records and serialized durable authorization grants |
+| `migrations/` | SQLx accounts, credential versions, session records and grants |
 | `assets/` | Browser login adapter and attributed js-sha3 asset |
 | `stomp` | Bounded byte framing/encoding for STOMP 1.0/1.1/1.2 |
 | `websocket` | Authorized handshake, STOMP JSON/CCB1 commands, capabilities, heartbeats and destinations |
@@ -31,6 +32,7 @@ current core state; `delivery` implements the separate transport-admission bound
 | `ccb1` | Bounded envelope parsing and relay of original opaque bytes |
 | `routing` | Executable targeted JSON, CCB1 and discovery policy checked by Verus |
 | `p2p` | Independent verified peer/routing/quota core; not yet connected to a WebSocket adapter |
+| `lockout` | Bounded verified login-attempt policy; not yet connected to HTTP authentication |
 | `delivery` | Bounded writer queues, effects, admission gate and cleanup |
 
 The binary's HTTP/auth, codecs and writer modules are outside the Verus library.

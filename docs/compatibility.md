@@ -1,7 +1,7 @@
 # Compatibility rules
 
 Current implementation includes synchronous legacy/extended Core, HTTP/auth with
-SQLite and in-memory sessions, authorized STOMP, legacy/targeted JSON, CCB1,
+SQLite and memory/opt-in durable sessions, authorized STOMP, legacy/targeted JSON, CCB1,
 capabilities and recipient updates. See [HTTP/auth](http-auth.md),
 [legacy contract](legacy-websocket.md), [extensions](p2s-extensions.md) and
 [validation](p2s-validation.md). Core proofs do not imply a network-contract pass.
@@ -35,7 +35,11 @@ rename and enable/disable with shared scenarios and separate Java-defect regress
 [Generated P2S scenarios and replay](protocol-properties.md) now run alongside the
 baseline. Java's full generated run fails a confirmed split-CRLF defect; a passing
 `baseline` selection is not a full generated compatibility pass. The independent
-[P2P core](p2p-core.md) does not yet establish a P2P network profile.
+[P2P core](p2p-core.md) does not yet establish a Rust P2P network profile.
+The separate [P2P contract runner](p2p-wire-contract.md) checks the Java profile
+and accepts a future disposable Rust endpoint. The
+[durable profile](durable-sessions.md) now covers restart/crash recovery on Rust
+and explicitly configured Java H2 `WRITE_DELAY=0`; memory remains the default.
 The [integration review](parallel-integration-review.md) also records Java admitting
 a late CONNECT after logout during a cold-start upgrade race. The shared revocation
 assertion remains strict; a historical baseline pass does not exclude that race.
@@ -100,7 +104,7 @@ Expectations come from pinned API/source and independent requirements, not autom
 snapshotting of every Java response. Cookies/session IDs/timestamps, JSON key order
 and implementation version are normalized rather than compared literally.
 
-Coverage is not the full API: P2P/WebRTC, durable sessions, external broker,
+Coverage is not the full API: Rust P2P/WebRTC, external broker,
 CAPTCHA/signup, full admin matrix, TLS/reverse proxy, mobile clients and sustained
 production load remain outside established claims. [Desktop E2E](desktop-e2e.md)
 and [benchmarks](performance.md) cover specified clients/workloads only. Server

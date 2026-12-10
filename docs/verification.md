@@ -9,7 +9,9 @@ Kani, TLA+/TLC and Loom have not been run.
 
 The independent [P2P core](p2p-core.md) is now included by the same library target;
 its [proof/mutation report](p2p-core-mutations.md) distinguishes verified bodies
-from future adapter obligations. Counts below describe the historical P2S work.
+from future adapter obligations. The [lockout core](lockout-core.md) and its
+[mutation report](lockout-core-mutations.md) similarly cover synchronous policy,
+not HTTP login enforcement. Counts below describe the historical P2S work.
 
 ## Selector contract
 
@@ -101,6 +103,8 @@ python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
 python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
+python3 tools/check_p2p_mutations.py
+python3 tools/check_lockout_mutations.py
 ```
 
 The runner checks installed version/commit and Rust/vstd pins, then invokes
