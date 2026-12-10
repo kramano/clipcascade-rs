@@ -1,0 +1,25 @@
+# Allow-list: no reference tree, reports, target, git metadata or local secrets.
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!server/
+!server/Cargo.toml
+!server/src/
+!server/src/**
+!server/assets/
+!server/assets/**
+!server/migrations/
+!server/migrations/**
+!server/LICENSE
+!server/THIRD_PARTY_NOTICES.md
+!deploy/
+!deploy/compose/
+!deploy/compose/entrypoint.sh
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/secrets/**
+**/*.sqlite*
+**/*.db*

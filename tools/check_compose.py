@@ -1,0 +1,564 @@
+"""Validate Compose or smoke a disposable Docker deployment (never public ACME).
+
+Run from a checkout with requirements-test.txt installed. Resources use a random
+project name; cleanup only removes resources created by this invocation.
+"""
+
+import argparse
+from contextlib import ExitStack, closing
+import json
+import os
+from pathlib import Path
+import platform
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPOSE = ROOT / "deploy/compose"
+sys.path.insert(0, str(ROOT))
+
+
+def run(*args, env=None, timeout=180):
+    result = subprocess.run(
+        args,
+        cwd=ROOT,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+    )
+    if result.returncode:
+        # Commands and output never contain the password or live HTTP headers.
+        raise RuntimeError(
+            f"{args[0]} failed ({result.returncode}): {result.stderr[-4000:]}"
+        )
+    return result.stdout.strip()
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class Stack:
+    def __init__(self, name, overlay, env, extra=None):
+        self.env = env
+        self.command = [
+            "docker",
+            "compose",
+            "--env-file",
+            os.devnull,
+            "-p",
+            name,
+            "-f",
+            str(COMPOSE / "compose.yml"),
+            "-f",
+            str(COMPOSE / f"compose.{overlay}.yml"),
+        ]
+        if extra:
+            self.command += ["-f", str(extra)]
+
+    def call(self, *args, **kwargs):
+        return run(*self.command, *args, env=self.env, **kwargs)
+
+    def container(self):
+        return self.call("ps", "-a", "-q", "clipcascade")
+
+    def stop(self):
+        container = self.container()
+        self.call("stop", "clipcascade", timeout=70)
+        state = json.loads(run("docker", "inspect", container))[0]["State"]
+        assert state["ExitCode"] == 0 and not state["OOMKilled"], state
+
+    def up(self):
+        self.call("up", "-d", "--wait", "--wait-timeout", "90", timeout=180)
+
+
+def config_checks(env, report):
+    for overlay in ("local", "caddy", "existing-proxy", "host-proxy"):
+        for build in (False, True):
+            for durable in (False, True):
+                configured = dict(env, SESSION_PERSISTENCE=str(durable).lower())
+                stack = Stack(
+                    "cc-config-check",
+                    overlay,
+                    configured,
+                    COMPOSE / "compose.build.yml" if build else None,
+                )
+                doc = json.loads(stack.call("config", "--format", "json"))
+                service = doc["services"]["clipcascade"]
+                assert service["environment"]["CLIPCASCADE_BIND"] == "0.0.0.0:8080"
+                assert (
+                    service["environment"]["CLIPCASCADE_DATABASE_URL"]
+                    == "sqlite:///data/clipcascade.sqlite"
+                )
+                ports = service.get("ports", [])
+                if overlay in ("caddy", "existing-proxy"):
+                    assert not ports, "Proxy backend must not be published"
+                else:
+                    assert len(ports) == 1 and ports[0]["host_ip"] == "127.0.0.1"
+                assert (
+                    service["environment"]["CLIPCASCADE_COOKIE_SECURE"]
+                    == str(overlay != "local").lower()
+                )
+                assert (
+                    service["environment"]["CLIPCASCADE_SESSION_PERSISTENCE_ENABLED"]
+                    == str(durable).lower()
+                )
+                assert "*" not in service["environment"]["CLIPCASCADE_ALLOWED_ORIGINS"]
+                report.append(f"config: {overlay}, build={build}, durable={durable}")
+
+
+def client(url, ca=None):
+    from tests.support.client import HttpClient
+
+    http = HttpClient(url)
+    if ca:
+        http.session.verify = str(ca)
+    return http
+
+
+def delivery(http, password, ca=None):
+    """Use the unchanged independent native-protocol client, in both directions."""
+    from tests.support.client import StompClient
+
+    with ExitStack() as close:
+        peer = client(http.base_url, ca)
+        close.callback(peer.close)
+        peer.login("admin", password)
+        sockets = []
+        for login in (http, peer):
+            ws = StompClient(
+                login,
+                {
+                    "x-clipcascade-recipient-updates": "1",
+                    "x-clipcascade-no-self-echo": "true",
+                },
+            )
+            close.callback(ws.close)
+            ws.subscribe()
+            sockets.append(ws)
+        for sender, receiver in (sockets, sockets[::-1]):
+            payload = "compose-" + secrets.token_hex(12) + "-☃"
+            sender.send_json({"payload": payload})
+            assert json.loads(receiver.message().body)["payload"] == payload
+
+
+def tls_ready(url, ca):
+    import requests
+
+    session = requests.Session()
+    session.trust_env = False
+    try:
+        deadline = time.monotonic() + 45
+        while True:
+            try:
+                response = session.get(url + "/health", verify=str(ca), timeout=3)
+                if response.status_code == 200 and response.text == "OK":
+                    break
+            except requests.RequestException:
+                pass
+            if time.monotonic() > deadline:
+                raise TimeoutError("Trusted TLS health check did not become ready")
+            time.sleep(0.25)
+        try:
+            session.get(url + "/health", timeout=3)
+        except requests.exceptions.SSLError:
+            return
+        raise AssertionError("Test CA unexpectedly trusted without the explicit bundle")
+    finally:
+        session.close()
+
+
+def check_runtime(stack):
+    container = stack.container()
+    info = json.loads(run("docker", "inspect", container))[0]
+    assert info["State"]["Health"]["Status"] == "healthy"
+    status = stack.call("exec", "-T", "clipcascade", "cat", "/proc/1/status")
+    assert "Uid:\t10001\t10001\t10001\t10001" in status
+    assert "CapEff:\t0000000000000000" in status
+    mode = stack.call(
+        "exec",
+        "-T",
+        "clipcascade",
+        "stat",
+        "-c",
+        "%u:%g:%a",
+        "/run/clipcascade/bootstrap-password",
+    )
+    assert mode == "10001:10001:600", mode
+    stack.call(
+        "exec",
+        "-T",
+        "clipcascade",
+        "cmp",
+        "/run/secrets/bootstrap_password",
+        "/run/clipcascade/bootstrap-password",
+    )
+    return info
+
+
+def backup_restore(stack, temp, image, http, password, username, ca):
+    info = json.loads(run("docker", "inspect", stack.container()))[0]
+    volume = next(m["Name"] for m in info["Mounts"] if m["Destination"] == "/data")
+    stack.stop()
+    # Copy the whole stopped directory, including any WAL/SHM sidecars.
+    archive = temp / "backup"
+    archive.mkdir()
+    run("docker", "cp", stack.container() + ":/data/.", str(archive))
+    import sqlite3
+
+    with closing(sqlite3.connect(archive / "clipcascade.sqlite")) as database:
+        assert database.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    # Restore into a NEW volume; never erase the original for this test.
+    restored = volume + "-restore"
+    run("docker", "volume", "create", restored)
+    helper = restored + "-helper"
+    original_command = list(stack.command)
+    helper_created = restore_attached = False
+    try:
+        run(
+            "docker",
+            "create",
+            "--name",
+            helper,
+            "--entrypoint",
+            "sh",
+            "-v",
+            restored + ":/data",
+            image,
+            "-c",
+            "chown -R 10001:10001 /data",
+        )
+        helper_created = True
+        run("docker", "cp", str(archive) + "/.", helper + ":/data")
+        run("docker", "start", "-a", helper)
+        override = temp / "restore.json"
+        override.write_text(
+            json.dumps({"volumes": {"data": {"external": True, "name": restored}}})
+        )
+        stack.command += ["-f", str(override)]
+        restore_attached = True
+        stack.call("up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90")
+        http.login("admin", password)
+        assert http.request("GET", "/whoami").status_code == 200
+        with closing(client(http.base_url, ca)) as restored_user:
+            restored_user.login(username, password)
+        delivery(http, password, ca)
+        stack.stop()
+    finally:
+        try:
+            if restore_attached:
+                stack.call("rm", "--stop", "--force", "clipcascade")
+        finally:
+            stack.command = original_command
+            try:
+                if helper_created:
+                    run("docker", "rm", "-f", helper)
+            finally:
+                run("docker", "volume", "rm", restored)
+
+
+def smoke(overlay, durable, image, base_env, temp, report):
+    import websocket
+    from tests.support.client import digest
+
+    name = "cc-smoke-" + secrets.token_hex(6)
+    env = dict(
+        base_env, HTTP_PORT=str(port()), SESSION_PERSISTENCE=str(durable).lower()
+    )
+    env["PROXY_NETWORK"] = name + "-proxy"
+    secure = overlay != "local"
+    tls_port = port()
+    url = (
+        f"https://localhost:{tls_port}"
+        if secure
+        else f"http://127.0.0.1:{env['HTTP_PORT']}"
+    )
+    env["PUBLIC_ORIGIN"] = url
+    env["DOMAIN"] = "localhost"
+    extra = temp / "test.yml"
+    caddyfile = temp / "Caddyfile"
+    caddy = name + "-edge"
+    ca = temp / "ca.pem" if secure else None
+    extra.write_text("services: {}\n")
+    if secure:
+        # Same upstream/header policy as production; only issuer/listener differs.
+        config = (COMPOSE / "caddy/Caddyfile").read_text()
+        address = (
+            f"https://localhost:{tls_port}"
+            if overlay == "host-proxy"
+            else "https://localhost"
+        )
+        config = config.replace("{$DOMAIN} {", address + " {\n    tls internal")
+        if overlay == "host-proxy":
+            config = config.replace("clipcascade:8080", f"127.0.0.1:{env['HTTP_PORT']}")
+            config = config.replace(
+                "    tls internal", "    tls internal\n    bind 127.0.0.1"
+            )
+        caddyfile.write_text(
+            "{\n    admin off\n    auto_https disable_redirects\n    skip_install_trust\n}\n"
+            + config
+        )
+        extra.write_text(
+            "services:\n  clipcascade:\n    environment:\n"
+            f"      CLIPCASCADE_ALLOWED_ORIGINS: {url}\n"
+        )
+        if overlay == "caddy":
+            with extra.open("a") as stream:
+                stream.write(
+                    "  caddy:\n    ports: !override\n"
+                    f"      - '127.0.0.1:{tls_port}:443'\n    volumes:\n"
+                    f"      - '{caddyfile}:/etc/caddy/Caddyfile:ro'\n"
+                )
+    stack = Stack(name, overlay, env, extra)
+    ca_env = os.environ.get("WEBSOCKET_CLIENT_CA_BUNDLE")
+    network_created = proxy_created = False
+    try:
+        if overlay == "existing-proxy":
+            run("docker", "network", "create", env["PROXY_NETWORK"])
+            network_created = True
+        stack.up()
+        info = check_runtime(stack)
+        if overlay in ("caddy", "existing-proxy"):
+            assert all(
+                not bindings for bindings in info["NetworkSettings"]["Ports"].values()
+            )
+        if secure:
+            if overlay == "caddy":
+                caddy = stack.call("ps", "-q", "caddy")
+            else:
+                network = (
+                    ["--network", "host"]
+                    if overlay == "host-proxy"
+                    else [
+                        "--network",
+                        env["PROXY_NETWORK"],
+                        "-p",
+                        f"127.0.0.1:{tls_port}:443",
+                    ]
+                )
+                run(
+                    "docker",
+                    "run",
+                    "-d",
+                    "--name",
+                    caddy,
+                    *network,
+                    "-v",
+                    str(caddyfile) + ":/etc/caddy/Caddyfile:ro",
+                    env["CADDY_IMAGE"],
+                )
+                proxy_created = True
+            deadline = time.monotonic() + 45
+            while True:
+                try:
+                    run(
+                        "docker",
+                        "cp",
+                        caddy + ":/data/caddy/pki/authorities/local/root.crt",
+                        str(ca),
+                    )
+                    break
+                except RuntimeError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.25)
+            tls_ready(url, ca)
+            os.environ["WEBSOCKET_CLIENT_CA_BUNDLE"] = str(ca)
+        password = Path(env["BOOTSTRAP_PASSWORD_FILE"]).read_text()
+        with ExitStack() as close:
+            http = client(url, ca)
+            close.callback(http.close)
+            http.login("admin", password)
+            assert http.request("GET", "/validate-session").text == "OK"
+            assert http.request("GET", "/server-mode").json() == {"mode": "P2S"}
+            cookies = list(http.session.cookies)
+            assert cookies and all(
+                c.secure == secure and c.has_nonstandard_attr("HttpOnly")
+                for c in cookies
+            )
+            username = "compose_" + secrets.token_hex(5)
+            assert (
+                http.request(
+                    "POST",
+                    "/admin/register-user",
+                    json={
+                        "username": username,
+                        "password": digest(password),
+                        "role": "USER",
+                        "enabled": True,
+                    },
+                ).status_code
+                == 200
+            )
+            delivery(http, password, ca)
+            if overlay == "local" and not durable:
+                from runner_support import verify_test_report
+
+                junit = ROOT / "reports" / f"{name}-contract.xml"
+                test_env = dict(os.environ, CC_TEST_ADMIN_PASSWORD=password)
+                test_env.pop("PYTEST_ADDOPTS", None)
+                run(
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "tests/contract",
+                    "tests/regressions",
+                    "-m",
+                    "not properties and not replay",
+                    "--base-url",
+                    url,
+                    "--profile",
+                    "p2s-memory-sessions",
+                    "--junitxml",
+                    str(junit),
+                    env=test_env,
+                    timeout=1200,
+                )
+                report.append({"independent_contract": verify_test_report(junit)})
+                # Global logout contract cases may revoke this separate smoke login.
+                http.login("admin", password)
+            try:
+                bad = websocket.create_connection(
+                    url.replace("https:", "wss:").replace("http:", "ws:")
+                    + "/clipsocket",
+                    cookie=http.websocket_cookie(),
+                    origin="https://wrong.invalid",
+                    timeout=5,
+                    http_no_proxy=["localhost", "127.0.0.1"],
+                )
+            except websocket.WebSocketBadStatusException as error:
+                assert error.status_code == 403
+            else:
+                bad.close()
+                raise AssertionError("Wrong Origin was accepted")
+            # Restart and recreate both preserve accounts; cookie lifetime differs.
+            for operation in ("restart", "recreate"):
+                stack.stop()
+                if operation == "recreate":
+                    # Existing DB must ignore a different bootstrap password.
+                    Path(env["BOOTSTRAP_PASSWORD_FILE"]).write_text(
+                        secrets.token_urlsafe(32)
+                    )
+                    stack.call(
+                        "up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90"
+                    )
+                else:
+                    stack.up()
+                assert http.request("GET", "/whoami").status_code == (
+                    200 if durable else 302
+                )
+                http.login("admin", password)
+                user = client(url, ca)
+                close.callback(user.close)
+                user.login(username, password)
+                delivery(http, password, ca)
+            backup_restore(stack, temp, image, http, password, username, ca)
+        report.append(
+            f"runtime: {overlay}, durable={durable}; TLS={secure}; login/session/STOMP bidirectional, "
+            "Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore"
+        )
+    finally:
+        if ca_env is None:
+            os.environ.pop("WEBSOCKET_CLIENT_CA_BUNDLE", None)
+        else:
+            os.environ["WEBSOCKET_CLIENT_CA_BUNDLE"] = ca_env
+        # The only down -v in this tool targets its random, disposable project.
+        try:
+            stack.call("down", "-v", "--remove-orphans", timeout=100)
+        finally:
+            try:
+                if proxy_created:
+                    run("docker", "rm", "-f", "-v", caddy)
+            finally:
+                if network_created:
+                    run("docker", "network", "rm", env["PROXY_NETWORK"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config-only", action="store_true")
+    parser.add_argument(
+        "--image",
+        help="Already built local image; otherwise build a unique disposable image",
+    )
+    parser.add_argument("--report", type=Path, default=ROOT / "reports/compose.json")
+    args = parser.parse_args()
+    report = {
+        "source": run("git", "rev-parse", "HEAD"),
+        "dirty": bool(run("git", "status", "--porcelain")),
+        "host": platform.platform(),
+        "checks": [],
+        "status": "failed",
+    }
+    image = args.image or "clipcascade-rs:smoke-" + secrets.token_hex(6)
+    built = False
+    try:
+        with tempfile.TemporaryDirectory(prefix="cc-compose-") as directory:
+            temp = Path(directory)
+            password_file = temp / "password"
+            password_file.write_text(secrets.token_urlsafe(32))
+            password_file.chmod(0o600)
+            env = dict(
+                os.environ,
+                CLIPCASCADE_IMAGE=image,
+                BOOTSTRAP_PASSWORD_FILE=str(password_file),
+                DOMAIN="clipboard.example.com",
+                PUBLIC_ORIGIN="https://clipboard.example.com",
+                PROXY_NETWORK="existing-proxy",
+                HTTP_PORT="8080",
+                CADDY_IMAGE="caddy:2.11.9-alpine",
+            )
+            config_checks(env, report["checks"])
+            if not args.config_only:
+                report["daemon"] = json.loads(
+                    run("docker", "info", "--format", "{{json .}}")
+                )["Architecture"]
+                if not args.image:
+                    run(
+                        "docker",
+                        "build",
+                        "--build-arg",
+                        "VCS_REF=" + report["source"],
+                        "-t",
+                        image,
+                        ".",
+                        timeout=1800,
+                    )
+                    built = True
+                info = json.loads(run("docker", "image", "inspect", image))[0]
+                report["image"] = {
+                    key: info[key] for key in ("Id", "Architecture", "Os")
+                }
+                for overlay in ("local", "caddy", "existing-proxy", "host-proxy"):
+                    if overlay == "host-proxy" and platform.system() != "Linux":
+                        report["checks"].append(
+                            "NOT RUN: host-proxy runtime requires native Linux host networking"
+                        )
+                        continue
+                    for durable in (False, True):
+                        scenario = temp / f"{overlay}-{durable}"
+                        scenario.mkdir()
+                        smoke(overlay, durable, image, env, scenario, report["checks"])
+            report["status"] = "config-only passed" if args.config_only else "passed"
+    finally:
+        try:
+            if built:
+                run("docker", "image", "rm", image)
+        finally:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(report, indent=2) + "\n")
+            print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
+    main()

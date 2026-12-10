@@ -1,0 +1,134 @@
+{
+  "date": "2026-12-09",
+  "base_sha": "c125bd07c6eea9f64066316ed0cc29680ff4a2ef",
+  "source_state": "base plus deployment changes; production Rust and Java reference unchanged",
+  "host": "macOS 15.3 arm64",
+  "compose_version": "Docker Compose version v2.40.3-desktop.1",
+  "native_caddy_version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=",
+  "configuration": {
+    "source": "c125bd07c6eea9f64066316ed0cc29680ff4a2ef",
+    "dirty": true,
+    "host": "macOS-15.3-arm64-arm-64bit",
+    "checks": [
+      "config: local, build=False, durable=False",
+      "config: local, build=False, durable=True",
+      "config: local, build=True, durable=False",
+      "config: local, build=True, durable=True",
+      "config: caddy, build=False, durable=False",
+      "config: caddy, build=False, durable=True",
+      "config: caddy, build=True, durable=False",
+      "config: caddy, build=True, durable=True",
+      "config: existing-proxy, build=False, durable=False",
+      "config: existing-proxy, build=False, durable=True",
+      "config: existing-proxy, build=True, durable=False",
+      "config: existing-proxy, build=True, durable=True",
+      "config: host-proxy, build=False, durable=False",
+      "config: host-proxy, build=False, durable=True",
+      "config: host-proxy, build=True, durable=False",
+      "config: host-proxy, build=True, durable=True"
+    ],
+    "status": "config-only passed"
+  },
+  "native_proxy": [
+    {
+      "durable": false,
+      "tls_validation": true,
+      "untrusted_ca_rejected": true,
+      "native_login_session_bidirectional_stomp": true,
+      "secure_httponly_cookie": true,
+      "edge_headers_captured_and_spoofing_rejected": true,
+      "sigterm_exit": 0,
+      "bootstrap_not_reset": true,
+      "integrity_check": "ok"
+    },
+    {
+      "durable": true,
+      "tls_validation": true,
+      "untrusted_ca_rejected": true,
+      "native_login_session_bidirectional_stomp": true,
+      "secure_httponly_cookie": true,
+      "edge_headers_captured_and_spoofing_rejected": true,
+      "sigterm_exit": 0,
+      "bootstrap_not_reset": true,
+      "integrity_check": "ok"
+    }
+  ],
+  "baseline": {
+    "binary": "clipcascade-rs",
+    "binary_sha256": "8e4a3308446bc106ffb767b9b5d7e427599fa235c4e3a215c44ca23b7c627715",
+    "cargo_lock_sha256": "a852120b2e9e6215a450c1cc3dd970cc19d880d8208de5eb50ea4e266c0f4edf",
+    "source_commit": "c125bd07c6eea9f64066316ed0cc29680ff4a2ef",
+    "working_tree_dirty": true,
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "profile": "p2s-memory-sessions",
+    "suite": "baseline",
+    "property_budget": "local",
+    "test_runtime": {
+      "python": "3.9.6 (default, Apr 30 2025, 02:07:17) \n[Clang 17.0.0 (clang-1700.0.13.5)]",
+      "hypothesis": "6.141.1"
+    },
+    "base_url": "http://127.0.0.1:56150",
+    "settings": {
+      "bind": "127.0.0.1:56150",
+      "max_message_size_mib": 1,
+      "cookie_secure": false,
+      "bootstrap_username": "admin"
+    },
+    "pytest_exit_code": 0,
+    "test_report": {
+      "tests": 464,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0
+    },
+    "server_stopped": true,
+    "server_exit_code": 0,
+    "forced_kill": false,
+    "shutdown_clean": true
+  },
+  "static_checks": {
+    "actionlint": "1.7.7 passed",
+    "caddy_adapt": "passed",
+    "shell_syntax": "passed",
+    "python_compile": "passed",
+    "cargo_fmt": "passed",
+    "git_diff_check": "passed"
+  },
+  "container_runtime": {
+    "status": "not run",
+    "reason": "Current desktop-linux daemon socket does not exist",
+    "linux_images_built": [],
+    "linux_images_run": [],
+    "public_acme": "not run",
+    "workflow_dispatched": false,
+    "image_published": false
+  },
+  "commands": [
+    "cargo build --workspace --locked --offline",
+    ".venv/bin/python tools/check_compose.py --config-only",
+    ".venv/bin/python tools/check_compose.py --report reports/compose-runtime-unavailable.json (failed: daemon unavailable)",
+    ".venv/bin/python tools/run_rust.py --suite baseline",
+    ".venv/bin/python tools/check_compose_native.py --caddy /private/tmp/clipcascade-compose-tools/caddy",
+    "actionlint .github/workflows/container.yml",
+    "sh -n deploy/compose/entrypoint.sh",
+    "DOMAIN=clipboard.example.com caddy adapt --config deploy/compose/caddy/Caddyfile --adapter caddyfile"
+  ],
+  "file_sha256": {
+    "Dockerfile": "4731c40a5245a448006818fc4ea9ef39dc4c3504677e63f4fec1f7be49705cbd",
+    ".dockerignore": "a432e2da520756d76948e04bbb8c998bd03b9ea219f53bb357e0002d1993a255",
+    ".github/workflows/container.yml": "978d261a8c20fe7b12f3b4be8db92eebe300fefd4326dbde5b89b08b89173036",
+    "tools/check_compose.py": "90054ffcfb6c72652c710ea47dcc040d25f3f6c343012484d6a32ea0fdeef3b4",
+    "tools/check_compose_native.py": "e8ffcdeed7d7a6981f05ebf557483aad8fbbc1631de7a7e42103d42ec812c75b",
+    "deploy/compose/.gitignore": "34fa7be86d981776ffa9c9a82d94254d4e6f2af1011d568a29b9429dd3d03ce6",
+    "deploy/compose/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "deploy/compose/NOTICE.md": "ce63b3f39f0fc71331ba3a63dd7e7f12322f1054122007619cd878bcbcb7c415",
+    "deploy/compose/caddy/Caddyfile": "fcf9cc04e24b360a194b01c4777399b40e2ee4a834aee9a4e01e52c7a9cb4c02",
+    "deploy/compose/compose.build.yml": "102b957b444e28d4cda6185900184d97d20f03f307bd61ef6646b3a74e3d33ed",
+    "deploy/compose/compose.caddy.yml": "48bf30d896ecfda66b063d17e9f2cfa387ca47b31a29ee9dc3c87e3584cc5eaa",
+    "deploy/compose/compose.existing-proxy.yml": "0afa80a8f7444639bbfce5cecdc074eae64ae9f634e9d540ccbb6e003ecc607c",
+    "deploy/compose/compose.host-proxy.yml": "99ae76c61ef5d8ca0fb0b0e9642d0a1965b76c184c80ebfc7722e4ff6b4151eb",
+    "deploy/compose/compose.local.yml": "8c13c2f17e4a55b562268f0eeab4c54e722557647c3509b0248b8973c7f31f87",
+    "deploy/compose/compose.yml": "30e4e685dd99ea675e3269e7649b2f95d5743361f09618334ae89e539e4a797f",
+    "deploy/compose/entrypoint.sh": "93c772d233e131def649225fc68a71a29bad8716a5d522e71f07ff18cbdae091"
+  }
+}

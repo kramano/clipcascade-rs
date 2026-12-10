@@ -1,0 +1,8 @@
+# Use only for a proxy running directly on the Docker host.
+services:
+  clipcascade:
+    ports:
+      - '127.0.0.1:${HTTP_PORT:-8080}:8080'
+    environment:
+      CLIPCASCADE_COOKIE_SECURE: 'true'
+      CLIPCASCADE_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the exact https origin}

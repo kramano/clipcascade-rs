@@ -1,0 +1,25 @@
+# Adapted from the pinned upstream Caddy overlay; see NOTICE.md.
+services:
+  clipcascade:
+    environment:
+      CLIPCASCADE_COOKIE_SECURE: 'true'
+      CLIPCASCADE_ALLOWED_ORIGINS: 'https://${DOMAIN:?Set DOMAIN to a dedicated hostname}'
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.9-alpine}
+    restart: unless-stopped
+    depends_on:
+      clipcascade:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to a dedicated hostname}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [backend]
+volumes:
+  caddy_data:
+  caddy_config:

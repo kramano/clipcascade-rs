@@ -1,0 +1,11 @@
+# Use with an existing container proxy; never combine with compose.local.yml.
+services:
+  clipcascade:
+    environment:
+      CLIPCASCADE_COOKIE_SECURE: 'true'
+      CLIPCASCADE_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the exact https origin}
+    networks: [backend, proxy]
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?Set PROXY_NETWORK to an existing proxy network}

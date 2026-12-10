@@ -1,0 +1,136 @@
+name: Container
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing version tag to test (vX.Y.Z or vX.Y.Z-suffix)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish tested images to GHCR'
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.identity.outputs.sha }}
+      version: ${{ steps.identity.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ (github.event.release.tag_name || inputs.tag) && format('refs/tags/{0}', github.event.release.tag_name || inputs.tag) || github.sha }}
+          persist-credentials: false
+      - id: identity
+        env:
+          VERSION_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == release || "$EVENT" == workflow_dispatch ]]; then
+            [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9][a-zA-Z0-9.-]*)?$ ]]
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION_TAG:-test}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      SOURCE_SHA: ${{ needs.source.outputs.sha }}
+      VERSION: ${{ needs.source.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - name: Check the exact source revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          rustup show
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.txt
+      - name: Build final image on the native architecture
+        run: |
+          docker build --platform "linux/$ARCH" \
+            --build-arg "VCS_REF=$SOURCE_SHA" --build-arg "VERSION=$VERSION" \
+            -t "clipcascade-rs:tested-$ARCH" .
+          test "$(docker image inspect --format '{{.Architecture}}' "clipcascade-rs:tested-$ARCH")" = "$ARCH"
+      - name: Exercise the final image and all deployment paths
+        run: .venv/bin/python tools/check_compose.py --image "clipcascade-rs:tested-$ARCH" --report "reports/compose-$ARCH.json"
+      - name: Save the tested image without publishing
+        run: docker save "clipcascade-rs:tested-$ARCH" | gzip > "image-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: container-image-${{ matrix.arch }}-${{ needs.source.outputs.sha }}
+          path: image-${{ matrix.arch }}.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-evidence-${{ matrix.arch }}-${{ needs.source.outputs.sha }}
+          path: reports/
+          retention-days: 14
+
+  publish:
+    needs: [source, verify]
+    if: >-
+      github.repository == 'kramano/clipcascade-rs' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/kramano/clipcascade-rs
+      SOURCE_SHA: ${{ needs.source.outputs.sha }}
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: container-image-*-${{ needs.source.outputs.sha }}
+          merge-multiple: true
+      - name: Log in only after both architecture jobs passed
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publish the tested images and multiarch manifests (no rebuild)
+        run: |
+          for arch in amd64 arm64; do
+            gunzip -c "image-$arch.tar.gz" | docker load
+            test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "clipcascade-rs:tested-$arch")" = "$SOURCE_SHA"
+            docker tag "clipcascade-rs:tested-$arch" "$IMAGE:sha-$SOURCE_SHA-$arch"
+            docker push "$IMAGE:sha-$SOURCE_SHA-$arch"
+          done
+          for tag in "$VERSION" "sha-$SOURCE_SHA"; do
+            docker manifest create "$IMAGE:$tag" "$IMAGE:sha-$SOURCE_SHA-amd64" "$IMAGE:sha-$SOURCE_SHA-arm64"
+            docker manifest push "$IMAGE:$tag"
+          done
+      - name: Remove registry credentials
+        if: always()
+        run: docker logout ghcr.io

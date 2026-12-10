@@ -1,0 +1,11 @@
+# Adapted from Sathvik Rao Poladi's ClipCascade; see ../NOTICE.md.
+{$DOMAIN} {
+	reverse_proxy clipcascade:8080 {
+		header_up -Forwarded
+		header_up -X-Forwarded-Prefix
+		header_up -X-Forwarded-Port
+		# Single HTTPS edge, with no trusted_proxies configured. Caddy rebuilds
+		# X-Forwarded-For/Host/Proto and ignores untrusted incoming values.
+	}
+}
+# Caddy preserves Host, upgrades WebSockets, and obtains/renews certificates.
