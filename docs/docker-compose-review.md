@@ -74,6 +74,16 @@ requires two distinct ticks 18–25 seconds apart. No server timing or assertion
 was disabled. A one-second test-only health start interval reduces repeated
 startup polling; the shipped health check retains its production intervals.
 
+Run `6d66fb6d812388892d91867bbbbcdbafc738b8f1`
+([Container](https://github.com/kramano/clipcascade-rs/actions/runs/48464423255))
+passed all local, Caddy and existing-proxy mode/store combinations on arm64,
+including real IPv4/IPv6 source separation, spoof/chain rejection, captured
+Host/Origin/scheme, STOMP heartbeat and P2P idle survival. The host-proxy fixture
+then failed to attach a static-IP test client to an automatically allocated
+Docker network. The disposable host-proxy test network now declares its subnet;
+the production host overlay remains unchanged. This is a fixture allocation fix,
+not a relaxation of the untrusted-peer assertion.
+
 Hosted execution is in progress. This section is updated only from completed
 runs; workflow definitions and static parsing alone are not runtime evidence.
 Local daemon is unavailable; no runtime was installed and no Docker context was

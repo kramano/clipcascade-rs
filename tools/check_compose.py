@@ -209,9 +209,12 @@ def check_runtime(stack):
                'if command -v "$tool" >/dev/null; then exit 1; fi; done; test ! -e /src; '
                'test -s /usr/share/doc/clipcascade-rs/LICENSE; '
                'test -s /usr/share/doc/clipcascade-rs/js-sha3.LICENSE')
+    assert stack.call("exec", "-T", "clipcascade", "cat", "/proc/1/comm") == "clipcascade-rs"
     status = stack.call("exec", "-T", "clipcascade", "cat", "/proc/1/status")
     assert "Uid:\t10001\t10001\t10001\t10001" in status
-    assert "CapEff:\t0000000000000000" in status
+    assert "Gid:\t10001\t10001\t10001\t10001" in status
+    for capability_set in ("CapEff", "CapPrm", "CapInh", "CapAmb"):
+        assert capability_set + ":\t0000000000000000" in status
     assert "NoNewPrivs:\t1" in status
     assert info["HostConfig"]["ReadonlyRootfs"]
     for path in ('/data', '/data/clipcascade.sqlite'):
@@ -219,6 +222,11 @@ def check_runtime(stack):
         assert permissions == ('10001:10001:700' if path == '/data' else '10001:10001:600'), permissions
     stack.call('exec', '-T', '--user', '10001:10001', 'clipcascade', 'sh', '-ec',
                'test -w /data/clipcascade.sqlite; test -r /run/clipcascade/bootstrap-password')
+    sidecars = stack.call('exec', '-T', 'clipcascade', 'sh', '-ec',
+                          'stat -c "%u:%g:%a" /data/clipcascade.sqlite*')
+    assert sidecars and all(mode == '10001:10001:600' for mode in sidecars.splitlines())
+    directory_mode = stack.call('exec', '-T', 'clipcascade', 'stat', '-c', '%u:%g:%a', '/run/clipcascade')
+    assert directory_mode == '10001:10001:700'
     mode = stack.call(
         "exec",
         "-T",
@@ -497,7 +505,7 @@ def proxy_headers(stack, overlay, caddy, caddyfile, http, ca, report):
             'python:3.13-slim', 'python', '/probe.py']
     capture_port = port() if overlay == 'host-proxy' else 8090
     try:
-        run(*args, str(capture_port))
+        run(*args, str(capture_port), "127.0.0.1" if overlay == "host-proxy" else "0.0.0.0")
         capture = json.loads(run('docker', 'inspect', helper))[0]
         capture_ip = '127.0.0.1' if overlay == 'host-proxy' else capture['NetworkSettings']['Networks'][network]['IPAddress']
         upstream = f"127.0.0.1:{stack.env['HTTP_PORT']}" if overlay == 'host-proxy' else 'clipcascade:8080'
@@ -578,6 +586,10 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
             "services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n      start_interval: 1s\n    environment:\n"
             f"      CLIPCASCADE_ALLOWED_ORIGINS: {url}\n"
         )
+        if overlay == "host-proxy":
+            with extra.open("a") as stream:
+                stream.write("networks:\n  backend:\n    ipam:\n      config:\n"
+                             "        - subnet: 172.30.243.0/24\n")
         if overlay == "existing-proxy":
             with extra.open("a") as stream:
                 stream.write("    networks:\n      proxy:\n"

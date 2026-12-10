@@ -20,4 +20,4 @@ class Capture(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    HTTPServer(('0.0.0.0', int(sys.argv[1])), Capture).serve_forever()
+    HTTPServer((sys.argv[2], int(sys.argv[1])), Capture).serve_forever()
