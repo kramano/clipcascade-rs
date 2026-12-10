@@ -12,6 +12,8 @@ pub struct Config {
     pub session_ttl: Duration,
     pub max_message_size_mib: u32,
     pub allowed_origins: String,
+    pub lockout: clipcascade_rs::lockout::Config,
+    pub trusted_proxies: crate::login_policy::TrustedProxies,
 }
 
 impl Config {
@@ -45,6 +47,11 @@ impl Config {
             session_ttl: Duration::from_secs(ttl),
             max_message_size_mib,
             allowed_origins: value("CLIPCASCADE_ALLOWED_ORIGINS", "*")?,
+            lockout: lockout_config(value)?,
+            trusted_proxies: crate::login_policy::TrustedProxies::parse(&value(
+                "CLIPCASCADE_TRUSTED_PROXIES",
+                "",
+            )?)?,
         })
     }
 
@@ -88,5 +95,94 @@ fn value(key: &str, default: &str) -> Result<String, String> {
         Ok(value) => Ok(value),
         Err(env::VarError::NotPresent) => Ok(default.into()),
         Err(env::VarError::NotUnicode(_)) => Err(format!("{key} must be UTF-8")),
+    }
+}
+
+fn lockout_config(
+    mut read: impl FnMut(&str, &str) -> Result<String, String>,
+) -> Result<clipcascade_rs::lockout::Config, String> {
+    let mut config = crate::login_policy::defaults();
+    let mut number = |key: &str, default: u64| -> Result<u64, String> {
+        read(key, &default.to_string())?
+            .parse::<u64>()
+            .map_err(|_| format!("{key} must be a positive integer"))
+    };
+    config.max_users = usize::try_from(number(
+        "CLIPCASCADE_LOCKOUT_MAX_USERS",
+        config.max_users as u64,
+    )?)
+    .map_err(|_| "lockout user cap too large")?;
+    config.max_ips = usize::try_from(number(
+        "CLIPCASCADE_LOCKOUT_MAX_IPS",
+        config.max_ips as u64,
+    )?)
+    .map_err(|_| "lockout IP cap too large")?;
+    config.unique_ips = usize::try_from(number(
+        "CLIPCASCADE_MAX_UNIQUE_IP_ATTEMPTS",
+        config.unique_ips as u64,
+    )?)
+    .map_err(|_| "unique IP limit too large")?;
+    config.attempts = number("CLIPCASCADE_MAX_ATTEMPTS_PER_IP", config.attempts)?;
+    config.base_seconds = number("CLIPCASCADE_LOCK_TIMEOUT_SECONDS", config.base_seconds)?;
+    config.scale = number("CLIPCASCADE_LOCK_TIMEOUT_SCALING_FACTOR", config.scale)?;
+    config.retention_seconds = number(
+        "CLIPCASCADE_LOCKOUT_RETENTION_SECONDS",
+        config.retention_seconds,
+    )?;
+    if !crate::login_policy::valid_config(config) {
+        return Err(
+            "lockout settings must be positive, with max users <= 65536 and max IPs <= 262144"
+                .into(),
+        );
+    }
+    Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lockout_configuration_is_validated_without_environment_races() {
+        let keys = [
+            "CLIPCASCADE_LOCKOUT_MAX_USERS",
+            "CLIPCASCADE_LOCKOUT_MAX_IPS",
+            "CLIPCASCADE_MAX_UNIQUE_IP_ATTEMPTS",
+            "CLIPCASCADE_MAX_ATTEMPTS_PER_IP",
+            "CLIPCASCADE_LOCK_TIMEOUT_SECONDS",
+            "CLIPCASCADE_LOCK_TIMEOUT_SCALING_FACTOR",
+            "CLIPCASCADE_LOCKOUT_RETENTION_SECONDS",
+        ];
+        for key in keys {
+            for invalid in ["0", "-1", "1.5", "", "18446744073709551616"] {
+                assert!(
+                    lockout_config(|name, default| Ok(
+                        if name == key { invalid } else { default }.into()
+                    ))
+                    .is_err(),
+                    "{key}={invalid}"
+                );
+            }
+        }
+        for (key, invalid) in [(keys[0], "65537"), (keys[1], "262145")] {
+            assert!(
+                lockout_config(|name, default| Ok(
+                    if name == key { invalid } else { default }.into()
+                ))
+                .is_err()
+            );
+        }
+        let config = lockout_config(|_, default| Ok(default.into())).unwrap();
+        assert_eq!(config, crate::login_policy::defaults());
+        let large = lockout_config(|key, default| {
+            Ok(if key == keys[4] {
+                "18446744073709551615"
+            } else {
+                default
+            }
+            .into())
+        })
+        .unwrap();
+        assert_eq!(large.base_seconds, u64::MAX);
     }
 }

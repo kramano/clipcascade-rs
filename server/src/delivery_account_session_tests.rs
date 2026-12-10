@@ -32,6 +32,7 @@ mod account_controls {
                 logins.push(
                     backend
                         .authenticate(Credentials {
+                            client_ip: "127.0.0.1".parse().unwrap(),
                             username: "alice".into(),
                             password: hex::encode(Sha3_512::digest(b"secret")),
                         })

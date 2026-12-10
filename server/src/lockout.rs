@@ -1,4 +1,4 @@
-//! Synchronous, bounded login-attempt policy. HTTP login does not yet use it.
+//! Synchronous, bounded login-attempt policy used by the HTTP auth owner.
 //! Keys are collision-free, process-local handles for canonical usernames and IPs.
 use vstd::prelude::*;
 

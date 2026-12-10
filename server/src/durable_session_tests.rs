@@ -24,6 +24,7 @@ async fn open(url: &str, persistent: bool) -> Backend {
 async fn login(backend: &Backend) -> User {
     backend
         .authenticate(Credentials {
+            client_ip: "127.0.0.1".parse().unwrap(),
             username: "admin".into(),
             password: hex::encode(Sha3_512::digest(b"secret")),
         })
@@ -97,6 +98,7 @@ async fn verified_credentials_cannot_cross_user_or_global_logout() {
         let user = login(&backend).await;
         let verified = backend
             .verify_credentials(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: hex::encode(Sha3_512::digest(b"secret")),
             })
@@ -130,6 +132,7 @@ async fn committed_revocation_survives_crash_before_registry_update_or_reply() {
             .unwrap();
         let alice = backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "alice".into(),
                 password: "wire".into(),
             })
@@ -351,6 +354,7 @@ async fn migration_preserves_old_checksum_accounts_and_bootstrap() {
     assert!(
         backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "existing".into(),
                 password: "wire".into()
             })
@@ -361,6 +365,7 @@ async fn migration_preserves_old_checksum_accounts_and_bootstrap() {
     assert!(
         backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: "wire".into()
             })
@@ -408,6 +413,7 @@ async fn recovery_uses_stable_account_not_reused_core_index() {
         .unwrap();
     let alice = backend
         .authenticate(Credentials {
+            client_ip: "127.0.0.1".parse().unwrap(),
             username: "alice".into(),
             password: "wire".into(),
         })
