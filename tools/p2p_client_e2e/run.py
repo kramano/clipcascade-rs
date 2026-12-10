@@ -237,9 +237,10 @@ class Harness:
         self.meta["port"] = self.port
         for label in ("a", "b"):
             name = self.prefix + "-" + label
-            self.docker("run", "-d", "--name", name, "--network", self.prefix, self.args.image)
             c = Client(self, name)
+            # Track before Docker can create it and then time out locally.
             self.clients.append(c)
+            self.docker("run", "-d", "--name", name, "--network", self.prefix, self.args.image)
             self.docker("exec", "-d", name, "Xvfb", ":99", "-screen", "0", "800x600x24", "-nolisten", "tcp")
             wait_for(lambda: c.command("test", "-S", "/tmp/.X11-unix/X99", check=False).returncode == 0)
             pref = {"server_url": self.client_base, "username": "p2p_e2e", "cipher_enabled": True,
@@ -407,7 +408,11 @@ class Harness:
         for c in self.clients:
             if c.process:
                 attempt(c.name + "-client", c.stop)
-            attempt(c.name + "-remove", lambda c=c: self.docker("rm", "-f", c.name))
+            def remove_container(c=c):
+                result = self.docker("rm", "-f", c.name, check=False)
+                if result.returncode and b"no such container" not in result.stderr.lower():
+                    raise RuntimeError("Owned container removal failed")
+            attempt(c.name + "-remove", remove_container)
         # Missing networks after a partial setup are harmless; daemon/transport
         # errors still make removal unverifiable and therefore fail the run.
         def remove_network():
