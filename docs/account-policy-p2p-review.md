@@ -13,7 +13,8 @@
 2. **P2: restart/teardown observations are not gates.** The runner records old-cookie statuses, shutdown cleanliness and removal facts without asserting them. It can report success after unexpected session survival or forced shutdown. Require the expected observations and reject incomplete cleanup.
 3. **P2: SIGSTOP evidence lacks stopped-state acknowledgement.** The runner sends SIGSTOP and immediately starts generating markers. Wait for the owned child's stopped status before generating either new marker, retain this fact, and guarantee SIGCONT on errors/interruption.
 4. **P2: name-reuse regression gap.** Tests cover stale cookies and stable IDs after purge, but no focused regression combines immediate delete/rename reuse with an in-flight verified credential callback or retained username lockout. Add owner-level schedules that prove those boundaries, including restart/grant behavior where applicable.
-5. **P3: current-state documentation is stale after combination.** Compatibility/backlog still exclude all real-client WebRTC evidence. Link the bounded Linux package result without expanding it to physical hosts, NAT/TURN, public TLS, Android, automatic reauthentication or direct-channel revocation.
+5. **P2: image receive race.** Waiting only for a PNG signature can read the preceding direction's image from the recipient clipboard and fail before the new image arrives. Wait for exact decoded dimensions/pixels within the existing deadline, not merely any PNG.
+6. **P3: current-state documentation is stale after combination.** Compatibility/backlog still exclude all real-client WebRTC evidence. Link the bounded Linux package result without expanding it to physical hosts, NAT/TURN, public TLS, Android, automatic reauthentication or direct-channel revocation.
 
 ## Review boundaries
 
