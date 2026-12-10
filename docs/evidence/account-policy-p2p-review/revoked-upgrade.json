@@ -1,0 +1,27 @@
+[
+  {
+    "server": "rust",
+    "source": "ea9dfb0d0c7eaaf4e46e3fef3ea31161512577ff",
+    "exit": 0,
+    "binary_sha256": "f8b6420330d54973775dc5ce9df8b9ed6d5f7438b52f96f54532131c26709db6",
+    "junit": {
+      "tests": 1,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "server": "java",
+    "source": "ea9dfb0d0c7eaaf4e46e3fef3ea31161512577ff",
+    "exit": 1,
+    "binary_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+    "observed_failure": "A data opcode arrived after logout and late CONNECT; strict close assertion failed. Payload was not retained; no stronger fresh payload claim is made."
+  },
+  {
+    "check": "strict closure helper harness",
+    "command": ".venv/bin/python -m pytest tests/harness/test_revoked_connect.py -q",
+    "passed": 13,
+    "negative_guards": "CONNECTED text/binary, timeout and other OSError remain failures."
+  }
+]
