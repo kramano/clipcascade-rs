@@ -156,11 +156,71 @@ historical experiment reports remain identified as historical.
 
 ## Validation and retained evidence
 
-Final results and source hashes are recorded in the compact review evidence
-alongside this report. Raw logs and runner JUnit/lifecycle metadata remain under
-this checkout's ignored `reports/` tree. They are local artifacts, not promised
-files in a clean clone. Initial environment failures and the invalidated mutation
-run are retained separately; they are not successful selections.
+The committed [evidence summary](evidence/http-p2p-docs-review-2026-12-09.json)
+records exact commands, exit codes, JUnit counts and case-identity hashes, 125
+tracked input hashes, per-run binary hashes, lifecycle outcomes and proof controls.
+The complete reviewed source/test revision is
+`711ef574ea9044f020b28a19515256ab92a4eb4a`. The final evidence commit changes only
+this report and its summary. Runtime Rust sources are identical to `72a56c8`.
+Runs started at `72a56c8` may report a dirty tree while documentation and the two
+external integration tests were being prepared; they are not mislabeled as clean
+final-HEAD runs. Final Cargo/package checks ran after `711ef57` was committed.
+Individual builds produced different binary hashes; each runner's observation is
+retained and no byte-for-byte reproducible-build claim is made.
+
+All commands run from the review checkout. Python below is `.venv/bin/python`
+with the existing complete review environment; `--locked --offline` reuses cached
+Cargo dependencies. Dates are local; elapsed times under concurrent validation
+are not benchmarks.
+
+| Selection / command | Observed result |
+| --- | --- |
+| `cargo fmt --all -- --check`; `rustfmt --edition 2024 --check server/src/*tests.rs server/src/auth_sessions.rs` | Both pass, including out-of-line include modules |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Pass |
+| `cargo test --workspace --locked` | 191 passed (3 library, 145 binary, 43 external); 0 failed/ignored |
+| `cargo package -p clipcascade-rs --locked --offline` | Package plus package verification build pass |
+| `python -m pytest tests/harness -q` | 184 passed |
+| `python tools/check_http_lifecycle.py` | 6 passed |
+| `python tools/run_rust.py --suite all` | 483 passed: 299 contract + 184 harness, 0 skipped; local generated budget completed 48 examples across 12 parametrizations |
+| `python tools/run_rust.py --suite regressions` | 18 passed, 0 skipped |
+| `python tools/run_lockout.py --server rust` and `--server java` | 5 shared passed each, identical case identities |
+| `python tools/run_lockout.py --server rust --suite regressions` | 3 passed |
+| Same strict lockout selection on Java | 3 expected assertion failures, no errors/skips; distinct from the passing contract |
+| `python tools/run_rust_p2p.py --suite all`; `python tools/run_reference_p2p.py --suite all` | 40 passed each, including fixed/generated/replay/real heartbeat; identical case identities |
+| Rust P2P `--suite generated --replay tests/p2p/fixtures/lifecycle.json` | 1 explicit replay passed |
+| Rust P2P `--suite spoofing`, `--suite races`, `--suite regressions --user-cap 0` | 12, 10 and 1 passed respectively |
+| Java P2P `--suite spoofing` | 12 expected assertion failures, no errors/skips |
+| Rust P2P `--suite limits` with global/user caps `(0,-1)`, `(1,-1)`, `(2,-1)`, `(-1,1)`, `(-1,2)`, `(2,1)` | 3 passed per point, 18 total |
+| Rust P2P `--suite rate --rate -1`, `0`, `1` | 2 passed per point, 6 total |
+| `python tools/run_sessions.py --server rust` | 25 P2S memory/durable/restart checks passed |
+| `python tools/run_sessions.py --server rust --mode p2p`, same with `--server java` | 12 passed each, including both new combined tests |
+| Focused P2P session `-k test_login_lock` on Rust | 2 passed, 10 explicitly deselected; the later full 12-case run has no deselection |
+| `python -m tests.support.p2p_process_audit --server rust` | SIGTERM reaps runner children, frees port and removes runtime; wrong-mode denial and external-process ownership checks pass |
+| `python3 tools/verify_verus.py` | 196 verified, 0 errors, pinned macOS aarch64 verifier with `--no-cheating` |
+| `python3 tools/check_lockout_mutations.py`; `python3 tools/check_p2p_mutations.py` | 14/14 and 14/14 compiled witnesses reach wrong behavior, named proof obligations reject it; production sources unchanged |
+| Local Markdown paths/anchors and `git diff --check` | Pass |
+
+Heartbeat observations: Rust closed the non-ponging peer with 1001 at 160.001s,
+Java at 142.182s; both preserved a responsive signaling peer. Java's scheduler
+phase differs; both satisfy the same cadence and aging assertions. The broader
+Java cap/rate matrix and Java strict zero-cap/race suites were reviewed in source
+and prior reports, not freshly rerun here. No prior counts are added to this table.
+
+All passing JUnit selections report zero failures, errors and skips. The two
+Java strict selections intentionally fail and are never included in passing totals.
+Session/lockout lifecycle records have matched start/stop counts and expected
+termination, including intentional SIGKILL cases. Wire runners report clean
+shutdown; the process audit checks cancellation and external-process ownership.
+
+Raw logs and runner JUnit/lifecycle metadata remain under this checkout's ignored
+`reports/` tree. They are local artifacts, not promised files in a clean clone.
+Initial failures are retained in `reports/review/initial-environment/`: missing
+Hypothesis in the first selected venv, sandbox denial of loopback binding, online
+package index resolution and the included-file formatting failure. Each required
+selection was rerun after correcting its environment. The first lockout mutation
+run detected the concurrent whitespace correction and is explicitly not counted;
+its complete unchanged-source rerun is the 14/14 result above. The existing
+Python 3.9 LibreSSL warning concerns these plain-loopback tests, not TLS evidence.
 
 ## Limits
 

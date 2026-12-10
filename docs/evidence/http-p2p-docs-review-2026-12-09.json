@@ -1,0 +1,2115 @@
+{
+  "date_local": "2026-12-09",
+  "timezone": "America/Argentina/Buenos_Aires",
+  "base": "c125bd07c6eea9f64066316ed0cc29680ff4a2ef",
+  "features": {
+    "http": "eea455ec685d55333e1808c1291daf27abc55ff4",
+    "p2p": "c62aab2bb01289d5c9aa9c7eb3dd249cb3f7ca5d",
+    "docs": "039f702b360d56aea145aa65cbb555b47841d529"
+  },
+  "three_input_merge": "5b30f13c1615389cf6b8a5b8ba9ef7aba7b9667f",
+  "runtime_revision": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+  "integration_revision": "711ef574ea9044f020b28a19515256ab92a4eb4a",
+  "source_sha256": {
+    ".github/workflows/check.yml": "02fc21f8982c03fab473a7d6294eab75a1829b47bf9df5fd9d376364faef3bf1",
+    "Cargo.lock": "a852120b2e9e6215a450c1cc3dd970cc19d880d8208de5eb50ea4e266c0f4edf",
+    "Cargo.toml": "4340e821ce140a0367d44f2d4ee9123d1af150900d47aac77041a9247ab1c173",
+    "reference/java/manifest.json": "3671189138d282a2e308428e8be9f35c7bd69aceb4620a7f581c758dbee72707",
+    "rust-toolchain.toml": "6b1cf8341d9a08d76c6deb1e9df90a0b208d0ef0d00ee05e0173e9cd4f0f425d",
+    "server/src/account_session_tests.rs": "1dbd5fec1454a26faf3982bfb51aab3b7e2addc55c7f1c2c7505794fe96738bd",
+    "server/src/auth.rs": "1524c58a93c624b5a0f7b26e62109199e6b30d779e6e86483ded988603233fce",
+    "server/src/auth_lockout_tests.rs": "ed8ff89aa3f70279bfe8aa96a28178ad8298927a978f20167c1bcd51c2ac5061",
+    "server/src/auth_sessions.rs": "0b863ea25342186fee6c4b9258a27471edefb8c85da23316b7a0260ba1626075",
+    "server/src/ccb1.rs": "3e536585532f837bf1718a89d1fc9f1e6bd6fad671c26b050168a15c07b20f7e",
+    "server/src/config.rs": "0ed89855fa6370360171068b99c14bc9ab7e25ce181bcc7e9913a63e79525caa",
+    "server/src/delivery.rs": "2d52fe6662a94bfc5ba811ffa87f33a18f5aca05f1948602dcc89bca5c67cd18",
+    "server/src/delivery_account_session_tests.rs": "d0fad82209c47d4d06e0df0a305a1c57f455db541e7b006d8d491dd8d19e2c2a",
+    "server/src/delivery_extended_tests.rs": "76f8be26383412a7068c0c45310f32e8bf7b9bef29608fc9ce18c4bfd80a8679",
+    "server/src/durable_http_tests.rs": "d77e6bf99d7bb8e82fcb7c85f3e83400080b56ac61b72b25da1981563fe04899",
+    "server/src/durable_session_tests.rs": "ab1ebe3fabd945840b2f4e8df95b6c5b7699fd77fe26ebe38628ecf6ff384b62",
+    "server/src/http.rs": "b75b980215d427e02c30a3c3aadda77004eb0508bec33a93da6551ebc457d706",
+    "server/src/http_lockout_tests.rs": "d5c51cc9f879a2f29d0380164ff16a1c377a0f915a4b3c588c814cb0f4d70d9b",
+    "server/src/http_tests.rs": "905dbe035b8704df37b4fa982627968a73639c97c933591037d4ff0be329b58d",
+    "server/src/legacy.rs": "9930229ab9ff2910bb163a9c20c085b9d868233aaa3132fecf4a8ee02adc5e79",
+    "server/src/lib.rs": "2b5ef1ea39b147f4664217826f35dba8cdd0c9c1150cf1bf4a98e47b9b364cb0",
+    "server/src/lockout.rs": "13677d756b713d12803398800886876083292e7bfa3390b95bbadb047c4b3a6f",
+    "server/src/login_policy.rs": "c928c06877916875c2a2db4a7b7f9790045fcfe8f9ad5466b148ca91601c8734",
+    "server/src/main.rs": "16b10a5907252e54e40dac2bbf17c251a3bfd46512691ffab1d89efc6d756528",
+    "server/src/p2p.rs": "425d83169ebd6eb9e6860ae319c18eb0354f5abeb96e22995ce2c8067abd5208",
+    "server/src/p2p_network.rs": "4f0c2e28a583aafb350e7a2fd5da865ebafb1b3fad5f23c4f36b0569a226024a",
+    "server/src/recipients.rs": "2044d24d3d7356c9c3d3266663a6f48277ece1c4e3f015567e88ebb8c451f9cb",
+    "server/src/routing.rs": "20f087334aa2b0c6336fe0eeaaa95c811bf937acd22c65b06be17117fe667649",
+    "server/src/sessions.rs": "b4c6fdafc017f12e5f3f367c67f1793add867e8376d30518d7e529e8cb3f2fe1",
+    "server/src/state.rs": "c6b7580a813a662ff3fdd11570a86e93e4a5ef4901b1b254cda4c8560d3b7d15",
+    "server/src/stomp.rs": "7e2126c219ffeff10dfae967ac5c9fc832e2f26fb91c61ccb3a31861d4c63f31",
+    "server/src/websocket.rs": "583678ce26c1756839ea3b0b25d675e6bd9f08efd1e8712deb5f9ace839c2ce9",
+    "server/tests/README.md": "e154d460143987d87a300018ca880629ca4549c46fa5f171b004017dcaadcb0a",
+    "server/tests/extensions.rs": "93d888ba5718aee314f24198ad12e63988260b403f7fa2e1dfb3fd0951c0decf",
+    "server/tests/lockout_core.rs": "7ef054776a26885749d8b507fd115d336f1d836dac6cf6d16b05217ec98b625a",
+    "server/tests/lockout_model.rs": "cc74500b0a5d2a66524101a0e8512ce254416e5ccfca54ed087e6469fbd6306d",
+    "server/tests/p2p_core.rs": "8fc7bbafce133fec9f8c5dcefa50005cbc72aedca90671c2f4164fe780251bbc",
+    "server/tests/recipients.rs": "3fe9e588f9de98bf60e7563d7a05459ca8167feccccccb6d3d223e91b700a458",
+    "server/tests/state.rs": "586881106544801e6e921d30c02a4dd74f2497151a06fd0ab7d6dc364e1bf61c",
+    "tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tests/conftest.py": "a90d6cffb124f5fafa2327a44732e44d06d9caf1d0bbfbd7c647d4784dac2fe2",
+    "tests/contract/__init__.py": "c31da88480d6d6795050b5b6c360db4dae28a555b04064c08dfeb28922459ab3",
+    "tests/contract/test_account_session_controls.py": "4ef1a5e80e9e3926dfedbd3ec23a11024efabc49f8ac96f8815aebfdaaaa8b02",
+    "tests/contract/test_contract.py": "b17e87db76f0f21fa2b93b42f91e01e05196cf1a3b0d36d50d71721a1de539be",
+    "tests/contract/test_extended.py": "8909053a0edd761ae54e6e6abab59910cfa784269fb450f58a82738b804e6c04",
+    "tests/contract/test_http_names.py": "72dd1ae59c3b9253e064549af23957fc49ac994b0c81c7d2d344c4bb8022452e",
+    "tests/contract/test_http_review.py": "7a37179591c341f9bfbc98fa8d2d0d7fb4b72995886ea117e97ed41d839cbf84",
+    "tests/contract/test_http_sessions.py": "6cd0d5258f13b91210d13915a2a6ce312fdb885926d623ed8f04976bb2ca8a44",
+    "tests/contract/test_legacy.py": "61136902f1adf99b0892bde378cdbc2b520c63bcaf607d5b4665b27893629fe5",
+    "tests/contract/test_protocol_properties.py": "659c8c7a975a44bf6717bb0fe919b2b84353311387aca732b9dd6e374ea8ad10",
+    "tests/contract/test_protocol_properties_replay.py": "fe2d77a6f1fde0365b6f3510789b61ca5d978d9d84480a73f9fd7e7cbab3aeaf",
+    "tests/corpus/p2s-v1-boundaries.json": "1e4a0cb667106b91be1c80f78d9edb949fd55e74d99d7184565aee5992db607b",
+    "tests/corpus/regressions/p2s-v1-crlf-split.json": "ccf30ac6ae56f43955ab8191a1f35eb11d84402bf9d7d194fef02f78b949a8df",
+    "tests/corpus/regressions/p2s-v1-generated-crlf-split.json": "d2c53a48a112746ffdee592d7d0656dcf4da5737e74ecc58bc4f89a70383b839",
+    "tests/destructive/test_account_self_controls.py": "af990bb518f55e1ffac97f5010a739d3e3bb3c0e2da85f5b7a693e4a4dc28186",
+    "tests/harness/__init__.py": "ad0f24c63bdba2d9c470d0eba5821285d089453172d19d327318c29266e5d533",
+    "tests/harness/test_benchmark.py": "d491ebf61dc315314f28ef64cfc749fcc32ff9c2c30915bc97125e74a8ab8bea",
+    "tests/harness/test_contract_runners.py": "905824f2ec8d756d148681ec663f6847ae234fbe4f974c2a7bfd8d153eff947d",
+    "tests/harness/test_p2p_runner.py": "c7a22d7f7e34f04b2433dd83d4b81244998099be6556885c9638e05f0566a550",
+    "tests/harness/test_protocol_property_harness.py": "bf0db430a4e770c02badc65ae0a881523ec9871e564423148221534886b72fd6",
+    "tests/harness/test_restart_server.py": "4e78e387c7ee0359be11cd19151a4c0efc48c959a08e2b158c2e2212de3896f1",
+    "tests/harness/test_revoked_connect.py": "5026895d947b7c6be480de1ba60b6271f912522cec76e7084dbb68fc0e754331",
+    "tests/harness/test_stomp_parser.py": "e0dbd087d46fa70fe51708e6f31dd4c559cbd877e2782b8aa15e565375bc5844",
+    "tests/lockout/test_http_lockout.py": "b484193fcf671feaf4d901c38df5453e04f87cda91de5d25b1d7299a6206a885",
+    "tests/lockout_regressions/test_http_lockout_regressions.py": "81abc34486c098270c1aa03e68b72e177b7e0ac36210b6afa6b16bdb4be0f623",
+    "tests/p2p/fixtures/lifecycle.json": "2019a2d98cdc28370309f41aa329c3106bbb0161b3f0244369029234882f618f",
+    "tests/p2p/test_fixed.py": "2e99e7337648e5aab983f3e608365ed0d372bef6b867e90b0c71a82d27629599",
+    "tests/p2p/test_generated.py": "eb4eaca057b688b8290181f375575bb94bdbc7472aaa8f54d84c437382596c92",
+    "tests/p2p/test_limits.py": "6d676d7920c013abdcaf710945d958182c38c20fab23d0d5ff807f155916e6c1",
+    "tests/p2p/test_races.py": "45aeab6bc2b5f3b81b68b97229d0c3e5ac645b1a253ddf0675bfea980e2508dd",
+    "tests/p2p/test_rate.py": "175f1ae7eaead39be0915c5be7e06b80f8c600ff833e28587d5d535dc5bcdae8",
+    "tests/p2p/test_regressions.py": "9e7546907477b7a250553fd955d91bf995fc3424d05b7207d9fad52c5ba80a25",
+    "tests/p2p/test_revocation.py": "8f10d7fde94f7328c5ed0bc607d679d3f471817a568e9cd84cce4f1124753f69",
+    "tests/p2p/test_slow.py": "5c86e6655bdf2a66a9c4a988e29735a6614725a448a806df30ce436bd9dcbaa8",
+    "tests/p2p/test_spoofing.py": "9b8b6797e7495a2f0ea131b1b0f4588d8f2285484ab25cb3d9c599b218786693",
+    "tests/p2p_sessions/test_lockout_integration.py": "559eea72ee099d3e7134c317a95bfa462244f3b982d5cb1b355f60dfe1d11c13",
+    "tests/p2p_sessions/test_restart.py": "d490393fd18cdb59d96d39422f2915679aee7482c05e02e362223dcc35f82247",
+    "tests/regressions/test_account_session_controls.py": "353b26d3184b5c99e4d5a416713a72aeaa6f173a78715d0577c300b5cc045c30",
+    "tests/regressions/test_ccb1_envelope.py": "75b03add35920a6765ca466ac065dd942af31e3333c5110a631858b7bc404a1d",
+    "tests/regressions/test_discovery_readiness.py": "aea41b933830da64566fb8a77da9010ac706195a36728fba5b5b5a9391bef1ad",
+    "tests/regressions/test_protocol_partition_replay.py": "83c9aa9c31f6b35780cc7a4deaf35a9a72243b09135ba5ade16c3ae3c18187c7",
+    "tests/regressions/test_stomp_legacy.py": "72a06c8555df44e914157bc7c7d686d5c6f647b0a4c921742b7ec0e26f15c5f3",
+    "tests/regressions/test_stomp_negotiation.py": "cc8c996435813243482271deabbee4ff73411efd68afef01412cae0aaa53a99d",
+    "tests/sessions/test_restart.py": "63dfefeef6a3a5f375aafadb6d52493957d243b9b99b15041a24ae02ea12d532",
+    "tests/support/__init__.py": "579c9d1b7cf703b967ee4cd34bdb63c8835bf5c83dafbd3bdbd6a8fb1c56cecf",
+    "tests/support/client.py": "d882e8c69d026dbcd56fa68f0aa6e566d5220af2301af3e8ae2d2dea4e73253e",
+    "tests/support/fixtures.py": "695e18cbffb54fdecb42e6fe3ff10d0b6aabce04e0314c64a4d1bc0c7461f41d",
+    "tests/support/p2p_client.py": "c5487ce91db50b16f294ec480823b26d4f44926a2bbf598a2f8464393034ad34",
+    "tests/support/p2p_fixtures.py": "8fbf5caf1b5912fe78dbbc54f243ad0426fabe1854773dda2c1a3520c8c68042",
+    "tests/support/p2p_process_audit.py": "3cecf2fc24159bbd95041ce394488d0015b53cc0cb5a994659a1ca45d58c2046",
+    "tests/support/p2p_scenarios.py": "d08d694572cfa25fdf2b863386863ca307cd26331a07ab7185efc74c29581d95",
+    "tests/support/p2p_upgrade.py": "3bb20c7615c21aaef0a07bd8fba623f9b9da3434d53e4ff444bc239e24fc90fe",
+    "tests/support/protocol_generators.py": "0e9e54fa36541b6a687617ed3908822f273a295c6cf561a00596305d680a0bfa",
+    "tests/support/protocol_replay.py": "377b7dd6c5c9e58e5e545d063b6f0f774b780bef0f50097858e54aab63064d88",
+    "tests/support/protocol_scenarios.py": "bf0164489fa071614431a26f4478818368e390e517d011f40e52cd3b5b49f2f2",
+    "tools/benchmark.py": "1d7fe96a6b7addc921e1eba23ab35f43b827fc7d6be2d12d1eba80d389b06077",
+    "tools/check_extended_mutations.py": "3c714d24589f69576023d745eb0531ffeb3d351503f9b22f7ef5fa2c9cbf0938",
+    "tools/check_http_lifecycle.py": "37b23d196b101b938b16b654f8b6db37d62011b8f2f7ed54ef2748235451aff3",
+    "tools/check_lockout_mutations.py": "4200b9368afda8961c6acd693864e659b87be18cadd693d756236880fc761a44",
+    "tools/check_login_asset.cjs": "1b5a072987cee0f545b76fc1b32fc477d77825fd87c38286a29418b3c80dd6de",
+    "tools/check_p2p_mutations.py": "0b5ca849eda7f440004200621a922d1776cfeec0175ea45afa85c281e2933cb8",
+    "tools/check_state_mutations.py": "e9a78a6f4cfdb6891c92ec039a19b6b34f87a7ce21d539abadc42416fe5af0ad",
+    "tools/check_verus_mutations.py": "cc6c432963bac8d825f4673cf01684e1600e8f93d24e00b9bb56666d4caa3a2a",
+    "tools/desktop_peer.py": "4fd7ea2f1a3282c820cf27d0a22bb28460b0bdbf75d0edfa729ca2df115128e5",
+    "tools/fetch_reference.py": "83d11f0901fbb72e03b038a5514ace0916625db968c755f6402410baf209cc65",
+    "tools/lockout-reference/LockoutReferenceProbe.java": "d69b485a85f0639b98d35f186ec765fea9da3534ab52b58e941abffbcd01359a",
+    "tools/reference.py": "05a61c5da4ba4835059bc2d650564e36ddd7c532d0481744a5c57fbea3ddd70b",
+    "tools/restart_server.py": "23723929f9789039bf37fcd6cbd9800e64b1755e8badad60c3f00719a2eddb45",
+    "tools/routing_scaling.py": "b116590beaba9e6fdd7e9054e18d2ffd3e395246f03c147b4f61420d404cd54f",
+    "tools/run_lockout.py": "8ab3641bbf3ad7b525461ece257319eeb4a3ed382c48be7e92e547bc8d8a023a",
+    "tools/run_reference.py": "0c64ca149a1e32655723493955c8483883e97b0ec75283c96025e1cf4353c3ac",
+    "tools/run_reference_p2p.py": "b1abcb970dbe5791e41bf2eb976bee4e3a2c3b91f3f956d60bee6bb62d445348",
+    "tools/run_rust.py": "98ea38ddcbb306d538cabd22437a0f52996aa49d3637a612b19ba28bcb29ab6e",
+    "tools/run_rust_p2p.py": "89dc2dcfb873f06a822d4feee7e0299352e8428c20290778c545a152530b1c5b",
+    "tools/run_sessions.py": "8293b9c5d35f3893fb15a9eeebe9de0635caf75771d8d7b040174342b125d1eb",
+    "tools/runner_support.py": "bbc9704921fbda6acf06e6234435e2a4992e13af40770bc5f2c477e17349ed33",
+    "tools/stomp-codec-probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+    "tools/stomp-codec-probe/Cargo.lock": "b45156732fea0c9451a87a251191c7d5921cce5b57f31980b34718dfe20dcdb4",
+    "tools/stomp-codec-probe/Cargo.toml": "721835facf317586a0f12a0acfb98d1b121ac907914c46fdac266912d6f4d444",
+    "tools/stomp-codec-probe/results.txt": "4b22ec12a0d49cfba8638f5862bfd392b874055de18973e32fbe9fb45abf58f5",
+    "tools/stomp-codec-probe/src/main.rs": "fd0ace936b1547fbd80a09c2c78d5d611f33340e76976107c206ca1fd3655dc4",
+    "tools/summarize_benchmark.py": "5dba9871a17cc2a71acb1755a962cdce85cd9c9200a70ed95abf478e2c81df49",
+    "tools/summarize_routing_scaling.py": "9d235dab525e4eec2173aecae7265e36849e55e72d5ee5516d9a041be835399e",
+    "tools/verify_verus.py": "f3468590533052cec95ae54ab1854b1c13e2ad17fbd0a1c42e7a5df3f45aecd0",
+    "tools/verus-toolchain.json": "eccf244a9f44ab651b6ecd4464fbad4a5fa971ca66a0bb9476b7d359698b5e35"
+  },
+  "workspace_binary_sha256_at_snapshot": "cde18319c8b67e3b471389b6c6c3074e462c16e7d371ce9f57b2b5ebee476dcb",
+  "runs": [
+    {
+      "name": "fmt",
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "elapsed_seconds": 0.23,
+      "log": "reports/review/fmt.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "nested-fmt",
+      "command": "rustfmt --edition 2024 --check server/src/durable_http_tests.rs server/src/http_lockout_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_lockout_tests.rs server/src/delivery_extended_tests.rs server/src/account_session_tests.rs server/src/http_tests.rs server/src/durable_session_tests.rs server/src/auth_sessions.rs",
+      "exit_code": 0,
+      "elapsed_seconds": 0.07,
+      "log": "reports/review/nested-fmt.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+      "exit_code": 0,
+      "elapsed_seconds": 1.45,
+      "log": "reports/review/clippy.log",
+      "log_sha256": "0490bc7228530dfd57383cebb6ad7dc66ad6781a1adaf04316deadbf0beebb12",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "package",
+      "command": "cargo package -p clipcascade-rs --locked --offline",
+      "exit_code": 0,
+      "elapsed_seconds": 6.2,
+      "log": "reports/review/package.log",
+      "log_sha256": "251ebeaa64d5faaefeb1b92e867f551591cd1ed101eab70600e484c4ff7e468b",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "harness",
+      "command": "./.venv/bin/python -m pytest tests/harness -q",
+      "exit_code": 0,
+      "elapsed_seconds": 3.68,
+      "log": "reports/review/harness.log",
+      "log_sha256": "23a14404a821796912bfb7c672af4cd03af028ccc60947cd8ef814523bd9cbc0",
+      "reports": [],
+      "pytest_summary": [
+        "184 passed, 1 warning in 3.35s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "lifecycle",
+      "command": "./.venv/bin/python tools/check_http_lifecycle.py",
+      "exit_code": 0,
+      "elapsed_seconds": 12.36,
+      "log": "reports/review/lifecycle.log",
+      "log_sha256": "9b018811e4d5693b9e35d06f98e5fb3b898bd59a2a227c95ec1987cf2d13b46c",
+      "reports": [],
+      "pytest_summary": [
+        "6 passed"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "p2p-all",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite all",
+      "exit_code": 0,
+      "elapsed_seconds": 242.57,
+      "log": "reports/review/p2p-all.log",
+      "log_sha256": "96f8d2220bf75468c7cc9a0946075878b2cc8846d8d4e6a476facdf61ec63a6e",
+      "reports": [
+        "reports/p2p-0bx4t84x"
+      ],
+      "pytest_summary": [
+        "40 passed in 240.74s (0:04:00)"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-0bx4t84x/p2p.xml",
+          "case_identity_sha256": "2f434419db91a8730d218b710ebba3e7f0aeaa0d2e8c2585672b036630f45f0f",
+          "tests": 40,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "all",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "abaf4c7aa3b8217118aea0017f431f0f884d804d30053688c5e97c8f08c7411d",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 40,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-replay",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite generated --replay tests/p2p/fixtures/lifecycle.json",
+      "exit_code": 0,
+      "elapsed_seconds": 20.49,
+      "log": "reports/review/p2p-replay.log",
+      "log_sha256": "f24f6891665ccec4ff4bbc4909da4133eedb7af190cf84fd7fc2777b75135569",
+      "reports": [
+        "reports/p2p-jtf_worm"
+      ],
+      "pytest_summary": [
+        "1 passed in 4.64s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-jtf_worm/p2p.xml",
+          "case_identity_sha256": "e169648e5a87713a64749368a8ef04972669e7678056796193f9e8956118e645",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "generated",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 1,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-spoofing",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite spoofing",
+      "exit_code": 0,
+      "elapsed_seconds": 25.33,
+      "log": "reports/review/p2p-spoofing.log",
+      "log_sha256": "ec9c9bb3368344a8220f431208853d1a0669d7838b27722b0cf60a52af1d89cc",
+      "reports": [
+        "reports/p2p-_w_2a7x2"
+      ],
+      "pytest_summary": [
+        "12 passed in 22.67s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-_w_2a7x2/p2p.xml",
+          "case_identity_sha256": "fdcfc4b0588ac6d3a166d46c143019cfddfc004965bf6b12cc9c95f7e5d46618",
+          "tests": 12,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "spoofing",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 12,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-races",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite races",
+      "exit_code": 0,
+      "elapsed_seconds": 29.62,
+      "log": "reports/review/p2p-races.log",
+      "log_sha256": "79090c439b8eef8651ab74ea90c00df4cf7a55a389fba77ca3ec943c9d244004",
+      "reports": [
+        "reports/p2p-l3vnfe5_"
+      ],
+      "pytest_summary": [
+        "10 passed in 27.32s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-l3vnfe5_/p2p.xml",
+          "case_identity_sha256": "e24deb6bb3c2cf413dfe3fe7ea55f23d037135f21fd2ae1c002b0da63e3e6bb5",
+          "tests": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "races",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 10,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-zero-cap",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite regressions --user-cap 0",
+      "exit_code": 0,
+      "elapsed_seconds": 3.39,
+      "log": "reports/review/p2p-zero-cap.log",
+      "log_sha256": "04575d9c0cc2a2737186607456c95b1030194bae6dd33cf49b81bb29e6edf0d4",
+      "reports": [
+        "reports/p2p-p9ln2653"
+      ],
+      "pytest_summary": [
+        "1 passed in 1.25s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-p9ln2653/p2p.xml",
+          "case_identity_sha256": "dafba5b31d77edb11af144fd06245c8ddebb425693da9c49971dfd52555abd92",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "regressions",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 1,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-caps-0",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap 0 --user-cap -1",
+      "exit_code": 0,
+      "elapsed_seconds": 6.15,
+      "log": "reports/review/p2p-caps-0.log",
+      "log_sha256": "31d047d219f10be0ff74d2908ece43e96151d401ec1d5f3e8c678844ca45ccad",
+      "reports": [
+        "reports/p2p-ddjxqtrt"
+      ],
+      "pytest_summary": [
+        "3 passed in 4.54s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-ddjxqtrt/p2p.xml",
+          "case_identity_sha256": "dd958d3b1e4a016f2b25b0d74c715e26cc379ad4a1ec92026b298c178c20eeb7",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "limits",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-caps-1",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap 1 --user-cap -1",
+      "exit_code": 0,
+      "elapsed_seconds": 6.83,
+      "log": "reports/review/p2p-caps-1.log",
+      "log_sha256": "7c1a711a6e226f893bacdbe4c57fcea8a0268b422e00c623b6b1c53a7806be1c",
+      "reports": [
+        "reports/p2p-pk_z3zh1"
+      ],
+      "pytest_summary": [
+        "3 passed in 5.13s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-pk_z3zh1/p2p.xml",
+          "case_identity_sha256": "dd958d3b1e4a016f2b25b0d74c715e26cc379ad4a1ec92026b298c178c20eeb7",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "limits",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-caps-2",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap 2 --user-cap -1",
+      "exit_code": 0,
+      "elapsed_seconds": 8.25,
+      "log": "reports/review/p2p-caps-2.log",
+      "log_sha256": "41b82700a9eeb4dccf72ec21116835c0b39c725f9d5431b253a199289eb3b3d5",
+      "reports": [
+        "reports/p2p-gokmqbi8"
+      ],
+      "pytest_summary": [
+        "3 passed in 6.00s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-gokmqbi8/p2p.xml",
+          "case_identity_sha256": "dd958d3b1e4a016f2b25b0d74c715e26cc379ad4a1ec92026b298c178c20eeb7",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "limits",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-caps-3",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap -1 --user-cap 1",
+      "exit_code": 0,
+      "elapsed_seconds": 7.29,
+      "log": "reports/review/p2p-caps-3.log",
+      "log_sha256": "d1c00fc214f491c071f6a8ebfe84c9d77d1068a9f55ad8fb84063c1f599784a1",
+      "reports": [
+        "reports/p2p-m0e1q03x"
+      ],
+      "pytest_summary": [
+        "3 passed in 5.37s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-m0e1q03x/p2p.xml",
+          "case_identity_sha256": "dd958d3b1e4a016f2b25b0d74c715e26cc379ad4a1ec92026b298c178c20eeb7",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "limits",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-caps-4",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap -1 --user-cap 2",
+      "exit_code": 0,
+      "elapsed_seconds": 7.81,
+      "log": "reports/review/p2p-caps-4.log",
+      "log_sha256": "47b8478fdd826ca8624c89f495c409e99336a579f6360b80e7917ae91cdd3151",
+      "reports": [
+        "reports/p2p-epa46bhf"
+      ],
+      "pytest_summary": [
+        "3 passed in 5.94s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-epa46bhf/p2p.xml",
+          "case_identity_sha256": "dd958d3b1e4a016f2b25b0d74c715e26cc379ad4a1ec92026b298c178c20eeb7",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "limits",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-caps-5",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite limits --global-cap 2 --user-cap 1",
+      "exit_code": 0,
+      "elapsed_seconds": 7.71,
+      "log": "reports/review/p2p-caps-5.log",
+      "log_sha256": "a5ba362f65b8a53549b52deef9dd941586bb207eb3cba71a794d71d1c4189ade",
+      "reports": [
+        "reports/p2p-ghjx3k4h"
+      ],
+      "pytest_summary": [
+        "3 passed in 5.51s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-ghjx3k4h/p2p.xml",
+          "case_identity_sha256": "dd958d3b1e4a016f2b25b0d74c715e26cc379ad4a1ec92026b298c178c20eeb7",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "limits",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-rate--1",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite rate --rate -1",
+      "exit_code": 0,
+      "elapsed_seconds": 8.95,
+      "log": "reports/review/p2p-rate--1.log",
+      "log_sha256": "e5d3e4b995ed11e62ccf815b0fd6a7afe8bfa9a2c1f1aa81496034a4a073501b",
+      "reports": [
+        "reports/p2p-riyg2tkz"
+      ],
+      "pytest_summary": [
+        "2 passed in 6.87s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-riyg2tkz/p2p.xml",
+          "case_identity_sha256": "a25a9896c9d7ef91b26b20989ace13238d96c90a676dbf1cabf4e4f457ec2dda",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "rate",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 2,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-rate-0",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite rate --rate 0",
+      "exit_code": 0,
+      "elapsed_seconds": 10.18,
+      "log": "reports/review/p2p-rate-0.log",
+      "log_sha256": "0efb25589f285846d277d830bc8d6469b504b83a027fef4d2e68d2758dae3539",
+      "reports": [
+        "reports/p2p-f9kbly60"
+      ],
+      "pytest_summary": [
+        "2 passed in 7.73s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-f9kbly60/p2p.xml",
+          "case_identity_sha256": "a25a9896c9d7ef91b26b20989ace13238d96c90a676dbf1cabf4e4f457ec2dda",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "rate",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 2,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-rate-1",
+      "command": "./.venv/bin/python tools/run_rust_p2p.py --suite rate --rate 1",
+      "exit_code": 0,
+      "elapsed_seconds": 16.36,
+      "log": "reports/review/p2p-rate-1.log",
+      "log_sha256": "5b662b77d6a699b30ce8009d455501d5a4a88742af6bec17bf763754439191f6",
+      "reports": [
+        "reports/p2p-l83rnmyx"
+      ],
+      "pytest_summary": [
+        "2 passed in 14.10s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-l83rnmyx/p2p.xml",
+          "case_identity_sha256": "a25a9896c9d7ef91b26b20989ace13238d96c90a676dbf1cabf4e4f457ec2dda",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "rate",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 2,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2p-audit",
+      "command": "./.venv/bin/python -m tests.support.p2p_process_audit --server rust",
+      "exit_code": 0,
+      "elapsed_seconds": 44.15,
+      "log": "reports/review/p2p-audit.log",
+      "log_sha256": "210b0f06f27983ce27689e55ccffc4685489d560cacf09177642b4cbbf7e26f6",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "p2s-all",
+      "command": "./.venv/bin/python tools/run_rust.py --suite all",
+      "exit_code": 0,
+      "elapsed_seconds": 748.41,
+      "log": "reports/review/p2s-all.log",
+      "log_sha256": "f90b452a606a5f6853d1fc8af83de06a8a62321d0f436db393e9ffd75a3358fd",
+      "reports": [
+        "reports/rust-all-tg_ezupa"
+      ],
+      "pytest_summary": [
+        "483 passed, 1 warning in 747.25s (0:12:27)"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/rust-all-tg_ezupa/rust.xml",
+          "case_identity_sha256": "d593ecd6885baa88e3b6dc632c1174b4992167e8f08d785b41025efbb2c18190",
+          "tests": 483,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "suite": "all",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "abaf4c7aa3b8217118aea0017f431f0f884d804d30053688c5e97c8f08c7411d",
+          "profile": "p2s-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 483,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "p2s-regressions",
+      "command": "./.venv/bin/python tools/run_rust.py --suite regressions",
+      "exit_code": 0,
+      "elapsed_seconds": 16.18,
+      "log": "reports/review/p2s-regressions.log",
+      "log_sha256": "78411f6fafe91e662b34470c1a4a84442e47a31dce5f7803f598084cb4a46f91",
+      "reports": [
+        "reports/rust-regressions-1h3dp1i5"
+      ],
+      "pytest_summary": [
+        "18 passed, 1 warning in 15.00s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/rust-regressions-1h3dp1i5/rust.xml",
+          "case_identity_sha256": "32e705bff7b77ead1ddb28051f50f60b87cf834223faee78ae3f7f03d1d28cf1",
+          "tests": 18,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "suite": "regressions",
+          "source_commit": "711ef574ea9044f020b28a19515256ab92a4eb4a",
+          "working_tree_dirty": false,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2s-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 18,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "server_stopped": true,
+          "server_exit_code": 0,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "sessions-p2s",
+      "command": "./.venv/bin/python tools/run_sessions.py --server rust",
+      "exit_code": 0,
+      "elapsed_seconds": 93.15,
+      "log": "reports/review/sessions-p2s.log",
+      "log_sha256": "d0807c9d4f7ad25c5d44fafd0b00d9521686670da44171ba386c6543d2dc4f9e",
+      "reports": [
+        "reports/sessions-rust-bktd8okc"
+      ],
+      "pytest_summary": [
+        "25 passed in 92.71s (0:01:32)"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/sessions-rust-bktd8okc/sessions.xml",
+          "case_identity_sha256": "009af1529bccc6f0d8c888a24b621e68bed62c0f81105a350689d8ef84ce5bdb",
+          "tests": 25,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_same_cookie_restart_reconnect_and_csrf[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-current]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_invalid_cookie_is_unauthenticated[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-current]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[True-disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_revocation_survives_restart[False-global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_invalid_cookie_is_unauthenticated[0]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_invalid_cookie_is_unauthenticated[not-a-session]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_memory_restart_and_disable_enable_never_restore_old_cookie-0/lifecycle.json",
+          "starts": 4,
+          "stops": 4,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_inactivity_expiry_survives_restart-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-bktd8okc/test_same_cookie_restart_reconnect_and_csrf[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "sessions",
+          "source_commit": "711ef574ea9044f020b28a19515256ab92a4eb4a",
+          "working_tree_dirty": false,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2s-durable-sessions",
+          "selection": "",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 25,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "sessions-p2p",
+      "command": "./.venv/bin/python tools/run_sessions.py --server rust --mode p2p",
+      "exit_code": 0,
+      "elapsed_seconds": 30.8,
+      "log": "reports/review/sessions-p2p.log",
+      "log_sha256": "9e2e47d6cb243b40a96307763194d1117e2f6c58c19cd7dc96f37e99e54f6248",
+      "reports": [
+        "reports/sessions-rust-t109x25t"
+      ],
+      "pytest_summary": [
+        "12 passed in 30.06s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/sessions-rust-t109x25t/sessions.xml",
+          "case_identity_sha256": "c392fe3c9de7db27483bc762fefa433182d03d7397d58793e96900477ff63e71",
+          "tests": 12,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_durable_cookie_gets_fresh_peer_and_old_uuid_never_routes[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 2,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-t109x25t/test_durable_cookie_gets_fresh_peer_and_old_uuid_never_routes[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "sessions",
+          "source_commit": "711ef574ea9044f020b28a19515256ab92a4eb4a",
+          "working_tree_dirty": false,
+          "binary_sha256": "09953998d79bd51891b77a6f375648f480f8664f86dd8bbfa34c8b5b6284f5a6",
+          "profile": "p2p-durable-sessions",
+          "selection": "",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 12,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "lockout-rust",
+      "command": "./.venv/bin/python tools/run_lockout.py --server rust",
+      "exit_code": 0,
+      "elapsed_seconds": 16.78,
+      "log": "reports/review/lockout-rust.log",
+      "log_sha256": "a1a39d0f559083d0178946084991e1d4519836f09cfec50bdef91c5d982473e7",
+      "reports": [
+        "reports/lockout-rust-shared-wumo7fsl"
+      ],
+      "pytest_summary": [
+        "5 passed in 16.10s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/lockout-rust-shared-wumo7fsl/lockout.xml",
+          "case_identity_sha256": "a1f82905873588a1af6529fefb1ccb54c119f85e7ba2ef04888be8e08d5f6aca",
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/lockout-rust-shared-wumo7fsl/test_tracker_is_process_local_while_sessions_keep_their_profile[True]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-rust-shared-wumo7fsl/test_tracker_is_process_local_while_sessions_keep_their_profile[False]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-rust-shared-wumo7fsl/test_multiple_ips_and_unrelated_users-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-rust-shared-wumo7fsl/test_unlock_permissions_csrf_payload_and_tracker_presence-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-rust-shared-wumo7fsl/test_threshold_success_reset_unlock_and_expiry-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "shared",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "abaf4c7aa3b8217118aea0017f431f0f884d804d30053688c5e97c8f08c7411d",
+          "profile": "p2s-memory-sessions",
+          "selection": "",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 5,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "lockout-java",
+      "command": "./.venv/bin/python tools/run_lockout.py --server java",
+      "exit_code": 0,
+      "elapsed_seconds": 53.06,
+      "log": "reports/review/lockout-java.log",
+      "log_sha256": "70b1241a9e9e5132e0b7b987c10f5163f039203b6bbd3356fb64809855ae00c3",
+      "reports": [
+        "reports/lockout-java-shared-u0os0tyg"
+      ],
+      "pytest_summary": [
+        "5 passed in 52.40s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/lockout-java-shared-u0os0tyg/lockout.xml",
+          "case_identity_sha256": "a1f82905873588a1af6529fefb1ccb54c119f85e7ba2ef04888be8e08d5f6aca",
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/lockout-java-shared-u0os0tyg/test_tracker_is_process_local_while_sessions_keep_their_profile[True]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-java-shared-u0os0tyg/test_tracker_is_process_local_while_sessions_keep_their_profile[False]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-java-shared-u0os0tyg/test_multiple_ips_and_unrelated_users-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-java-shared-u0os0tyg/test_unlock_permissions_csrf_payload_and_tracker_presence-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-java-shared-u0os0tyg/test_threshold_success_reset_unlock_and_expiry-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "java",
+          "suite": "shared",
+          "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+          "binary_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+          "profile": "p2s-memory-sessions",
+          "selection": "",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 5,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "lockout-regressions",
+      "command": "./.venv/bin/python tools/run_lockout.py --server rust --suite regressions",
+      "exit_code": 0,
+      "elapsed_seconds": 4.73,
+      "log": "reports/review/lockout-regressions.log",
+      "log_sha256": "f5485e9c814b3b7423042d4037e2701e75a4688457f5b633ea68f90243d95f51",
+      "reports": [
+        "reports/lockout-rust-regressions-d8fe1mo5"
+      ],
+      "pytest_summary": [
+        "3 passed in 4.14s"
+      ],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/lockout-rust-regressions-d8fe1mo5/lockout.xml",
+          "case_identity_sha256": "4cbca7a5ff84d6c357af2be3fb1b436578f44c9e59f44ffc0569247517a68e57",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/lockout-rust-regressions-d8fe1mo5/test_untrusted_forwarding_cannot_bypass_lockout-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-rust-regressions-d8fe1mo5/test_unknown_name_history_survives_account_creation-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-rust-regressions-d8fe1mo5/test_full_name_table_denies_new_account_login_without_eviction-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "regressions",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "abaf4c7aa3b8217118aea0017f431f0f884d804d30053688c5e97c8f08c7411d",
+          "profile": "p2s-memory-sessions",
+          "selection": "",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 3,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "final-fmt",
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "elapsed_seconds": 0.36,
+      "log": "reports/review/final-fmt.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "final-nested-fmt",
+      "command": "rustfmt --edition 2024 --check server/src/*tests.rs server/src/auth_sessions.rs",
+      "exit_code": 0,
+      "elapsed_seconds": 0.14,
+      "log": "reports/review/final-nested-fmt.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "final-cargo-test",
+      "command": "cargo test --workspace --locked",
+      "exit_code": 0,
+      "elapsed_seconds": 113.6,
+      "log": "reports/review/final-cargo-test.log",
+      "log_sha256": "1e30132637b65c10b3b93dce68d18d0ed0a457dfb6cadf588bfda55d53c603ef",
+      "reports": [],
+      "pytest_summary": [
+        "7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.74s",
+        "0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ],
+      "cargo_results": [
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s",
+        "test result: ok. 145 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 89.81s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.12s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.74s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "final-package",
+      "command": "cargo package -p clipcascade-rs --locked --offline",
+      "exit_code": 0,
+      "elapsed_seconds": 2.34,
+      "log": "reports/review/final-package.log",
+      "log_sha256": "c62e564d3908f910e0c0cdef36f7b6509624286732c5c9228842f10002042790",
+      "reports": [],
+      "pytest_summary": [],
+      "cargo_results": [],
+      "expected_failure": false,
+      "junit": []
+    },
+    {
+      "name": "java-lockout-regressions",
+      "command": "./.venv/bin/python tools/run_lockout.py --server java --suite regressions",
+      "exit_code": 1,
+      "log": "reports/review/java-lockout-regressions.log",
+      "log_sha256": "6f0bab9470c3afe710ce945dedc60c9bc48ac6d4e07f909afe30afbc9155c529",
+      "reports": [
+        "reports/lockout-java-regressions-c4cm3hqm"
+      ],
+      "pytest_summary": [
+        "3 failed in 15.16s"
+      ],
+      "expected_failure": true,
+      "junit": [
+        {
+          "path": "reports/lockout-java-regressions-c4cm3hqm/lockout.xml",
+          "case_identity_sha256": "4cbca7a5ff84d6c357af2be3fb1b436578f44c9e59f44ffc0569247517a68e57",
+          "tests": 3,
+          "failures": 3,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/lockout-java-regressions-c4cm3hqm/test_untrusted_forwarding_cannot_bypass_lockout-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-java-regressions-c4cm3hqm/test_unknown_name_history_survives_account_creation-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/lockout-java-regressions-c4cm3hqm/test_full_name_table_denies_new_account_login_without_eviction-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "java",
+          "suite": "regressions",
+          "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+          "binary_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+          "profile": "p2s-memory-sessions",
+          "selection": "",
+          "pytest_exit_code": 1
+        }
+      ]
+    },
+    {
+      "name": "java-p2p-spoofing",
+      "command": "./.venv/bin/python tools/run_reference_p2p.py --suite spoofing",
+      "exit_code": 1,
+      "log": "reports/review/java-p2p-spoofing.log",
+      "log_sha256": "5b5f9a242b3f6fd9d1b18c85a4ccea614a53e98d61b01e87e41b6de5ea707e1c",
+      "reports": [
+        "reports/p2p-40rua57n"
+      ],
+      "pytest_summary": [
+        "12 failed in 7.02s"
+      ],
+      "expected_failure": true,
+      "junit": [
+        {
+          "path": "reports/p2p-40rua57n/p2p.xml",
+          "case_identity_sha256": "fdcfc4b0588ac6d3a166d46c143019cfddfc004965bf6b12cc9c95f7e5d46618",
+          "tests": 12,
+          "failures": 12,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "java",
+          "suite": "spoofing",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 1,
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 143,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "combined-login-p2p",
+      "command": "./.venv/bin/python tools/run_sessions.py --server rust --mode p2p -k test_login_lock",
+      "exit_code": 0,
+      "log": "reports/review/combined-login-p2p.log",
+      "log_sha256": "5addd1f5165faa0a503f9a3f31255c5ad5405d0551eba84032d4fb42f024dc2d",
+      "reports": [
+        "reports/sessions-rust-e2mldhmy"
+      ],
+      "pytest_summary": [
+        "2 passed, 10 deselected in 51.87s"
+      ],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/sessions-rust-e2mldhmy/sessions.xml",
+          "case_identity_sha256": "a95accf59328579de6bb90b42d91d055741d6cdc140e0498a0b87eaab42579b3",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/sessions-rust-e2mldhmy/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-rust-e2mldhmy/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "rust",
+          "suite": "sessions",
+          "source_commit": "72a56c84477d3fae29f4869bdd2ca5c87f17e752",
+          "working_tree_dirty": true,
+          "binary_sha256": "8e3ad1f84899aa176326ebc9fff26df30ded76e41a33ab3fcb78cf42f98156b1",
+          "profile": "p2p-durable-sessions",
+          "selection": "test_login_lock",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 2,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "java-p2p-all",
+      "command": "./.venv/bin/python tools/run_reference_p2p.py --suite all",
+      "exit_code": 0,
+      "log": "reports/review/java-p2p-all.log",
+      "log_sha256": "7f06a4ad350acac91a5cbe62065824dde25a7f36e26a76ca6dd0586601f0f19f",
+      "reports": [
+        "reports/p2p-ish9tday"
+      ],
+      "pytest_summary": [
+        "40 passed in 238.96s (0:03:58)"
+      ],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/p2p-ish9tday/p2p.xml",
+          "case_identity_sha256": "2f434419db91a8730d218b710ebba3e7f0aeaa0d2e8c2585672b036630f45f0f",
+          "tests": 40,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "java",
+          "suite": "all",
+          "profile": "p2p-memory-sessions",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 40,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          },
+          "pytest_stopped": true,
+          "runtime_removed": true,
+          "server_stopped": true,
+          "server_exit_code": 143,
+          "forced_kill": false,
+          "shutdown_clean": true
+        }
+      ]
+    },
+    {
+      "name": "java-sessions-p2p",
+      "command": "./.venv/bin/python tools/run_sessions.py --server java --mode p2p",
+      "exit_code": 0,
+      "log": "reports/review/java-sessions-p2p.log",
+      "log_sha256": "a3c7c7c899ccdf4813f7c844bb3b0a4c0ef4f7435e8b22b3d455533020717f6d",
+      "reports": [
+        "reports/sessions-java-0yg13z2u"
+      ],
+      "pytest_summary": [
+        "12 passed in 277.32s (0:04:37)"
+      ],
+      "expected_failure": false,
+      "junit": [
+        {
+          "path": "reports/sessions-java-0yg13z2u/sessions.xml",
+          "case_identity_sha256": "c392fe3c9de7db27483bc762fefa433182d03d7397d58793e96900477ff63e71",
+          "tests": 12,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "lifecycle": [
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_durable_cookie_gets_fresh_peer_and_old_uuid_never_routes[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 2,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected": true
+        },
+        {
+          "path": "reports/sessions-java-0yg13z2u/test_durable_cookie_gets_fresh_peer_and_old_uuid_never_routes[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected": true
+        }
+      ],
+      "runner_metadata": [
+        {
+          "server": "java",
+          "suite": "sessions",
+          "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+          "binary_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+          "profile": "p2p-durable-sessions",
+          "selection": "",
+          "pytest_exit_code": 0,
+          "test_report": {
+            "tests": 12,
+            "failure": 0,
+            "error": 0,
+            "skipped": 0
+          }
+        }
+      ]
+    }
+  ],
+  "verus": {
+    "command": "python3 tools/verify_verus.py",
+    "result": [
+      "verification results:: 196 verified, 0 errors"
+    ],
+    "log_sha256": "018a0a22d652b13f55f6bf80c4ab4ebf98e09d9f5a8293f215699ea7179c22ac",
+    "scope": "Production synchronous library only; network adapters are excluded"
+  },
+  "mutations": [
+    {
+      "family": "lockout",
+      "command": "python3 tools/check_lockout_mutations.py",
+      "report": "reports/lockout-mutations-mtngxu6d",
+      "mutations": 14,
+      "summary_sha256": "92db597c0758e3d4c9746cf0319c292f171eb2c2bebc2dac12a0e26f368e3429",
+      "terminal_result": "14/14 lockout mutations rejected; production sources unchanged."
+    },
+    {
+      "family": "p2p",
+      "command": "python3 tools/check_p2p_mutations.py",
+      "report": "reports/p2p-mutations-t5b4rngk",
+      "mutations": 14,
+      "summary_sha256": "1602d426aa3b94524466545b39103c92f350a6cfef1e6b09ff26bc9010d54376",
+      "terminal_result": "14/14 selected P2P mutations detected; production unchanged."
+    }
+  ],
+  "generated_p2s_examples": {
+    "budget": "local",
+    "max_examples_per_parametrization": 4,
+    "parametrizations": 12,
+    "completed": 48,
+    "path": "reports/rust-all-tg_ezupa/protocol-failures/completed.jsonl"
+  },
+  "binary_identity_note": "Binary hashes are the individual runner prelaunch observations; builds produced multiple binaries from the same Rust sources. No reproducible-build claim.",
+  "docs_links": {
+    "links_checked": 210,
+    "errors": []
+  },
+  "ci": {
+    "revision": "c125bd07c6eea9f64066316ed0cc29680ff4a2ef",
+    "run": 48437035731,
+    "rust_job": 148778456820,
+    "rust": "failure: two paused-clock durable tests Storage(PoolTimedOut); 122 passed, 2 failed; package skipped",
+    "protocol_and_proofs": "success",
+    "java_new_profiles": "success",
+    "review_branch": "local only, not pushed, no hosted validation"
+  },
+  "excluded_initial_attempts": {
+    "directory": "reports/review/initial-environment",
+    "reasons": [
+      "Initial Python environment lacked hypothesis; replaced with existing complete review venv",
+      "Sandbox blocked loopback binding; requested scoped escalation and reran network checks",
+      "Online cargo package could not resolve index; final package verified offline",
+      "Initial nested fmt found one included test indentation issue; corrected and gate expanded",
+      "First lockout mutation run detected concurrent whitespace change in delivery_extended_tests.rs; not counted, complete unchanged-source rerun retained"
+    ]
+  },
+  "reference": {
+    "source_pin": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+    "jar_sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+    "source_and_jar_independently_pinned": true
+  },
+  "limitations": [
+    "No hosted test of this review branch",
+    "Linux baseline paused-clock CI failure unresolved",
+    "No physical power-loss test",
+    "No real WebRTC transfer/client encryption/TLS/NAT deployment test",
+    "No repeat of unchanged P2S mutation families",
+    "No merge, push or publication"
+  ],
+  "process_audit": {
+    "verified_sha256": null,
+    "interruption": {
+      "report": "reports/p2p-vxvtpbr5",
+      "exit": 143,
+      "server_and_pytest_gone": true,
+      "port_refused": true,
+      "runtime_removed": true
+    },
+    "wrong_mode": {
+      "report": "reports/p2p-9okp_99e",
+      "exit": 1,
+      "caller_process_preserved": true
+    },
+    "external_p2p": {
+      "report": "reports/p2p-ifh08hzi",
+      "exit": 0,
+      "caller_process_preserved": true
+    }
+  },
+  "heartbeat": {
+    "rust": {
+      "pings_seconds": {
+        "responsive": [
+          40.00149424999999,
+          80.00103112500001,
+          120.00090250000001,
+          160.00051724999997
+        ],
+        "stale": [
+          40.003224333999995,
+          80.00109933399999,
+          120.00100270899999,
+          160.000634084
+        ]
+      },
+      "close_seconds": 160.000992167,
+      "close_code": 1001,
+      "elapsed_seconds": 160.00165225
+    },
+    "java": {
+      "pings_seconds": {
+        "responsive": [
+          22.185869541999992,
+          62.182505459,
+          102.18128825,
+          142.18211275
+        ],
+        "stale": [
+          22.185976291999992,
+          62.182606209,
+          102.181397084,
+          142.182241709
+        ]
+      },
+      "close_seconds": 142.182373834,
+      "close_code": 1001,
+      "elapsed_seconds": 142.183174334
+    }
+  }
+}
