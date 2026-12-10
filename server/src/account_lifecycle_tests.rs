@@ -603,3 +603,101 @@ async fn lifecycle_migrates_existing_database_without_inventing_activity_or_purg
     backend.shutdown().await.unwrap();
     pool.close().await;
 }
+
+#[tokio::test]
+async fn lifecycle_name_reuse_rejects_verified_callbacks_and_keeps_lockout() {
+    for rename in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("db").display());
+        let backend = lifecycle_open(&url, None, None).await;
+        let (admin, original) = create_alice(&backend).await;
+        let delayed = backend
+            .verify_credentials(credentials("alice", "old"))
+            .await
+            .unwrap()
+            .unwrap();
+        if rename {
+            assert_eq!(
+                backend
+                    .change_account(
+                        admin.login_id,
+                        "alice".into(),
+                        AccountChange::Rename("renamed".into())
+                    )
+                    .await
+                    .unwrap(),
+                Mutation::Applied
+            );
+        } else {
+            assert_eq!(
+                backend
+                    .delete_user(admin.login_id, "alice".into())
+                    .await
+                    .unwrap(),
+                Mutation::Applied
+            );
+        }
+        // Lock the now-unoccupied name; recreating it must not clear the policy.
+        for _ in 0..crate::login_policy::defaults().attempts {
+            assert!(
+                backend
+                    .authenticate(credentials("alice", "wrong"))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert_eq!(
+            backend
+                .create_user(
+                    admin.login_id,
+                    "alice".into(),
+                    digest("new"),
+                    "USER".into(),
+                    true
+                )
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        assert!(backend.admit(delayed).await.unwrap().is_none());
+        assert!(
+            backend
+                .authenticate(credentials("alice", "new"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            AuthnBackend::get_user(&backend, &original.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            backend
+                .unlock_user(admin.login_id, "alice".into())
+                .await
+                .unwrap(),
+            Mutation::Applied
+        );
+        let replacement = login(&backend, "alice", "new").await;
+        assert_ne!(replacement.account_id, original.account_id);
+        let pool = SqlitePool::connect(&url).await.unwrap();
+        assert_eq!(activity(&pool, "alice").await.4, None);
+        backend.shutdown().await.unwrap();
+        let backend = lifecycle_open(&url, None, None).await;
+        assert!(
+            AuthnBackend::get_user(&backend, &original.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            login(&backend, "alice", "new").await.account_id,
+            replacement.account_id
+        );
+        backend.shutdown().await.unwrap();
+        pool.close().await;
+    }
+}

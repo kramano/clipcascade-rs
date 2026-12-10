@@ -113,7 +113,12 @@ Expectations come from pinned API/source and independent requirements, not autom
 snapshotting of every Java response. Cookies/session IDs/timestamps, JSON key order
 and implementation version are normalized rather than compared literally.
 
-Coverage is not the full API: real client WebRTC transfer, external broker,
+[Stock Linux package P2P E2E](p2p-client-e2e.md) records encrypted text, images and files
+between two isolated X11 containers, including transfer with the server suspended.
+Its test-only TLS dependency pins and local bridge/host-candidate limits are explicit.
+Physical-host/NAT/TURN/mobile/public-TLS coverage is not established.
+
+Coverage is not the full API: external broker,
 CAPTCHA/signup, full admin matrix, public ACME, mobile clients and sustained
 production load remain outside established claims. The bounded Compose/TLS/proxy
 gates are described in [container review](docker-compose-review.md). [Desktop E2E](desktop-e2e.md)

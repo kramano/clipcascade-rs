@@ -4,8 +4,8 @@ No client modules are imported or patched. Docker exec drives the stock CLI stdi
 Private profiles and packet captures live only in disposable containers/runtime.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.client import HttpClient, digest
 from tools.run_reference_p2p import wait_ready
-from tools.runner_support import stop_server
+from tools.runner_support import interrupted, stop_server
 from tools.reference import load_reference, verify_artifact
 
 
@@ -40,6 +40,48 @@ def wait_for(check, timeout=30):
             return value
         time.sleep(.2)
     raise TimeoutError("Bounded observation did not complete")
+
+
+@contextmanager
+def suspended(process):
+    """Acknowledge this owned child's stopped state before creating new fixtures."""
+    try:
+        process.send_signal(signal.SIGSTOP)
+
+        def stopped():
+            pid, status = os.waitpid(process.pid, os.WUNTRACED | os.WNOHANG)
+            if not pid:
+                return False
+            if os.WIFSTOPPED(status):
+                return True
+            process.returncode = os.waitstatus_to_exitcode(status)
+            raise RuntimeError("Owned server exited before suspension acknowledgement")
+
+        wait_for(stopped, 5)
+        yield
+    finally:
+        process.send_signal(signal.SIGCONT)
+
+
+def require_restart_denial(statuses):
+    assert statuses == [302, 302], f"Old memory-session cookies survived restart: {statuses}"
+
+
+def require_clean_shutdown(shutdown):
+    assert shutdown["shutdown_clean"], f"Unclean owned server shutdown: {shutdown}"
+
+
+def decoded_pixels(client, raw):
+    decode = "from PIL import Image; import sys,io,struct; im=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGBA'); sys.stdout.buffer.write(struct.pack('!II',*im.size)+im.tobytes())"
+    return client.command("python", "-c", decode, data=raw).stdout
+
+
+def wait_for_pixels(client, expected):
+    def received():
+        raw = client.paste("image/png")
+        return raw.startswith(b"\x89PNG\r\n\x1a\n") and decoded_pixels(client, raw) == expected
+    wait_for(received)
+
 
 
 class Client:
@@ -126,6 +168,8 @@ class Harness:
         self.prefix = "cc-p2p-" + secrets.token_hex(4)
         self.clients = []
         self.server = None
+        self.log = None
+        self.port = None
         self.events = []
         self.out = args.output.resolve()
         self.out.mkdir(parents=True, exist_ok=False)
@@ -148,6 +192,8 @@ class Harness:
         print(json.dumps(item, ensure_ascii=False), flush=True)
 
     def start_server(self):
+        if self.log is not None:
+            self.log.close()
         self.log = open(self.private / "server.log", "ab")
         self.server = subprocess.Popen(self.server_cmd, cwd=self.private, env=self.env,
                                        stdout=self.log, stderr=subprocess.STDOUT)
@@ -237,12 +283,9 @@ class Harness:
         make = f"from PIL import Image; import sys; im=Image.new('RGB',(17,13),{color!r}); im.putpixel((8,6),(230,20,180)); im.save(sys.stdout.buffer,format='PNG')"
         raw = src.command("python", "-c", make).stdout
         src.copy(raw, "image/png")
-        actual = wait_for(lambda: (raw if raw.startswith(b"\x89PNG\r\n\x1a\n") else None) if (raw := dst.paste("image/png")) else None)
-        decode = "from PIL import Image; import sys,io,hashlib,json; im=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGBA'); print(json.dumps({'size':im.size,'rgba_sha256':hashlib.sha256(im.tobytes()).hexdigest()}))"
-        expected = json.loads(src.command("python", "-c", decode, data=raw).stdout)
-        observed = json.loads(dst.command("python", "-c", decode, data=actual).stdout)
-        assert observed == expected
-        self.event("image_exact_pixels", direction=label, **observed)
+        expected = decoded_pixels(src, raw)
+        wait_for_pixels(dst, expected)
+        self.event("image_exact_pixels", direction=label, size=[17, 13], rgba_sha256=sha(expected[8:]))
         raw = bytes(range(256)) + b"CC-P2P synthetic file\x00\xff\n" + label.encode()
         filename = f"cc-p2p-{label}.bin"
         src.command("sh", "-c", "cat > /tmp/" + filename, data=raw)
@@ -264,13 +307,11 @@ class Harness:
         self.text(a, b, "a-to-b")
         self.text(b, a, "b-to-a")
         # The OS stops every server thread. Successful transfer cannot be server relay.
-        os.kill(self.server.pid, signal.SIGSTOP)
-        try:
+        with suspended(self.server):
             self.text(a, b, "a-to-b-server-suspended")
             self.text(b, a, "b-to-a-server-suspended")
-            self.event("server_suspended_direct_transfer", signal="SIGSTOP", server_pid=self.server.pid)
-        finally:
-            os.kill(self.server.pid, signal.SIGCONT)
+            self.event("server_suspended_direct_transfer", signal="SIGSTOP", server_pid=self.server.pid,
+                       stopped_state_acknowledged=True)
         self.media(a, b, "a-to-b")
         self.media(b, a, "b-to-a")
         b.stop()
@@ -284,11 +325,13 @@ class Harness:
         self.event("client_restart_completed")
         shutdown = stop_server(self.server, expected_exit_codes=(0,) if self.args.server == "rust" else (143,))
         self.event("server_restart_stop", **shutdown)
+        require_clean_shutdown(shutdown)
         self.start_server()
         # Observe automatic recovery without assuming in-memory HTTP sessions survive.
         time.sleep(12)
         statuses = [int(c.command("python", "-c", "import requests,json; d=json.load(open('/opt/ClipCascade/DATA')); print(requests.get(d['server_url']+'/whoami',cookies=d['cookie'],allow_redirects=False,timeout=5).status_code)").stdout) for c in self.clients]
         self.event("server_restart_observation", old_client_session_http_status=statuses, observation_seconds=12, menus=[c.refresh_menu() for c in self.clients])
+        require_restart_denial(statuses)
         for c in self.clients:
             c.stop()
             c.output.clear()
@@ -344,25 +387,58 @@ class Harness:
             self.meta["captured_transport_evidence_verified"] = True
 
     def cleanup(self):
+        errors = []
+
+        def attempt(label, action):
+            try:
+                return action()
+            except BaseException as error:
+                errors.append({"resource": label, "error_type": type(error).__name__})
+                return None
+
+        # Resume first: a broken Docker connection must never strand the server.
+        if self.server:
+            attempt("server-resume", lambda: self.server.send_signal(signal.SIGCONT))
+            shutdown = attempt("server-stop", lambda: stop_server(
+                self.server, expected_exit_codes=(0,) if self.args.server == "rust" else (143,)))
+            self.meta["shutdown"] = shutdown
+            if shutdown:
+                attempt("server-clean-shutdown", lambda: require_clean_shutdown(shutdown))
         for c in self.clients:
             if c.process:
-                try:
-                    c.stop()
-                except Exception:
-                    pass
-            self.docker("rm", "-f", c.name, check=False)
-        self.docker("network", "rm", self.prefix, check=False)
+                attempt(c.name + "-client", c.stop)
+            attempt(c.name + "-remove", lambda c=c: self.docker("rm", "-f", c.name))
+        # Missing networks after a partial setup are harmless; daemon/transport
+        # errors still make removal unverifiable and therefore fail the run.
+        def remove_network():
+            result = self.docker("network", "rm", self.prefix, check=False)
+            if result.returncode and b"not found" not in result.stderr.lower():
+                raise RuntimeError("Owned network removal failed")
+        attempt("network-remove", remove_network)
         if self.admin:
-            self.admin.close()
-        if self.server:
-            os.kill(self.server.pid, signal.SIGCONT) if self.server.poll() is None else None
-            self.meta["shutdown"] = stop_server(self.server, expected_exit_codes=(0,) if self.args.server == "rust" else (143,))
-        self.runtime.cleanup()
+            attempt("admin-session", self.admin.close)
+        if self.log:
+            attempt("server-log", self.log.close)
+        attempt("private-runtime", self.runtime.cleanup)
         self.meta["private_runtime_removed"] = not self.private.exists()
-        with socket.socket() as probe:
-            self.meta["port_closed"] = probe.connect_ex(("127.0.0.1", self.port)) != 0
-        self.meta["containers_removed"] = all(self.docker("container", "inspect", c.name, check=False).returncode != 0 for c in self.clients)
+        if self.port is not None:
+            with socket.socket() as probe:
+                self.meta["port_closed"] = probe.connect_ex(("127.0.0.1", self.port)) != 0
+        else:
+            self.meta["port_closed"] = True
+        # A failed inspect is not proof of absence (the daemon may be down).
+        def containers_absent():
+            names = self.docker("ps", "-a", "--format", "{{.Names}}").stdout.decode().splitlines()
+            return all(c.name not in names for c in self.clients)
+        self.meta["containers_removed"] = attempt("containers-inspect", containers_absent) is True
+        if not all(self.meta[k] for k in ("private_runtime_removed", "port_closed", "containers_removed")):
+            errors.append({"resource": "cleanup-verification", "error_type": "IncompleteCleanup"})
+        self.meta["cleanup_errors"] = errors
+        if errors:
+            self.meta["result"] = "failed-cleanup"
         (self.out / "run.json").write_text(json.dumps(self.meta, indent=2) + "\n")
+        if errors:
+            raise RuntimeError("Owned resource cleanup failed; see run.json")
 
 
 def main():
@@ -377,6 +453,7 @@ def main():
     p.add_argument("--docker-host", default="unix:///Users/max/.docker/run/docker.sock")
     p.add_argument("--output", required=True, type=Path)
     args = p.parse_args()
+    signal.signal(signal.SIGTERM, interrupted)
     h = Harness(args)
     try:
         h.run()

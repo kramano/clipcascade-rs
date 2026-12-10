@@ -5,8 +5,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/*
 COPY ClipCascade /opt/ClipCascade
 RUN pip install --no-cache-dir -r /opt/ClipCascade/requirements.txt
-# aiortc 1.10 accepts this version; the latest TLS dependency pair stalled DTLS.
-# This constrains the runtime only; official release files stay byte-identical.
+# Test-only pins: the observed pyOpenSSL 26.5.1 / cryptography 51.0.1 pair
+# stalled DTLS here; the exact root cause is unknown. This is not production
+# dependency guidance. Official release files stay byte-identical.
 RUN pip install --no-cache-dir pyOpenSSL==24.3.0 cryptography==44.0.3 && pip check
 ENV DISPLAY=:99 XDG_SESSION_TYPE=x11 PYTHONUNBUFFERED=1
 WORKDIR /opt/ClipCascade

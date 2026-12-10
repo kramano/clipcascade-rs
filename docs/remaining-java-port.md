@@ -30,11 +30,11 @@ Endpoint presence alone does not establish equivalent behavior.
 | HTTP sessions (2) | Memory default; opt-in SQLite records/grants, durable revocation and clean/SIGKILL restart tests | Single-process SQLite slice complete; power-loss/storage guarantees are not established; PostgreSQL optional |
 | Login/account policy (3) | Verified lockout, trusted-IP extraction, one-use admission, cleanup/unlock; activity metadata, atomic USER cap and opt-in startup purge | Defined lifecycle slice implemented; future admin projections remain stage 6 |
 | Public signup (4) | Absent | Signup/CAPTCHA/registration flow, disabled by default |
-| P2P (5) | Verified core plus Rust network adapter, ordered bounded writers, canonical sender, caps/rate/heartbeat, shared and strict tests, restart/revoke | Real-client WebRTC transfer and broader deployment/load evidence |
+| P2P (5) | Verified core plus Rust network adapter, ordered bounded writers, canonical sender, caps/rate/heartbeat, shared and strict tests, restart/revoke | Physical-host/NAT/TURN/mobile transfer and broader deployment/load evidence |
 | Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
 | Browser application (7) | Minimal login/logout/home pages | Operational home/admin UI, supporting metadata/help routes |
 | Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, public ACME and deployment variants, logging; optional PostgreSQL/external broker |
-| Client/deployment evidence (9) | Dated desktop P2S experiment, native amd64/arm64 Compose/TLS/session/restore gates and specific benchmarks | New-mode desktop/mobile, WebRTC transfer, public ACME and wider load checks |
+| Client/deployment evidence (9) | Dated desktop P2S experiment, native amd64/arm64 Compose/TLS/session/restore gates and specific benchmarks | Wider desktop/mobile and cross-network WebRTC, public ACME and load checks |
 
 Memory is the default session mode. HTTP recovery creates fresh process-local
 login bindings; clients must reconnect WebSockets. Neither live WebSockets nor
@@ -144,8 +144,9 @@ writers, quotas/rate, real heartbeat and restart/revoke integration. The adapter
 canonicalizes sender identity; strict regressions preserve this correction and
 the zero-cap/upgrade-race requirements separately from Java's passing subset.
 
-Remaining acceptance is real client WebRTC transfer and broader operational
-coverage, not another signaling implementation.
+[Stock Linux package P2P transfer](p2p-client-e2e.md) is now recorded for two isolated
+X11 containers on a local bridge, with test-only TLS dependency pins. Remaining
+acceptance includes physical-host/NAT/TURN/mobile and broader operational coverage.
 
 Java's ping interval is 40 seconds; stale pong means strictly more than 120
 seconds, checked on a scheduler tick. The core proofs do not prove timer execution
@@ -233,8 +234,9 @@ Keep them outside the acceptance gate for this feature port unless explicitly re
 Run the existing P2S suites after each stage. At relevant milestones exercise the
 unchanged official desktop and mobile clients with pinned identities: login,
 encrypted text/image/file transfer, disconnect/reconnect, session expiry/revocation
-and restart. For P2P, first prove one real transfer between two clients on a local
-network; then separately record NAT/STUN reachability cases. Do not require an
+and restart. The bounded [Linux package P2P smoke](p2p-client-e2e.md) covers actual
+data-channel transfer on a local container bridge. Expand separately to physical
+hosts and NAT/STUN reachability cases. Do not require an
 arbitrary network to work or mistake signaling-only tests for end-to-end evidence.
 
 Before declaring coverage complete, every endpoint/configuration group in the
