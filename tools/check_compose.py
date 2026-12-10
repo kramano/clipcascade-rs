@@ -117,6 +117,17 @@ def config_checks(env, report):
                     == str(durable).lower()
                 )
                 assert "*" not in service["environment"]["CLIPCASCADE_ALLOWED_ORIGINS"]
+                trust = service["environment"]["CLIPCASCADE_TRUSTED_PROXIES"]
+                if overlay == "local":
+                    assert trust == ""
+                elif overlay == "caddy":
+                    edge = doc["services"]["caddy"]["networks"]["backend"]
+                    backend = service["networks"]["backend"]
+                    assert trust == edge["ipv4_address"]
+                    for family in ("ipv4_address", "ipv6_address"):
+                        assert backend[family] != edge[family], "Proxy and backend addresses must be distinct"
+                else:
+                    assert trust == env["TRUSTED_PROXY_IPS"]
                 report.append(f"config: {overlay}, build={build}, durable={durable}")
 
 
@@ -544,7 +555,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
     caddyfile = temp / "Caddyfile"
     caddy = name + "-edge"
     ca = temp / "ca.pem" if secure else None
-    extra.write_text("services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n")
+    extra.write_text("services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n      start_interval: 1s\n")
     if secure:
         # Same upstream/header policy as production; only issuer/listener differs.
         config = (COMPOSE / "caddy/Caddyfile").read_text()
@@ -564,7 +575,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
             + config
         )
         extra.write_text(
-            "services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n    environment:\n"
+            "services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n      start_interval: 1s\n    environment:\n"
             f"      CLIPCASCADE_ALLOWED_ORIGINS: {url}\n"
         )
         if overlay == "existing-proxy":
@@ -624,6 +635,9 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                     env["CADDY_IMAGE"],
                 )
                 proxy_created = True
+            edge = json.loads(run("docker", "inspect", caddy))[0]
+            report.append({"proxy": overlay, "image_id": edge["Image"],
+                           "version": run("docker", "exec", caddy, "caddy", "version")})
             deadline = time.monotonic() + 45
             while True:
                 try:
@@ -757,13 +771,14 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
             if overlay == "caddy" and not durable and not p2p:
                 from tests.support.client import StompClient
                 with closing(StompClient(http, {"heart-beat": "0,10000"})) as idle:
+                    assert idle.connected.headers["heart-beat"] == "20000,0"
                     ticks = []
                     for _ in range(2):
-                        idle.ws.settimeout(15)
+                        idle.ws.settimeout(25)
                         _, body = idle.ws.recv_data()
                         assert body in (b"\n", b"\r\n")
                         ticks.append(time.monotonic())
-                    assert ticks[1] - ticks[0] >= 8
+                    assert 18 <= ticks[1] - ticks[0] <= 25
                 transfer(http, password, ca, p2p)
                 report.append('P2S: two real STOMP heartbeat ticks through trusted TLS')
             if secure and not durable and not p2p:
@@ -856,6 +871,7 @@ def main():
                     )
                     built = True
                 info = json.loads(run("docker", "image", "inspect", image))[0]
+                assert info["Config"]["Labels"]["org.opencontainers.image.revision"] == report["source"], "Image revision must match the test checkout"
                 report["image"] = {
                     key: info[key] for key in ("Id", "Architecture", "Os")
                 }

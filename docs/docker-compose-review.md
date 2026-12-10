@@ -60,6 +60,20 @@ address to the backend first. Both services now receive distinct explicit IPv4
 and IPv6 addresses. The existing-proxy fixture likewise reserves its synthetic
 backend address before starting the separately managed edge.
 
+The full [Check run on 6770599](https://github.com/kramano/clipcascade-rs/actions/runs/48459712490)
+completed successfully: Rust, Rust P2P, Java profiles, protocol/proofs and mutation
+gates. This is intermediate-source evidence; final integration still requires
+both workflows on the delivery SHA.
+
+Run `cea0fe6ccd5f4f05693340626011aae7194939a0`
+([Container](https://github.com/kramano/clipcascade-rs/actions/runs/48462564963))
+started Caddy and passed trusted TLS/WSS delivery before the new heartbeat probe
+used a 15-second read deadline against the server's advertised `20000,0` contract.
+The probe now asserts that advertisement, waits at most 25 seconds per tick and
+requires two distinct ticks 18–25 seconds apart. No server timing or assertion
+was disabled. A one-second test-only health start interval reduces repeated
+startup polling; the shipped health check retains its production intervals.
+
 Hosted execution is in progress. This section is updated only from completed
 runs; workflow definitions and static parsing alone are not runtime evidence.
 Local daemon is unavailable; no runtime was installed and no Docker context was

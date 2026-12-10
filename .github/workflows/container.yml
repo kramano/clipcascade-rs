@@ -89,6 +89,16 @@ jobs:
       - name: Save the tested image without publishing
         run: |
           docker image inspect --format '{{.Id}}' "clipcascade-rs:tested-$ARCH" > "image-$ARCH.id"
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          arch = os.environ["ARCH"]
+          report = json.loads(Path(f"reports/compose-{arch}.json").read_text())
+          assert report["status"] == "passed" and not report["dirty"]
+          assert report["source"] == os.environ["SOURCE_SHA"]
+          assert report["image"]["Architecture"] == arch
+          assert report["image"]["Id"] == Path(f"image-{arch}.id").read_text().strip()
+          PYTHON
           docker save "clipcascade-rs:tested-$ARCH" | gzip > "image-$ARCH.tar.gz"
           sha256sum "image-$ARCH.tar.gz" > "image-$ARCH.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
