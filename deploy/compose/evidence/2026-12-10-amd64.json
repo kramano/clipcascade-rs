@@ -1,0 +1,123 @@
+{
+  "source": "6aad2d490f942d8afb0928cd4b6a0a5e0bb7f28b",
+  "dirty": false,
+  "host": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "checks": [
+    "config: local, build=False, durable=False",
+    "config: local, build=False, durable=True",
+    "config: local, build=True, durable=False",
+    "config: local, build=True, durable=True",
+    "config: caddy, build=False, durable=False",
+    "config: caddy, build=False, durable=True",
+    "config: caddy, build=True, durable=False",
+    "config: caddy, build=True, durable=True",
+    "config: existing-proxy, build=False, durable=False",
+    "config: existing-proxy, build=False, durable=True",
+    "config: existing-proxy, build=True, durable=False",
+    "config: existing-proxy, build=True, durable=True",
+    "config: host-proxy, build=False, durable=False",
+    "config: host-proxy, build=False, durable=True",
+    "config: host-proxy, build=True, durable=False",
+    "config: host-proxy, build=True, durable=True",
+    {
+      "independent_contract": {
+        "tests": 304,
+        "failure": 0,
+        "error": 0,
+        "skipped": 0
+      }
+    },
+    "runtime: local, durable=False, p2p=False; TLS=False; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    "runtime: local, durable=False, p2p=True; TLS=False; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    "runtime: local, durable=True, p2p=False; TLS=False; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    "runtime: local, durable=True, p2p=True; TLS=False; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "caddy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "P2S: two real STOMP heartbeat ticks through trusted TLS",
+    "proxy IP: caddy; two real IPv6 client sources",
+    "proxy IP: caddy; two real sources, untrusted direct peer, spoof/duplicate/malformed headers, IPv6 and chain boundary",
+    "proxy headers: caddy; actual Host/Origin/HTTPS scheme and edge sanitization",
+    "runtime: caddy, durable=False, p2p=False; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "caddy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: caddy, durable=False, p2p=True; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "caddy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: caddy, durable=True, p2p=False; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "caddy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: caddy, durable=True, p2p=True; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "existing-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "proxy IP: existing-proxy; two real IPv6 client sources",
+    "proxy IP: existing-proxy; two real sources, untrusted direct peer, spoof/duplicate/malformed headers, IPv6 and chain boundary",
+    "proxy headers: existing-proxy; actual Host/Origin/HTTPS scheme and edge sanitization",
+    "runtime: existing-proxy, durable=False, p2p=False; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "existing-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: existing-proxy, durable=False, p2p=True; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "existing-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: existing-proxy, durable=True, p2p=False; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "existing-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: existing-proxy, durable=True, p2p=True; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "host-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "proxy IP: host-proxy; two real sources, untrusted direct peer, spoof/duplicate/malformed headers, IPv6 and chain boundary",
+    "proxy headers: host-proxy; actual Host/Origin/HTTPS scheme and edge sanitization",
+    "runtime: host-proxy, durable=False, p2p=False; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "host-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: host-proxy, durable=False, p2p=True; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "host-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: host-proxy, durable=True, p2p=False; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore",
+    {
+      "proxy": "host-proxy",
+      "image_id": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE="
+    },
+    "runtime: host-proxy, durable=True, p2p=True; TLS=True; login/session/bidirectional transport, Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore"
+  ],
+  "status": "passed",
+  "daemon": "x86_64",
+  "image": {
+    "Id": "sha256:7e08eb45e6064833b46167463643a9f8cd40016f9de01a76e7e79716010cee53",
+    "Architecture": "amd64",
+    "Os": "linux"
+  }
+}

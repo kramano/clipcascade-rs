@@ -158,9 +158,19 @@ jobs:
             test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "clipcascade-rs:tested-$arch")" = "$SOURCE_SHA"
             docker tag "clipcascade-rs:tested-$arch" "$IMAGE:sha-$SOURCE_SHA-$arch"
             docker push "$IMAGE:sha-$SOURCE_SHA-$arch"
+            # Resolve this loaded image's pushed digest, not a mutable remote tag.
+            ARCH="$arch" python3 - <<'PYTHON'
+          import json, os, subprocess
+          from pathlib import Path
+          image, sha, arch = (os.environ[k] for k in ("IMAGE", "SOURCE_SHA", "ARCH"))
+          info = json.loads(subprocess.check_output(["docker", "image", "inspect", f"{image}:sha-{sha}-{arch}"]))[0]
+          digests = [value for value in info["RepoDigests"] if value.startswith(image + "@sha256:")]
+          assert len(digests) == 1
+          Path(f"digest-{arch}").write_text(digests[0])
+          PYTHON
           done
           for tag in "$VERSION" "sha-$SOURCE_SHA"; do
-            docker manifest create "$IMAGE:$tag" "$IMAGE:sha-$SOURCE_SHA-amd64" "$IMAGE:sha-$SOURCE_SHA-arm64"
+            docker manifest create "$IMAGE:$tag" "$(cat digest-amd64)" "$(cat digest-arm64)"
             docker manifest push "$IMAGE:$tag"
           done
       - name: Remove registry credentials

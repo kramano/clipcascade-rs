@@ -14,8 +14,12 @@ H2 directories or shared default password apply.
 
 ## Start locally
 
-Prerequisites: Docker Engine/Desktop already running, Docker Compose **2.24.4+**,
-Git, and Python 3 for the one-time password-file example. Docker builds Rust;
+Prerequisites: Docker Engine **28+** (including a current Docker Desktop), already
+running, Docker Compose **2.24.4+**,
+Git, and Python 3 for the one-time password-file example. Engine 28+ is required
+for the documented localhost port isolation; older engines have a known same-L2
+exception ([Docker documentation](https://docs.docker.com/engine/network/port-publishing/)).
+Docker builds Rust;
 you do not need a host Rust compiler. The runtime image contains no Java,
 Python or Verus verifier. From a clone of this repository:
 
@@ -388,29 +392,9 @@ complete, and GHCR package visibility permits unauthenticated users to pull it.
 The Docker build copies dependency license/copyright files and the application's
 GPL/MIT notices; embedded assets and migrations require no separate runtime copy.
 
-### Evidence on 2026-12-09
-
-Base: `c125bd07c6eea9f64066316ed0cc29680ff4a2ef`. Work was isolated on
-`codex/docker-compose-deployment`; no Java pin/source, Rust protocol code or other
-review checkout was modified. Evidence identifies this base plus deployment-file
-changes, not a Linux release that was never built.
-
-| Check / command | Actual environment / result |
-| --- | --- |
-| `python3 tools/check_compose.py --config-only` | Docker Compose 2.40.3; all 16 combinations parsed and binding/cookie/origin/persistence assertions passed. |
-| `actionlint .github/workflows/container.yml`; `sh -n deploy/compose/entrypoint.sh`; Python compilation; `git diff --check` | Passed. These are static checks, not runtime proof. |
-| `cargo build --workspace --locked --offline` | Passed on macOS 15.3 arm64, Rust 1.100.0; native executable only. |
-| `tools/run_rust.py --suite baseline` | **464 passed**, 13 explicitly deselected generated/replay cases, no failures/skips, native server exit 0, no forced kill; `reports/rust-baseline-u_a_f4jg/`. Python 3.9.6 emitted its existing urllib3/LibreSSL warning. |
-| `tools/check_compose_native.py --caddy /private/tmp/clipcascade-compose-tools/caddy` | Caddy 2.11.9 + native Rust, macOS arm64: both session modes passed trusted TLS/rejection without CA, login/session, Secure/HttpOnly cookies, bidirectional STOMP before/after restart, bootstrap non-overwrite, SIGTERM exit 0 and SQLite integrity. A separate capture upstream verified Host/Origin/scheme and rejection of spoofed forwarded headers. Local CA never installed into system trust. |
-| `tools/check_compose.py` / `docker version` | Runtime check stopped: `desktop-linux` socket `/Users/max/.docker/run/docker.sock` does not exist. No context changes or runtime installation. |
-| Final Linux image / Compose startup / secret mounts / volume restore | **Not run locally**, on either architecture. CI checks prepared; results are not claimed. |
-| Public certificates, renewal, actual desktop/mobile clients and WebRTC/NAT | **Not run**. |
-
-Native fallback commands require a locally provided Caddy executable and
-`cargo build --workspace --locked`. That fallback checks the production proxy
-header block with a loopback upstream/local issuer; it does not substitute for
-the container runner. Sanitized evidence and file hashes are retained under
-`deploy/compose/evidence/`; full local reports remain under `reports/`.
+The original native-only input evidence and the completed hosted review are kept
+in [Docker Compose review](docker-compose-review.md). Workflow definitions alone
+do not establish a container pass.
 
 ## P2S/P2P selection and remaining boundaries
 
@@ -423,10 +407,8 @@ For custom connection caps/rates, add a Compose environment override using the
 actual variables listed in the [server configuration](../server/README.md).
 
 Current integration evidence, exact CI identities and limitations are recorded in
-[Docker Compose review](docker-compose-review.md). The earlier table above is
-historical evidence for the original input, not a current container result.
-The runtime gate now includes both modes, both session stores and all four access
-overlays; real-source-IP lockout checks through all three proxy deployments;
+[Docker Compose review](docker-compose-review.md). The runtime gate now includes
+both modes, both session stores and all four access overlays; real-source-IP lockout checks through all three proxy deployments;
 malformed/duplicate XFF, IPv6 chain identities and direct untrusted peers;
 Host/Origin/scheme capture; P2P isolation/revoke and actual heartbeat ticks through
 Caddy; session expiry/revocation replay, restart and same-schema recreation;

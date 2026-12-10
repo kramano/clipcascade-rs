@@ -34,7 +34,7 @@ Endpoint presence alone does not establish equivalent behavior.
 | Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
 | Browser application (7) | Minimal login/logout/home pages | Operational home/admin UI, supporting metadata/help routes |
 | Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, public ACME and deployment variants, logging; optional PostgreSQL/external broker |
-| Client/deployment evidence (9) | Dated desktop P2S experiment and specific benchmarks | New-mode desktop/mobile, WebRTC transfer, public ACME and wider load checks |
+| Client/deployment evidence (9) | Dated desktop P2S experiment, native amd64/arm64 Compose/TLS/session/restore gates and specific benchmarks | New-mode desktop/mobile, WebRTC transfer, public ACME and wider load checks |
 
 Memory is the default session mode. HTTP recovery creates fresh process-local
 login bindings; clients must reconnect WebSockets. Neither live WebSockets nor
