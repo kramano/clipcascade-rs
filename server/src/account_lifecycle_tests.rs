@@ -237,8 +237,13 @@ async fn lifecycle_last_quota_concurrent_creation_failure_and_cancellation() {
         })
         .await
         .unwrap();
-    committed.await.unwrap();
+    // Drop the waiter as soon as the mailbox accepts the command, before
+    // waiting for its commit; the owner must still reach the commit barrier.
     drop(cancelled);
+    tokio::time::timeout(Duration::from_secs(30), committed)
+        .await
+        .expect("accepted creation must finish despite a cancelled waiter")
+        .unwrap();
     resume.send(()).unwrap();
     // FIFO acknowledgement observes registry completion after waiter cancellation.
     assert!(
