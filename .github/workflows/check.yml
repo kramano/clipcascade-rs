@@ -20,7 +20,7 @@ jobs:
         run: rustup show
       - run: cargo fmt --all -- --check
       - name: Check included Rust test formatting
-        run: rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_sessions.rs server/src/durable_session_tests.rs server/src/durable_http_tests.rs
+        run: rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_sessions.rs server/src/durable_session_tests.rs server/src/durable_http_tests.rs server/src/http_lockout_tests.rs server/src/auth_lockout_tests.rs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo package -p clipcascade-rs --locked
@@ -46,6 +46,8 @@ jobs:
       - run: .venv/bin/python tools/run_rust.py --suite all
       - run: .venv/bin/python tools/run_rust.py --suite regressions
       - run: .venv/bin/python tools/check_http_lifecycle.py
+      - run: .venv/bin/python tools/run_lockout.py --server rust
+      - run: .venv/bin/python tools/run_lockout.py --server rust --suite regressions
       - run: .venv/bin/python tools/run_sessions.py --server rust
       - run: python3 tools/verify_verus.py
       - run: python3 tools/check_verus_mutations.py
@@ -69,6 +71,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/python -m pip install -r requirements-test.txt
           .venv/bin/python tools/fetch_reference.py
+      - run: .venv/bin/python tools/run_lockout.py --server java
       - run: .venv/bin/python tools/run_sessions.py --server java
       - run: .venv/bin/python tools/run_reference_p2p.py --suite all
       - name: Check P2P capacity and rate boundaries

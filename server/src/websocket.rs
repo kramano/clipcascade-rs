@@ -509,6 +509,7 @@ mod tests {
         .unwrap();
         let user = backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: hex::encode(Sha3_512::digest(b"protocol-test-password")),
             })

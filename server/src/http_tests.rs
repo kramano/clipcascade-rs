@@ -33,11 +33,13 @@ fn config() -> Config {
         session_ttl: Duration::from_secs(3600),
         max_message_size_mib: 1,
         allowed_origins: "*".into(),
+        lockout: crate::login_policy::defaults(),
+        trusted_proxies: crate::login_policy::TrustedProxies::default(),
     }
 }
 
 async fn setup(config: &Config) -> (Backend, Router) {
-    let backend = Backend::open_with_persistence(
+    let backend = Backend::open_with_policy(
         &config.database_url,
         Some(Bootstrap {
             username: "admin".into(),
@@ -45,10 +47,14 @@ async fn setup(config: &Config) -> (Backend, Router) {
         }),
         config.session_ttl,
         config.session_persistence,
+        config.lockout,
     )
     .await
     .unwrap();
-    let router = http::router(backend.clone(), config);
+    let router =
+        http::router(backend.clone(), config).layer(axum::extract::connect_info::MockConnectInfo(
+            "127.0.0.1:1234".parse::<std::net::SocketAddr>().unwrap(),
+        ));
     (backend, router)
 }
 
@@ -70,6 +76,8 @@ struct Client {
     router: Router,
     cookie: String,
     token: String,
+    peer: std::net::SocketAddr,
+    forwarded: axum::http::HeaderMap,
 }
 
 impl Client {
@@ -78,6 +86,8 @@ impl Client {
             router,
             cookie: String::new(),
             token: String::new(),
+            peer: "127.0.0.1:1234".parse().unwrap(),
+            forwarded: axum::http::HeaderMap::new(),
         }
     }
 
@@ -88,7 +98,7 @@ impl Client {
         content_type: &str,
         data: String,
     ) -> Response {
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method(method)
             .uri(path)
             .header(header::COOKIE, &self.cookie)
@@ -96,6 +106,10 @@ impl Client {
             .header("x-csrf-token", &self.token)
             .body(Body::from(data))
             .unwrap();
+        request
+            .extensions_mut()
+            .insert(axum::extract::ConnectInfo(self.peer));
+        request.headers_mut().extend(self.forwarded.clone());
         let response = self.router.clone().oneshot(request).await.unwrap();
         if let Some(cookie) = response.headers().get(header::SET_COOKIE) {
             self.cookie = cookie.to_str().unwrap().split(';').next().unwrap().into();
@@ -488,6 +502,8 @@ async fn concurrent_logins_revoke_original_and_logout_remains_per_login() {
         router: router.clone(),
         cookie: first_cookie.clone(),
         token: String::new(),
+        peer: "127.0.0.1:1234".parse().unwrap(),
+        forwarded: axum::http::HeaderMap::new(),
     };
     let token_response = first.send("GET", "/csrf-token", "", String::new()).await;
     assert_eq!(token_response.status(), StatusCode::OK);
@@ -507,6 +523,8 @@ async fn concurrent_logins_revoke_original_and_logout_remains_per_login() {
         router,
         cookie: second_cookie.clone(),
         token: String::new(),
+        peer: "127.0.0.1:1234".parse().unwrap(),
+        forwarded: axum::http::HeaderMap::new(),
     };
     assert_eq!(
         second
@@ -590,3 +608,6 @@ async fn fresh_login_after_logout_does_not_restore_old_cookie() {
 
 #[path = "durable_http_tests.rs"]
 mod durable;
+
+#[path = "http_lockout_tests.rs"]
+mod lockout;

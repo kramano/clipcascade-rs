@@ -30,6 +30,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 #[derive(Clone)]
 struct Settings {
     max_mib: u32,
+    trusted_proxies: crate::login_policy::TrustedProxies,
     allowed_origins: String,
 }
 
@@ -70,6 +71,7 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .route("/admin/delete-user", delete(delete_user))
         .route("/admin/toggle-user-status", put(toggle_user_status))
         .route("/admin/update-username", put(update_username))
+        .route("/admin/unlock-user", put(unlock_user))
         .route("/update-password", put(update_password))
         .route("/admin/update-user-password", put(admin_update_password))
         .fallback(|| async { StatusCode::NOT_FOUND })
@@ -82,6 +84,7 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .layer(middleware::from_fn(response_headers))
         .with_state(Settings {
             max_mib: config.max_message_size_mib,
+            trusted_proxies: config.trusted_proxies.clone(),
             allowed_origins: config.allowed_origins.clone(),
         })
 }
@@ -276,10 +279,16 @@ async fn login_page(
 }
 
 async fn login(
+    peer: axum::extract::ConnectInfo<std::net::SocketAddr>,
+    State(settings): State<Settings>,
+    headers: HeaderMap,
     auth: AuthSession,
     session: Session,
     Form(fields): Form<Vec<(String, String)>>,
 ) -> Response {
+    let Some(client_ip) = settings.trusted_proxies.resolve(peer.0.ip(), &headers) else {
+        return redirect("/login?error");
+    };
     // Spring's authentication filter uses the first parameter, defaults missing
     // credentials to empty strings, and applies Java String.trim to the username.
     // Rust trim would additionally remove Unicode whitespace that Java preserves.
@@ -291,6 +300,7 @@ async fn login(
     };
     let user = match auth
         .authenticate(Credentials {
+            client_ip,
             username: trim_login_username(field("username")).into(),
             password: field("password").into(),
         })
@@ -646,5 +656,24 @@ async fn update_username(
             .await,
         "Username updated successfully",
         "Invalid user or username",
+    )
+}
+
+async fn unlock_user(
+    auth: AuthSession,
+    payload: Result<Json<AccountFields>, JsonRejection>,
+) -> Response {
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    let Ok(Json(mut payload)) = payload else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    mutation_response(
+        auth.backend()
+            .unlock_user(user.login_id, take_field(&mut payload, "username"))
+            .await,
+        "User unlocked successfully",
+        "Invalid user or operation failed",
     )
 }

@@ -113,6 +113,7 @@ pub struct Credentials {
     pub username: String,
     /// SHA3-512 hexadecimal digest sent by the normal client, not its raw password.
     pub password: String,
+    pub client_ip: std::net::IpAddr,
 }
 
 pub struct Bootstrap {
@@ -160,8 +161,15 @@ struct Account {
 // Possession requires successful verification; this type never crosses HTTP.
 struct VerifiedAccount(Account);
 
+struct VerifiedLogin {
+    account: VerifiedAccount,
+    ticket: clipcascade_rs::lockout::Ticket,
+    owner: mpsc::Sender<Command>,
+}
+
 struct Registry {
     core: Core,
+    policy: crate::login_policy::Policy,
     network: Network,
     accounts: HashMap<u64, Account>,
     // Java's deleted user info also prevents reuse during the running instance.
@@ -183,6 +191,7 @@ impl Registry {
     fn new(accounts: HashMap<u64, Account>, ttl: Duration) -> Self {
         Self {
             core: Core::default(),
+            policy: crate::login_policy::Policy::new(crate::login_policy::defaults()),
             network: Network::default(),
             reserved_names: accounts
                 .values()
@@ -332,8 +341,17 @@ type Reply<T> = oneshot::Sender<Result<T, Error>>;
 enum Command {
     #[cfg(test)]
     CommitGate(oneshot::Sender<()>, oneshot::Receiver<()>, Reply<()>),
+    #[cfg(test)]
     Snapshot(String, Reply<Option<Account>>),
-    Admit(VerifiedAccount, Reply<Option<User>>),
+    Attempt(
+        String,
+        std::net::IpAddr,
+        Reply<Option<(Account, clipcascade_rs::lockout::Ticket)>>,
+    ),
+    Admit(VerifiedLogin, Reply<Option<User>>),
+    Unlock(usize, String, Reply<Mutation>),
+    #[cfg(test)]
+    PolicyTime(u64, usize, Reply<()>),
     Current(usize, Reply<Option<User>>),
     Restore(String, Reply<Option<User>>),
     Revoke(usize, Reply<()>),
@@ -370,10 +388,19 @@ enum Command {
     Stop(Reply<()>),
 }
 
+#[cfg(test)]
+struct VerificationGate {
+    username: String,
+    reached: oneshot::Sender<()>,
+    resume: oneshot::Receiver<()>,
+}
+
 #[derive(Clone)]
 pub struct Backend {
     tx: mpsc::Sender<Command>,
     hash_slots: Arc<Semaphore>,
+    #[cfg(test)]
+    verification_gate: Arc<tokio::sync::Mutex<Option<VerificationGate>>>,
     pub(crate) sessions: crate::sessions::Store,
     #[cfg(test)]
     owner_abort: tokio::task::AbortHandle,
@@ -389,13 +416,34 @@ impl Backend {
         Self::open_with_persistence(database_url, bootstrap, ttl, false).await
     }
 
+    #[cfg(test)]
     pub async fn open_with_persistence(
         database_url: &str,
         bootstrap: Option<Bootstrap>,
         ttl: Duration,
         persistent: bool,
     ) -> Result<Self, Error> {
-        if ttl.is_zero() || Instant::now().checked_add(ttl).is_none() {
+        Self::open_with_policy(
+            database_url,
+            bootstrap,
+            ttl,
+            persistent,
+            crate::login_policy::defaults(),
+        )
+        .await
+    }
+
+    pub async fn open_with_policy(
+        database_url: &str,
+        bootstrap: Option<Bootstrap>,
+        ttl: Duration,
+        persistent: bool,
+        policy: clipcascade_rs::lockout::Config,
+    ) -> Result<Self, Error> {
+        if !crate::login_policy::valid_config(policy)
+            || ttl.is_zero()
+            || Instant::now().checked_add(ttl).is_none()
+        {
             return Err(Error::InvalidConfiguration);
         }
         let options = SqliteConnectOptions::from_str(database_url)?
@@ -470,12 +518,15 @@ impl Backend {
         let (tx, rx) = mpsc::channel(MAILBOX_CAPACITY);
         let mut registry = Registry::new(accounts, ttl);
         registry.persistent = persistent;
+        registry.policy = crate::login_policy::Policy::new(policy);
         let task = tokio::spawn(owner(pool, registry, sessions.clone(), rx));
         #[cfg(not(test))]
         drop(task);
         Ok(Self {
             tx,
             hash_slots: Arc::new(Semaphore::new(HASH_CONCURRENCY)),
+            #[cfg(test)]
+            verification_gate: Arc::default(),
             sessions,
             #[cfg(test)]
             owner_abort: task.abort_handle(),
@@ -504,14 +555,11 @@ impl Backend {
         rx.await.map_err(|_| Error::Closed)?
     }
 
-    async fn verify_credentials(
-        &self,
-        creds: Credentials,
-    ) -> Result<Option<VerifiedAccount>, Error> {
-        let account = self
-            .request(|reply| Command::Snapshot(creds.username, reply))
+    async fn verify_credentials(&self, creds: Credentials) -> Result<Option<VerifiedLogin>, Error> {
+        let attempt = self
+            .request(|reply| Command::Attempt(creds.username, creds.client_ip, reply))
             .await?;
-        let Some(account) = account.filter(|a| a.enabled) else {
+        let Some((account, ticket)) = attempt else {
             return Ok(None);
         };
         let permit = self
@@ -520,19 +568,61 @@ impl Backend {
             .acquire_owned()
             .await
             .map_err(|_| Error::Closed)?;
-        tokio::task::spawn_blocking(move || {
+        let owner = self.tx.clone();
+        let verified = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let hash = PasswordHash::new(&account.password_hash).map_err(|_| Error::Password)?;
             Ok(Argon2::default()
                 .verify_password(creds.password.as_bytes(), &hash)
                 .is_ok()
-                .then_some(VerifiedAccount(account)))
+                .then_some(VerifiedLogin {
+                    account: VerifiedAccount(account),
+                    ticket,
+                    owner,
+                }))
         })
         .await
-        .map_err(|_| Error::Password)?
+        .map_err(|_| Error::Password)?;
+        #[cfg(test)]
+        if let Ok(Some(login)) = &verified {
+            let gate = {
+                let mut held = self.verification_gate.lock().await;
+                if held
+                    .as_ref()
+                    .is_some_and(|gate| gate.username == login.account.0.username)
+                {
+                    held.take()
+                } else {
+                    None
+                }
+            };
+            if let Some(gate) = gate {
+                let _ = gate.reached.send(());
+                let _ = gate.resume.await;
+            }
+        }
+        verified
     }
 
-    async fn admit(&self, verified: VerifiedAccount) -> Result<Option<User>, Error> {
+    #[cfg(test)]
+    pub async fn hold_verification(
+        &self,
+        username: &str,
+    ) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (reached_tx, reached_rx) = oneshot::channel();
+        let (resume_tx, resume_rx) = oneshot::channel();
+        *self.verification_gate.lock().await = Some(VerificationGate {
+            username: username.into(),
+            reached: reached_tx,
+            resume: resume_rx,
+        });
+        (reached_rx, resume_tx)
+    }
+
+    async fn admit(&self, verified: VerifiedLogin) -> Result<Option<User>, Error> {
+        if !self.tx.same_channel(&verified.owner) {
+            return Ok(None);
+        }
         self.request(|reply| Command::Admit(verified, reply)).await
     }
 
@@ -581,6 +671,18 @@ impl Backend {
             reply,
         })
         .await
+    }
+
+    pub async fn unlock_user(&self, actor: usize, username: String) -> Result<Mutation, Error> {
+        self.request(|reply| Command::Unlock(actor, username, reply))
+            .await
+    }
+
+    #[cfg(test)]
+    pub async fn policy_time(&self, now: u64, cleanup_budget: usize) {
+        self.request(|reply| Command::PolicyTime(now, cleanup_budget, reply))
+            .await
+            .unwrap();
     }
 
     pub async fn delete_user(&self, actor: usize, username: String) -> Result<Mutation, Error> {
@@ -801,7 +903,8 @@ pub(crate) fn trim_login_username(value: &str) -> &str {
 fn valid_username(value: &str) -> bool {
     // Deliberately reject names the Java registration endpoint accepts but its
     // login filter changes: every newly created account must remain addressable.
-    value == trim_login_username(value)
+    value.len() <= crate::login_policy::MAX_USERNAME_BYTES
+        && value == trim_login_username(value)
         && value.chars().any(|character| !java_whitespace(character))
 }
 
@@ -839,6 +942,7 @@ async fn owner(
         let command = tokio::select! {
             command = rx.recv() => match command { Some(command) => command, None => break },
             _ = updates.tick() => {
+                registry.policy.cleanup(crate::login_policy::CLEANUP_BUDGET);
                 registry.expire(Instant::now());
                 registry.network.reap(&mut registry.core);
                 registry.network.refresh_updates(&mut registry.core);
@@ -865,11 +969,55 @@ async fn owner(
                 registry.commit_gate = Some((reached, resume));
                 let _ = reply.send(Ok(()));
             }
+            #[cfg(test)]
+            Command::PolicyTime(now, budget, reply) => {
+                registry.policy.set_time(now);
+                registry.policy.cleanup(budget);
+                let _ = reply.send(Ok(()));
+            }
+            #[cfg(test)]
             Command::Snapshot(username, reply) => {
                 let _ = reply.send(Ok(registry.account_named(&username).cloned()));
             }
+            Command::Attempt(username, ip, reply) => {
+                let snapshot = if valid_username(&username) {
+                    registry.policy.attempt(&username, ip).and_then(|ticket| {
+                        registry
+                            .account_named(&username)
+                            .filter(|a| a.enabled)
+                            .cloned()
+                            .map(|a| (a, ticket))
+                    })
+                } else {
+                    None
+                };
+                let _ = reply.send(Ok(snapshot));
+            }
             Command::Admit(verified, reply) => {
-                let _ = reply.send(admit_session(&pool, &mut registry, verified).await);
+                let old = &verified.account.0;
+                let current = registry
+                    .accounts
+                    .get(&old.id)
+                    .is_some_and(|a| a.enabled && a.version == old.version);
+                // This owner cannot process attempt/unlock/cleanup/mutations between
+                // policy success and registration (including the local SQL grant).
+                let result = if current && registry.policy.success(verified.ticket) {
+                    admit_session(&pool, &mut registry, verified.account).await
+                } else {
+                    Ok(None)
+                };
+                let _ = reply.send(result);
+            }
+            Command::Unlock(actor, username, reply) => {
+                let result = match registry.current_user(actor, Instant::now()) {
+                    None => Mutation::Unauthorized,
+                    Some(user) if user.role != Role::Admin => Mutation::Forbidden,
+                    Some(_) if valid_username(&username) && registry.policy.unlock(&username) => {
+                        Mutation::Applied
+                    }
+                    Some(_) => Mutation::Invalid,
+                };
+                let _ = reply.send(Ok(result));
             }
             Command::Restore(token, reply) => {
                 let _ = reply.send(restore_session(&pool, &mut registry, &token).await);
@@ -1364,6 +1512,7 @@ mod tests {
 
     fn credentials(username: &str, password: &str) -> Credentials {
         Credentials {
+            client_ip: "127.0.0.1".parse().unwrap(),
             username: username.into(),
             password: digest(password),
         }
@@ -2031,4 +2180,5 @@ mod tests {
         }
     }
     include!("account_session_tests.rs");
+    include!("auth_lockout_tests.rs");
 }

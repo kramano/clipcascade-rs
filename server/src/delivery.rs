@@ -1107,6 +1107,7 @@ mod tests {
         .unwrap();
         let user = backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: hex::encode(Sha3_512::digest(b"secret")),
             })
@@ -1212,6 +1213,7 @@ mod tests {
         let (backend, sender_login) = backend().await;
         let receiver_login = backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: hex::encode(Sha3_512::digest(b"secret")),
             })
@@ -1252,6 +1254,7 @@ mod tests {
         let (backend, sender_login) = backend().await;
         let target_login = backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: hex::encode(Sha3_512::digest(b"secret")),
             })
@@ -1714,6 +1717,7 @@ mod tests {
         .await
         .unwrap();
         let credentials = || Credentials {
+            client_ip: "127.0.0.1".parse().unwrap(),
             username: "admin".into(),
             password: hex::encode(Sha3_512::digest(b"secret")),
         };
@@ -1844,6 +1848,7 @@ mod tests {
         .unwrap();
         let login = backend
             .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
                 username: "admin".into(),
                 password: hex::encode(Sha3_512::digest(b"secret")),
             })

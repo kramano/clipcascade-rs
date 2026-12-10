@@ -6,6 +6,7 @@ mod http;
 #[cfg(test)]
 mod http_tests;
 mod legacy;
+mod login_policy;
 mod sessions;
 mod stomp;
 mod websocket;
@@ -38,11 +39,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Bind before touching bootstrap credentials or creating/migrating the DB.
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let bootstrap = config.bootstrap().await?;
-    let backend = auth::Backend::open_with_persistence(
+    let backend = auth::Backend::open_with_policy(
         &config.database_url,
         bootstrap,
         config.session_ttl,
         config.session_persistence,
+        config.lockout,
     )
     .await?;
     let (grace_tx, grace_rx) = watch::channel(false);
@@ -58,9 +60,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             "p2s-memory-sessions"
         }
     );
-    let server = axum::serve(listener, app)
-        .with_graceful_shutdown(wait_for_shutdown(grace_rx))
-        .into_future();
+    let server = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(wait_for_shutdown(grace_rx))
+    .into_future();
     tokio::pin!(server);
     let result = tokio::select! {
         result = &mut server => result,
