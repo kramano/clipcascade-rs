@@ -9,7 +9,7 @@
 
 ## Findings recorded before fixes
 
-1. **P2: incomplete P2P runner cleanup.** A Docker exception in cleanup bypasses server shutdown and private-directory removal. SIGTERM has no unwind handler. The server must be resumed/stopped even when client/container cleanup fails; every owned resource needs an independent cleanup attempt and failures must fail the result.
+1. **P2: incomplete P2P runner cleanup.** A Docker exception in cleanup bypasses server shutdown and private-directory removal. SIGTERM has no unwind handler. A timed-out `docker run` can also create a container before it is tracked. The server must be resumed/stopped even when client/container cleanup fails; every owned resource needs an independent cleanup attempt and failures must fail the result.
 2. **P2: restart/teardown observations are not gates.** The runner records old-cookie statuses, shutdown cleanliness and removal facts without asserting them. It can report success after unexpected session survival or forced shutdown. Require the expected observations and reject incomplete cleanup.
 3. **P2: SIGSTOP evidence lacks stopped-state acknowledgement.** The runner sends SIGSTOP and immediately starts generating markers. Wait for the owned child's stopped status before generating either new marker, retain this fact, and guarantee SIGCONT on errors/interruption.
 4. **P2: name-reuse regression gap.** Tests cover stale cookies and stable IDs after purge, but no focused regression combines immediate delete/rename reuse with an in-flight verified credential callback or retained username lockout. Add owner-level schedules that prove those boundaries, including restart/grant behavior where applicable.
