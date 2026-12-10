@@ -28,7 +28,7 @@ Endpoint presence alone does not establish equivalent behavior.
 | Shared generated harness (0) | Bounded Hypothesis wire/lifecycle cases, independent oracle and portable JSON replay | General rule-based state machine and malformed-wire fuzzing |
 | Account mutations (1) | Register/delete, own/admin password changes, explicit user/global logout, rename and enable/disable | No implementation remaining in the defined mutation slice; admin read/metadata APIs are stage 6 |
 | HTTP sessions (2) | Memory default; opt-in SQLite records/grants, durable revocation and clean/SIGKILL restart tests | Single-process SQLite slice complete; power-loss/storage guarantees are not established; PostgreSQL optional |
-| Login/account policy (3) | Verified lockout before hashing, trusted-IP extraction, one-use success admission, bounded cleanup and admin unlock | Account cap, activity metadata and inactive-account purge |
+| Login/account policy (3) | Verified lockout, trusted-IP extraction, one-use admission, cleanup/unlock; activity metadata, atomic USER cap and opt-in startup purge | Defined lifecycle slice implemented; future admin projections remain stage 6 |
 | Public signup (4) | Absent | Signup/CAPTCHA/registration flow, disabled by default |
 | P2P (5) | Verified core plus Rust network adapter, ordered bounded writers, canonical sender, caps/rate/heartbeat, shared and strict tests, restart/revoke | Real-client WebRTC transfer and broader deployment/load evidence |
 | Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
@@ -107,12 +107,11 @@ success admission, resolves trusted IPs, schedules bounded cleanup and exposes
 unlock/cleanup, capacity and proxy spoofing. Trackers reset on restart, including
 with durable sessions. This completes the lockout slice, not all of stage 3.
 
-Separate remaining work: account activity metadata, maximum regular-user count
-and opt-in inactive-account purge at startup. Inspect the Java facade/metadata
-and actual purge path before freezing that contract. Test optional fields,
-concurrent registration at the cap, admin exclusion, disabled purge by default,
-explicit timestamp cutoffs and deleted-name reservation/restart behavior. Do not
-recreate a confirmed reference defect to claim parity.
+The remaining lifecycle slice is implemented in [account lifecycle policy](account-lifecycle-policy.md):
+nullable epoch-second metadata, atomic regular-account cap, explicit cutoff/timeout
+startup purge, admin exclusion, unknown-age retention and durable name reuse.
+Shared wire checks and separate strict reference-defect regressions document its
+boundary. Signup and admin read APIs remain separate stages.
 
 ### 4. Optional signup and CAPTCHA
 

@@ -173,7 +173,7 @@ mod account_controls {
         let pool = SqlitePool::connect(&url).await.unwrap();
         // AFTER UPDATE checks rollback of the entire SQL statement, not just a
         // validation error before the database saw the changed values.
-        sqlx::query("CREATE TRIGGER fail_account_change AFTER UPDATE ON users BEGIN SELECT RAISE(ABORT, 'injected storage failure'); END").execute(&pool).await.unwrap();
+        sqlx::query("CREATE TRIGGER fail_account_change AFTER UPDATE OF username,enabled,credential_version ON users BEGIN SELECT RAISE(ABORT, 'injected storage failure'); END").execute(&pool).await.unwrap();
         for change in [
             AccountChange::Rename("renamed".into()),
             AccountChange::Enabled(false),

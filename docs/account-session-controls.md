@@ -68,9 +68,10 @@ All map values must be scalars or null, even unknown fields; arrays and objects
 are rejected. Numeric and boolean scalar fields use Java's Map<String,String>
 conversion. Login and existing target lookup use exact case. New names use the
 existing uppercase reservation rule, so same-name, case-only, Unicode-equivalent
-uppercase and other-account collisions are rejected. Renamed-away names remain
-reserved for this process, just like existing deleted-name reservations; persistent
-historical username metadata is outside this stage.
+uppercase and other-account collisions are rejected. The later
+[account lifecycle policy](account-lifecycle-policy.md) frees renamed-away
+and deleted names immediately after commit. Metadata follows the stable account ID;
+a reused name never inherits the old account or its sessions.
 
 The auth owner checks the current actor, target and name reservation, then commits
 one SQLite UPDATE of username/enabled/credential_version, qualified by stable ID

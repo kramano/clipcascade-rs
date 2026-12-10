@@ -497,6 +497,9 @@ fn mutation_response(
 }
 
 async fn register_user(
+    peer: axum::extract::ConnectInfo<std::net::SocketAddr>,
+    State(settings): State<Settings>,
+    headers: HeaderMap,
     auth: AuthSession,
     payload: Result<Json<RegisterUser>, JsonRejection>,
 ) -> Response {
@@ -508,12 +511,15 @@ async fn register_user(
     };
     mutation_response(
         auth.backend()
-            .create_user(
+            .create_user_from(
                 user.login_id,
-                payload.username,
-                payload.password,
-                payload.role,
-                payload.enabled,
+                crate::auth::Registration {
+                    username: payload.username,
+                    password: payload.password,
+                    role: payload.role,
+                    enabled: payload.enabled,
+                },
+                settings.trusted_proxies.resolve(peer.0.ip(), &headers),
             )
             .await,
         "User registered successfully",

@@ -24,6 +24,7 @@ const PASSWORD: &str = "router-test-bootstrap-password";
 
 fn config() -> Config {
     Config {
+        lifecycle: Default::default(),
         bind: "127.0.0.1:0".parse().unwrap(),
         database_url: "sqlite::memory:".into(),
         bootstrap_username: "admin".into(),

@@ -1,0 +1,726 @@
+{
+  "date": "2026-12-10",
+  "implementation_base": "d7c8b7b99428a7e5ec6daf71036feaa1ce6d4425",
+  "branch": "codex/account-lifecycle-policy",
+  "checkout": "/private/tmp/clipcascade-account-lifecycle",
+  "provenance": "Tests ran against the implementation working tree before commit; hashes identify tested source. No push or merge.",
+  "network_checks": [
+    {
+      "command": ".venv/bin/python tools/run_account_lifecycle.py --server rust",
+      "exit_code": 0,
+      "junit": "reports/account-lifecycle-rust-shared-a1xhz6t6/account-lifecycle.xml",
+      "tests": 8,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_opt_in_startup_purge_and_old_cookie_after_name_recreation[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_opt_in_startup_purge_and_old_cookie_after_name_recreation[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_purge_disabled_by_default_and_negative_timeout[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_purge_disabled_by_default_and_negative_timeout[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[-1]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[0]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[1]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-shared-a1xhz6t6/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[2]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_account_lifecycle.py --server java --jar /Users/max/projects/rust-clip-cascade/reference/java/artifacts/ClipCascade-Server-v3.5.1.jar",
+      "exit_code": 0,
+      "junit": "reports/account-lifecycle-java-shared-hihi76rq/account-lifecycle.xml",
+      "tests": 8,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_opt_in_startup_purge_and_old_cookie_after_name_recreation[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_opt_in_startup_purge_and_old_cookie_after_name_recreation[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_purge_disabled_by_default_and_negative_timeout[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_purge_disabled_by_default_and_negative_timeout[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[-1]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[0]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[1]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-shared-hihi76rq/test_regular_account_cap_admin_exemption_disabled_and_freed_quota[2]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_account_lifecycle.py --server rust --suite regressions",
+      "exit_code": 0,
+      "junit": "reports/account-lifecycle-rust-regressions-1p24gud3/account-lifecycle.xml",
+      "tests": 3,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/account-lifecycle-rust-regressions-1p24gud3/test_concurrent_creation_cannot_overbook_last_quota-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-regressions-1p24gud3/test_freed_name_reuse_never_revives_old_cookie[delete]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-rust-regressions-1p24gud3/test_freed_name_reuse_never_revives_old_cookie[rename]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_account_lifecycle.py --server java --suite regressions --jar /Users/max/projects/rust-clip-cascade/reference/java/artifacts/ClipCascade-Server-v3.5.1.jar",
+      "exit_code": 1,
+      "junit": "reports/account-lifecycle-java-regressions-26_6e03y/account-lifecycle.xml",
+      "tests": 3,
+      "failure": 3,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/account-lifecycle-java-regressions-26_6e03y/test_concurrent_creation_cannot_overbook_last_quota-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-regressions-26_6e03y/test_freed_name_reuse_never_revives_old_cookie[delete]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/account-lifecycle-java-regressions-26_6e03y/test_freed_name_reuse_never_revives_old_cookie[rename]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_lockout.py --server rust",
+      "exit_code": 0,
+      "junit": "reports/lockout-rust-shared-wqo57blh/lockout.xml",
+      "tests": 5,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/lockout-rust-shared-wqo57blh/test_multiple_ips_and_unrelated_users-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/lockout-rust-shared-wqo57blh/test_threshold_success_reset_unlock_and_expiry-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/lockout-rust-shared-wqo57blh/test_tracker_is_process_local_while_sessions_keep_their_profile[False]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/lockout-rust-shared-wqo57blh/test_tracker_is_process_local_while_sessions_keep_their_profile[True]-0/lifecycle.json",
+          "starts": 2,
+          "stops": 2,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/lockout-rust-shared-wqo57blh/test_unlock_permissions_csrf_payload_and_tracker_presence-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_lockout.py --server rust --suite regressions",
+      "exit_code": 0,
+      "junit": "reports/lockout-rust-regressions-2pifzwj2/lockout.xml",
+      "tests": 3,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/lockout-rust-regressions-2pifzwj2/test_full_name_table_denies_new_account_login_without_eviction-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/lockout-rust-regressions-2pifzwj2/test_unknown_name_history_survives_account_creation-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/lockout-rust-regressions-2pifzwj2/test_untrusted_forwarding_cannot_bypass_lockout-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_sessions.py --server rust",
+      "exit_code": 0,
+      "junit": "reports/sessions-rust-07ugc6z0/sessions.xml",
+      "tests": 25,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_inactivity_expiry_survives_restart-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_invalid_cookie_is_unauthenticated[0]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_invalid_cookie_is_unauthenticated[not-a-session]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_invalid_cookie_is_unauthenticated[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]-0/lifecycle.json",
+          "starts": 1,
+          "stops": 1,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_memory_restart_and_disable_enable_never_restore_old_cookie-0/lifecycle.json",
+          "starts": 4,
+          "stops": 4,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-current]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[False-user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-current]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_revocation_survives_restart[True-user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_same_cookie_restart_reconnect_and_csrf[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-07ugc6z0/test_same_cookie_restart_reconnect_and_csrf[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_sessions.py --server rust --mode p2p",
+      "exit_code": 0,
+      "junit": "reports/sessions-rust-514oglmy/sessions.xml",
+      "tests": 12,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": [
+        {
+          "report": "reports/sessions-rust-514oglmy/test_durable_cookie_gets_fresh_peer_and_old_uuid_never_routes[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_durable_cookie_gets_fresh_peer_and_old_uuid_never_routes[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 2,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[False]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_login_lock_does_not_revoke_peer_and_restart_preserves_only_durable_cookie[True]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 0,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[admin_password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[delete]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[disable]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[global]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[password]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[rename]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[self]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        },
+        {
+          "report": "reports/sessions-rust-514oglmy/test_recovered_binding_revokes_sockets_and_stays_revoked_after_crash[user]-0/lifecycle.json",
+          "starts": 3,
+          "stops": 3,
+          "intentional_crashes": 1,
+          "all_expected_termination": true
+        }
+      ]
+    },
+    {
+      "command": ".venv/bin/python tools/run_rust_p2p.py --suite all",
+      "exit_code": 0,
+      "junit": "reports/p2p-o_vbi04a/p2p.xml",
+      "tests": 40,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": []
+    },
+    {
+      "command": ".venv/bin/python tools/run_rust_p2p.py --suite races",
+      "exit_code": 0,
+      "junit": "reports/p2p-x4cbt9c2/p2p.xml",
+      "tests": 10,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": []
+    },
+    {
+      "command": ".venv/bin/python tools/run_rust.py --suite regressions",
+      "exit_code": 0,
+      "junit": "reports/rust-regressions-u1wxl8sv/rust.xml",
+      "tests": 18,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": []
+    },
+    {
+      "command": ".venv/bin/python tools/run_reference.py --http-only --jar /Users/max/projects/rust-clip-cascade/reference/java/artifacts/ClipCascade-Server-v3.5.1.jar",
+      "exit_code": 0,
+      "junit": "reports/java-dzp4o0e1/java.xml",
+      "tests": 122,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": []
+    },
+    {
+      "command": ".venv/bin/python tools/run_rust.py --suite all",
+      "exit_code": 0,
+      "junit": "reports/rust-all-g7no7wej/rust.xml",
+      "tests": 485,
+      "failure": 0,
+      "error": 0,
+      "skipped": 0,
+      "process_lifecycles": []
+    }
+  ],
+  "cargo": {
+    "command": "cargo test --workspace --locked --offline",
+    "exit_code": 0,
+    "passed": 199,
+    "failed": 0,
+    "ignored": 0,
+    "per_target_passed": [
+      3,
+      151,
+      2,
+      4,
+      10,
+      1,
+      8,
+      13,
+      7,
+      0
+    ]
+  },
+  "static_checks": [
+    {
+      "command": "cargo check --workspace --locked --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "rustfmt --edition 2024 --check server/src/*tests.rs server/src/auth_sessions.rs",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --locked --offline -- -D warnings",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "process_gate": {
+    "command": ".venv/bin/python tools/check_http_lifecycle.py",
+    "exit_code": 0,
+    "passed": 6
+  },
+  "proofs": {
+    "command": "python3 tools/check_account_policy_mutations.py",
+    "exit_code": 0,
+    "baseline_command": "python3 tools/verify_verus.py",
+    "verified": 198,
+    "errors": 0,
+    "mutations_rejected": 3,
+    "summary": "reports/account-policy-mutations-h3v6rggl/summary.json",
+    "scope": "Actual account_policy can_create and should_purge bodies. SQL, async, middleware and storage durability are not formally verified."
+  },
+  "source_sha256": {
+    ".github/workflows/check.yml": "50d3bfaf9443d9e6336296b61ed3c62680991b8c007d5c0b8ff4b287201abd78",
+    "server/migrations/0003_account_activity.sql": "e865e3361174bcb4295291d91138d6eb5fb087613149f7f82f9c3af22ea0ad4b",
+    "server/src/account_lifecycle.rs": "48c43f465d4eb0504525e34ed77a113d3171cd751f2d83bc9ea922480fe308d5",
+    "server/src/account_lifecycle_tests.rs": "e1f80ace3d76a51de9d2880c4bbd1c92da101ba7bc8bab116e267a8fb63461ab",
+    "server/src/account_policy.rs": "9aa615cee694a59bfb0cece36590e8e33ee8d164ddd5aecbe625b6e3774d425f",
+    "server/src/account_session_tests.rs": "87ea634b19fa58e41362de81e7b10f58ad47b1658660aab0155efd99e4979c75",
+    "server/src/auth.rs": "eecbf6ed49f924b3bbedd2973d55e39160be4775f9b0a4b3d0729ff18df1ace8",
+    "server/src/auth_lockout_tests.rs": "d6abb30d343bdd7288bd8a6cca4a54928a10013134b5547c7aa83580f5703c17",
+    "server/src/auth_sessions.rs": "95a5dbf626f862933d3f4f59b8d24856074cc410587761ca3f03a75898015a58",
+    "server/src/config.rs": "ce6a14c41914504650154567efe9bb9431b4cf68f5e21db85009fc0f4ec271e2",
+    "server/src/http.rs": "619ad84ab9d81f2d63cf9ace3979c8e9e84edfc26892b7d946c76b9321e54068",
+    "server/src/http_tests.rs": "31f73bebfe1d7ffda10139b698c9fa4cb8720223cd83f2806491b0211cb107f7",
+    "server/src/lib.rs": "60aacc643e01b6ea2a1c667188c77d9ce4b056c6e31674d3d89152039836d9d4",
+    "server/src/login_policy.rs": "44a31aa0b832ff4b008925fa70451df07dc0e991dcf8962afab4a1e0b2c9fa07",
+    "server/src/main.rs": "20daaabd845c330620502049e35b7515f38b310ead4070fb3097b8b95eda4c59",
+    "server/tests/account_policy.rs": "6322b7a62fa945dad0837227bba1e3612ef612c5fd891a3e3ab8f2d1d1e56d4d",
+    "tests/account_lifecycle/test_policy.py": "c557a43fec743fd4720f35140f6c5897da80888996a1685d7c0119f0412e1e2c",
+    "tests/account_lifecycle_regressions/test_integrity.py": "4fa0f8a3c9b54f753d81fc65e2b48a2e25b34c0e8de4f6164e647d31e2d6d4e2",
+    "tests/contract/test_http_names.py": "ce91071b2b9e9eb34b893d7c06bcd8150774ceae3ee86101298b0560c0749e8c",
+    "tests/contract/test_http_sessions.py": "b78d110f5df4e77ab665890bd975260929840f5113b30b58816d3d83842ed23b",
+    "tools/check_account_policy_mutations.py": "57c18ca742e4b450765db7027ebceb8ae6c3bd88b6b02af2ac5b84e4abfe8d3f",
+    "tools/restart_server.py": "3da7268adbde634fa090deebdc0002ccfc3c0db8629771e9133c449b023a4cb4",
+    "tools/run_account_lifecycle.py": "874731c48d4f193a3fa4d33f9096f4055b1db8a24718622b860b92726f6c1abd"
+  },
+  "rust_binary_sha256": "d11bc312eed9d939b62d1382ce3cf3d29e495781afe9b58d4528772d8623ebe6",
+  "java_reference": {
+    "repository": "https://github.com/Sathvik-Rao/ClipCascade",
+    "release": "v3.5.1",
+    "url": "https://github.com/Sathvik-Rao/ClipCascade/releases/download/v3.5.1/ClipCascade-Server-JRE_21.jar",
+    "sha256": "9281b487ff0af218e59674a1d81def9794232000e16de12c3b050fc8abecf8a5",
+    "note": "Release artifact tested directly; this is not a claim of a reproducible build from source.",
+    "source_commit": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+    "artifact": "ClipCascade-Server-v3.5.1.jar"
+  },
+  "reference_defects_observed": [
+    "At regular cap one all eight concurrent creations returned 200.",
+    "Deleted username still reserved until restart.",
+    "Renamed-away username still reserved until restart."
+  ],
+  "earlier_attempts": [
+    "Missing Hypothesis in the old shared environment: prepared a private virtualenv with requirements-test.txt.",
+    "Sandbox denied loopback bind: reran disposable network checks with reviewed escalation.",
+    "Initial P2S all run found an obsolete deleted-name reservation assertion; replaced it with the new strict reuse/replay contract and reran the full gate.",
+    "An intermediate if-let chain passed Clippy but was unsupported by the pinned Verus; replaced by equivalent match.",
+    "An initial mutation run detected a concurrently edited test file; repeated on stable production sources."
+  ],
+  "limits": [
+    "Single-process SQLite only.",
+    "Power-loss durability not established by process restarts.",
+    "No public metadata read API, signup, CAPTCHA or email/OTP/reset feature.",
+    "NULL/cutoff metadata models are tested internally, not through a fabricated wire endpoint.",
+    "No new native-image or real-client WebRTC claims; those are separate work."
+  ]
+}

@@ -23,19 +23,32 @@ pub(super) async fn admit_session(
     pool: &SqlitePool,
     registry: &mut Registry,
     verified: VerifiedAccount,
+    activity: crate::login_policy::LoginActivity,
 ) -> Result<Option<User>, Error> {
     let version = verified.0.version;
     let Some(user) = registry.admit(verified, Instant::now())? else {
         return Ok(None);
     };
-    if registry.persistent {
-        let result = sqlx::query("INSERT INTO session_grants(token,account_id,credential_version,expires_at_ns) VALUES(?,?,?,?)")
-            .bind(&user.auth_id).bind(user.account_id as i64).bind(version)
-            .bind(expiry(registry.ttl)?).execute(pool).await;
-        if let Err(error) = result {
-            registry.revoke(user.login_id);
-            return Err(error.into());
+    // Metadata and an optional grant share one commit. On failure no admission
+    // remains valid. Restored cookies never execute this path.
+    let result: Result<(), Error> = async {
+        let mut tx = pool.begin().await?;
+        let updated = sqlx::query("UPDATE users SET last_login=?,last_login_ip=?,failed_login_attempts=?,lockout_seconds=? WHERE id=? AND credential_version=? AND enabled=1")
+            .bind(lifecycle::now_seconds()).bind(activity.ip.to_string())
+            .bind(activity.failures).bind(activity.lockout_seconds)
+            .bind(user.account_id as i64).bind(version).execute(&mut *tx).await?;
+        if updated.rows_affected() != 1 { return Err(Error::AccountChanged); }
+        if registry.persistent {
+            sqlx::query("INSERT INTO session_grants(token,account_id,credential_version,expires_at_ns) VALUES(?,?,?,?)")
+                .bind(&user.auth_id).bind(user.account_id as i64).bind(version)
+                .bind(expiry(registry.ttl)?).execute(&mut *tx).await?;
         }
+        tx.commit().await?;
+        Ok(())
+    }.await;
+    if let Err(error) = result {
+        registry.revoke(user.login_id);
+        return Err(error);
     }
     Ok(Some(user))
 }

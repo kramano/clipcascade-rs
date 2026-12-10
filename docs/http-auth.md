@@ -64,8 +64,10 @@ Creating ADMIN returns `400 Role must be user`; deleting admin returns
 case-sensitive, trims Java `String.trim` edge characters U+0000..U+0020 and uses
 the first duplicate form value. Missing credentials cause ordinary login failure.
 Duplicate account detection uses uppercase names, including `Straße`/`STRASSE`
-and `σ`/`ς`, matching the selected Java IgnoreCase/UPPER behavior. Deleted names
-stay reserved until restart. The mutation subset is implemented; user-list,
+and `σ`/`ς`, matching the selected Java IgnoreCase/UPPER behavior. Deleted and
+renamed-away names are immediately reusable after durable revocation; stable
+account IDs prevent old-cookie aliasing. See [account lifecycle](account-lifecycle-policy.md).
+The mutation subset is implemented; user-list,
 metadata/tracker, pagination and statistics APIs are still absent. Signup/CAPTCHA remains absent. P2P and P2S socket routes are mode-exclusive. Unmatched authenticated GET
 requests reach the 404 fallback; anonymous requests pass through the login redirect.
 Axum supplies HEAD for GET routes; this table lists explicit application methods.
@@ -132,6 +134,9 @@ and distributed revocation are unsupported.
 
 | Variable | Default / meaning |
 | --- | --- |
+| `CLIPCASCADE_MAX_USER_ACCOUNTS` | `-1`; unlimited USER accounts; zero denies creation; ADMIN excluded |
+| `CLIPCASCADE_ACCOUNT_PURGE_TIMEOUT_SECONDS` | `-1`; disabled; nonnegative inactivity age at startup only |
+| `CLIPCASCADE_ACCOUNT_PURGE_BEFORE_SECONDS` | Unset; optional nonnegative epoch-second cutoff, exclusive with enabled timeout |
 | `CLIPCASCADE_BIND` | `127.0.0.1:8080` |
 | `CLIPCASCADE_DATABASE_URL` | `sqlite://clipcascade.sqlite` |
 | `CLIPCASCADE_BOOTSTRAP_USERNAME` | `admin` |

@@ -18,9 +18,10 @@ from runner_support import stop_server
 
 
 class RestartServer:
-    def __init__(self, kind, executable, reports, *, persistent=True, ttl=3600, java_write_delay_ms=0, lockout=None, trusted_proxy=False, p2p=False):
+    def __init__(self, kind, executable, reports, *, persistent=True, ttl=3600, java_write_delay_ms=0, lockout=None, trusted_proxy=False, p2p=False, lifecycle=None):
         if kind not in ("rust", "java"):
             raise ValueError(f"Unsupported server: {kind}")
+        self.lifecycle = lifecycle
         self.lockout = lockout
         self.trusted_proxy = trusted_proxy
         self.p2p = p2p
@@ -84,6 +85,9 @@ class RestartServer:
             env.update({prefix + key: str(value) for key, value in self.lockout.items()})
             if self.kind == "rust" and self.trusted_proxy:
                 env["CLIPCASCADE_TRUSTED_PROXIES"] = "127.0.0.1"
+        if self.lifecycle is not None:
+            prefix = "CLIPCASCADE_" if self.kind == "rust" else "CC_"
+            env.update({prefix + key: str(value) for key, value in self.lifecycle.items()})
         if self.p2p:
             from tests.support.p2p_fixtures import STUN, ORIGIN
             prefix = "CLIPCASCADE_" if self.kind == "rust" else "CC_"
@@ -102,6 +106,7 @@ class RestartServer:
                             "profile": ("p2p" if self.p2p else "p2s") + ("-durable-sessions" if self.persistent else "-memory-sessions"),
                             "ttl_seconds": self.ttl,
                             "lockout_settings": self.lockout,
+                            "account_lifecycle_settings": self.lifecycle,
                             "trusted_loopback_proxy": self.trusted_proxy,
                             "storage_settings": {"sqlite_synchronous": "FULL"} if self.kind == "rust"
                                 else {"h2_write_delay_ms": self.java_write_delay_ms}})
