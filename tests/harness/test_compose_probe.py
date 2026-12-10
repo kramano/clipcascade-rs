@@ -42,3 +42,13 @@ def test_probe_preserves_duplicate_headers_and_rejects_wrong_decision():
             server.shutdown()
             worker.join(timeout=5)
             assert not worker.is_alive()
+
+
+def test_contract_credentials_file_preserves_exact_password(tmp_path, monkeypatch):
+    from tests.support.fixtures import admin_password
+    password = tmp_path / 'password'
+    password.write_text('exact password with newline\n')
+    password.chmod(0o600)
+    monkeypatch.setenv('CC_TEST_ADMIN_PASSWORD_FILE', str(password))
+    monkeypatch.delenv('CC_TEST_ADMIN_PASSWORD', raising=False)
+    assert admin_password() == 'exact password with newline\n'

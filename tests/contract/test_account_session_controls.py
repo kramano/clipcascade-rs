@@ -1,5 +1,4 @@
 """Account/session controls through the same public protocol on both servers."""
-import os
 from contextlib import closing
 from urllib.parse import urlsplit, urlunsplit
 
@@ -7,6 +6,7 @@ import pytest
 import websocket
 
 from tests.support.client import HttpClient, assert_connect_rejected
+from tests.support.fixtures import admin_password
 from .test_contract import json_message
 from .test_http_sessions import assert_active, assert_revoked
 
@@ -20,7 +20,7 @@ def restore_admin(admin, request):
     """This module intentionally revokes the session-scoped administrator too."""
     yield
     if admin.request("GET", "/whoami").status_code != 200:
-        admin.login(request.config.getoption("--admin-user"), os.environ["CC_TEST_ADMIN_PASSWORD"])
+        admin.login(request.config.getoption("--admin-user"), admin_password())
 
 
 @pytest.mark.http

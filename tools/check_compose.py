@@ -125,6 +125,14 @@ def client(url, ca=None):
     return http
 
 
+def fresh_login(http, password):
+    # Lifecycle assertions inspect the old cookie first. Reauthentication then uses
+    # a fresh browser jar, including after the suite's global revocation redirect.
+    http.session.cookies.clear()
+    http.csrf = None
+    http.login("admin", password)
+
+
 def delivery(http, password, ca=None):
     """Use the unchanged independent native-protocol client, in both directions."""
     from tests.support.client import StompClient
@@ -254,7 +262,7 @@ def backup_restore(stack, temp, image, http, password, username, ca, p2p=False):
         stack.command += ["-f", str(override)]
         restore_attached = True
         stack.call("up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90")
-        http.login("admin", password)
+        fresh_login(http, password)
         assert http.request("GET", "/whoami").status_code == 200
         with closing(client(http.base_url, ca)) as restored_user:
             restored_user.login(username, password)
@@ -339,17 +347,19 @@ def session_expiry_revoke(stack, http, password, ca, p2p):
         assert replay.request('GET', '/whoami').status_code == 302
     stack.env['SESSION_TTL_SECONDS'] = '4'
     stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
-    http.login('admin', password)
+    fresh_login(http, password)
     with closing(client(http.base_url, ca)) as expired:
-        expired.session.cookies.update(http.session.cookies)
+        cookie = http.websocket_cookie()
+        assert cookie
         time.sleep(5)
-        assert expired.request('GET', '/whoami').status_code == 302
+        # Force the old Cookie header: the client jar must not silently enforce expiry for us.
+        assert expired.request('GET', '/whoami', headers={'Cookie': cookie}).status_code == 302
         stack.stop()
         stack.up()
-        assert expired.request('GET', '/whoami').status_code == 302
+        assert expired.request('GET', '/whoami', headers={'Cookie': cookie}).status_code == 302
     stack.env.pop('SESSION_TTL_SECONDS')
     stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
-    http.login('admin', password)
+    fresh_login(http, password)
     transfer(http, password, ca, p2p)
 
 
@@ -362,7 +372,7 @@ def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
     stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
     if overlay == 'caddy':
         caddy = stack.call('ps', '-q', 'caddy')
-    http.login('admin', password)
+    fresh_login(http, password)
     network_info = json.loads(run('docker', 'inspect', stack.container()))[0]['NetworkSettings']['Networks']
     network = next(name for name in network_info if name.endswith('_backend'))
     backend_ip = network_info[network]['IPAddress']
@@ -449,7 +459,7 @@ def proxy_ip_checks(stack, overlay, caddy, ca, http, password, temp, report):
     stack.env.pop('MAX_ATTEMPTS_PER_IP')
     stack.env.pop('LOCK_TIMEOUT_SECONDS')
     stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
-    http.login('admin', password)
+    fresh_login(http, password)
 
 
 def proxy_headers(stack, overlay, caddy, caddyfile, http, ca, report):
@@ -622,7 +632,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
         with ExitStack() as close:
             http = client(url, ca)
             close.callback(http.close)
-            http.login("admin", password)
+            fresh_login(http, password)
             assert http.request("GET", "/validate-session").text == "OK"
             assert http.request("GET", "/server-mode").json() == {"mode": "P2P" if p2p else "P2S"}
             cookies = list(http.session.cookies)
@@ -672,7 +682,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                 )
                 report.append({"independent_contract": verify_test_report(junit)})
                 # Global logout contract cases may revoke this separate smoke login.
-                http.login("admin", password)
+                fresh_login(http, password)
             try:
                 bad = websocket.create_connection(
                     url.replace("https:", "wss:").replace("http:", "ws:")
@@ -719,7 +729,10 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                 assert http.request("GET", "/whoami").status_code == (
                     200 if durable else 302
                 )
-                http.login("admin", password)
+                fresh_login(http, password)
+                if operation == "recreate":
+                    with closing(client(url, ca)) as replacement:
+                        replacement.login("admin", Path(env["BOOTSTRAP_PASSWORD_FILE"]).read_text(), success=False)
                 user = client(url, ca)
                 close.callback(user.close)
                 user.login(username, password)
@@ -747,6 +760,15 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
             f"runtime: {overlay}, durable={durable}, p2p={p2p}; TLS={secure}; login/session/bidirectional transport, "
             "Origin/cookies, UID/file mode, SIGTERM, restart/recreate/bootstrap, stopped backup/restore"
         )
+    except BaseException:
+        # Server diagnostics contain no credentials or clipboard bodies; retain only this
+        # disposable service's startup/shutdown output when a health/runtime gate fails.
+        try:
+            report.append({"failed_scenario": {"overlay": overlay, "durable": durable, "p2p": p2p},
+                           "server_log": stack.call("logs", "--no-color", "--tail", "40", "clipcascade")})
+        except Exception:
+            report.append({"failed_scenario": overlay, "diagnostics_unavailable": True})
+        raise
     finally:
         if ca_env is None:
             os.environ.pop("WEBSOCKET_CLIENT_CA_BUNDLE", None)

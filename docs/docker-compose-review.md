@@ -34,6 +34,21 @@ and release pins are unchanged. The input's native macOS evidence remains in
 
 ## Execution evidence
 
+The first native run at `677059910c34cd3abb6f21dc9ebdd27d4d0a025f`
+([Container](https://github.com/kramano/clipcascade-rs/actions/runs/48459712457))
+built and started both architectures; each passed 304 independent HTTP/STOMP
+contract/regression cases with no failures/errors/skips. The subsequent runner
+reauthentication failed because the old cookie still needed the expected
+`/login?expired` transition after global revocation. The runner now observes
+lifecycle assertions first, then uses a fresh cookie jar for reauthentication.
+This failed run is retained; it is not a complete runtime pass.
+
+Expiry replay now sends the frozen Cookie header explicitly, and the recreated
+bootstrap file is independently rejected as a replacement password. The contract
+runner reads its test credential from a private file, including admin restoration.
+Artifact actions moved to SHA-pinned Node 24 versions after the first run warned
+that the original Node 20 actions were deprecated.
+
 Hosted execution is in progress. This section is updated only from completed
 runs; workflow definitions and static parsing alone are not runtime evidence.
 Local daemon is unavailable; no runtime was installed and no Docker context was

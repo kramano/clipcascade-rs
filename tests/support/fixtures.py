@@ -34,12 +34,17 @@ def base_url(request):
     return value.rstrip("/")
 
 
-@pytest.fixture(scope="session")
-def admin(base_url, request):
+def admin_password():
     password_file = os.environ.get("CC_TEST_ADMIN_PASSWORD_FILE")
     password = Path(password_file).read_text() if password_file else os.environ.get("CC_TEST_ADMIN_PASSWORD")
     if not password:
-        raise pytest.UsageError("Set CC_TEST_ADMIN_PASSWORD for the disposable server")
+        raise pytest.UsageError("Set CC_TEST_ADMIN_PASSWORD_FILE or CC_TEST_ADMIN_PASSWORD for the disposable server")
+    return password
+
+
+@pytest.fixture(scope="session")
+def admin(base_url, request):
+    password = admin_password()
     client = HttpClient(base_url)
     try:
         client.login(request.config.getoption("--admin-user"), password)
