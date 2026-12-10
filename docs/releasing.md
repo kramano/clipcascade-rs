@@ -13,7 +13,7 @@ credentials outside the crate. The binary is the primary deliverable; the core
 library API is experimental and unstable. No precompiled release binaries are
 prepared by this workflow.
 
-Current instructions include the [HTTP/P2P integration](http-p2p-docs-review.md).
+Current instructions include the [account-policy/P2P integration](account-policy-p2p-review.md).
 The preparation results below remain a historical snapshot of `14f2815`;
 [the later integration review](completed-tasks-review.md) records newer package
 and test results without making them registry-publication evidence.
@@ -24,13 +24,17 @@ From a clean release commit:
 
 ```sh
 cargo fmt --all -- --check
-rustfmt --edition 2024 --check server/src/account_session_tests.rs server/src/delivery_account_session_tests.rs server/src/auth_sessions.rs server/src/durable_session_tests.rs server/src/durable_http_tests.rs
+rustfmt --edition 2024 --check server/src/*tests.rs server/src/auth_sessions.rs
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 .venv/bin/python tools/run_rust.py --suite all
 .venv/bin/python tools/run_rust.py --suite regressions
 .venv/bin/python tools/check_http_lifecycle.py
 .venv/bin/python tools/run_sessions.py --server rust
+.venv/bin/python tools/run_lockout.py --server rust
+.venv/bin/python tools/run_lockout.py --server rust --suite regressions
+.venv/bin/python tools/run_account_lifecycle.py --server rust
+.venv/bin/python tools/run_account_lifecycle.py --server rust --suite regressions
 node tools/check_login_asset.cjs
 python3 tools/verify_verus.py
 python3 tools/check_verus_mutations.py
@@ -38,6 +42,7 @@ python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
 python3 tools/check_p2p_mutations.py
 python3 tools/check_lockout_mutations.py
+python3 tools/check_account_policy_mutations.py
 cargo package -p clipcascade-rs --list --locked
 cargo package -p clipcascade-rs --locked
 cargo publish -p clipcascade-rs --dry-run --locked
@@ -63,9 +68,9 @@ New runs must identify their actual revision and package.
 
 The [workflow](../.github/workflows/check.yml) configures four jobs: Linux
 Rust quality/package checks; macOS P2S protocol, lifecycle, durable sessions,
-Verus and all five mutation families plus HTTP lockout; Linux Rust P2P
+Verus and all six mutation families plus HTTP lockout and account lifecycle; Linux Rust P2P
 fixed/generated/heartbeat, caps/rate, strict regressions, P2P sessions and process
-cleanup audit; and Linux Java lockout/durable sessions plus P2P
+cleanup audit; and Linux Java lockout/account lifecycle/durable sessions plus P2P
 fixed/generated/replay/heartbeat, six capacity points and three rate points.
 The Java job verifies the pinned JAR; it does not run the known-failing full
 Java P2S suite or P2P correctness regressions/races. macOS is intentional: the harness
@@ -74,6 +79,12 @@ The workflow requires no publish secrets and performs no upload. A committed wor
 is not evidence of successful hosted CI; inspect the actual run for the release commit.
 The checksum-pinned [checkout action](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
 uses read-only permissions and does not retain credentials.
+
+The separate [Container workflow](../.github/workflows/container.yml) validates
+the image and Compose deployment. Its release/manual publication path is
+documented in the [Compose guide](docker-compose.md); it does not publish the
+crate to crates.io. Local packaging, hosted checks and actual registry publication
+are distinct gates.
 
 ## Preparation validation (2026-12-09)
 

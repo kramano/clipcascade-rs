@@ -12,7 +12,7 @@ Opt-in SQLite HTTP sessions support restart recovery with persisted revocation;
 clients must reconnect sockets. Process-crash tests do not establish power-loss durability.
 HTTP lockout/trusted proxies and the P2P signaling adapter are integrated.
 Remaining Java features include signup/CAPTCHA,
-admin read/metadata APIs, the full browser UI and optional deployment profiles.
+admin read APIs exposing the stored metadata, the full browser UI and optional deployment profiles.
 Rust currently supports one application process. This is not an official
 ClipCascade release. The library API is internal and unstable.
 
@@ -24,6 +24,8 @@ The [documentation audit](docs/documentation-audit.md) preserves its separate
 The [remaining Java feature plan](docs/remaining-java-port.md) lists the missing
 functions and their acceptance criteria. Multi-node support is a separate Rust
 limitation, not a claim that the Java reference implements a complete cluster.
+See [Rust versus Java](docs/java-comparison.md) for implementation differences,
+confirmed reference defects corrected in Rust, and the evidence behind each claim.
 
 Account enable/disable, rename and explicit user/global session revocation are
 implemented; see [account controls](docs/account-session-controls.md). The
@@ -95,10 +97,17 @@ see [the security boundary](docs/architecture.md#cryptography-and-transport).
 - The unchanged official macOS desktop client was exercised with synthetic text,
   images and files. See the [desktop report](docs/desktop-e2e.md) for exact client
   identity, directions checked and limitations.
+- [Stock Linux P2P clients](docs/p2p-client-e2e.md) exchanged encrypted text,
+  images and files on a local container bridge. Test-only TLS dependency pins,
+  the Java control and the limits of this evidence are recorded explicitly.
+- [Compose checks](docs/docker-compose-review.md) cover native amd64/arm64 builds,
+  local TLS/proxy profiles, sessions and stopped backup/restore; public ACME is
+  not established by those tests.
 - [Java/Rust measurements](docs/performance.md) and [routing A/B measurements](docs/routing-performance.md)
   record specific commits and workloads. They are not a universal language comparison.
 
-Recorded integration review: [completed tasks](docs/completed-tasks-review.md).
+Latest recorded integration review: [account policy and P2P](docs/account-policy-p2p-review.md).
+Previous integration review: [completed tasks](docs/completed-tasks-review.md).
 Earlier implementation/review evidence: [P2S review](docs/p2s-review.md) and
 [user-routing review](docs/user-routing-review.md). Historical reports keep their
 original counts, commits and artifact identifiers; they are not fresh runs of
@@ -114,10 +123,11 @@ copied or hidden with weaker assertions. See [compatibility](docs/compatibility.
 | Path | Purpose |
 | --- | --- |
 | `server/` | Rust package, binary, core library, migrations and embedded assets |
-| `server/src/{recipients,routing,state,p2p,lockout}.rs` | Synchronous production core and adjacent Verus specifications; network adapters are checked separately |
+| `server/src/{recipients,routing,state,p2p,lockout,account_policy}.rs` | Synchronous production core and adjacent Verus specifications; network adapters are checked separately |
 | `server/tests/` | Independent runtime/property models of the core |
 | `tests/contract/` | Shared HTTP, legacy STOMP and extended P2S network contract |
 | `tests/sessions/`, `tests/p2p/` | Separate restart/session and shared Rust/Java P2P profiles |
+| `tests/account_lifecycle/`, `tests/account_lifecycle_regressions/` | Shared account policy and strict quota/name-reuse integrity checks |
 | `tests/regressions/` | Correct-behavior checks exposing confirmed Java defects |
 | `tests/support/`, `tests/harness/` | Independent client, fixtures and runner self-tests |
 | `reference/java/` | Pinned manifest, unchanged upstream submodule and ignored JAR cache |
@@ -134,7 +144,8 @@ Detailed [component boundaries](docs/structure.md), [architecture](docs/architec
 
 Run from the repository root. Install Python 3.9+ (preferably 3.11+ with OpenSSL)
 and Node.js for the harness and browser SHA3 asset checks. Java 21+ is needed only
-for the reference server. Docker is not required.
+for the reference server. These base checks do not require Docker; Compose and
+the isolated Linux client E2E checks do.
 
 ```sh
 python3 -m venv .venv
@@ -177,7 +188,7 @@ inputs and lifecycle scenarios with [portable JSON replay](docs/protocol-propert
 A general protocol state machine, malformed-wire fuzzing and cargo-fuzz remain
 future work.
 
-## Separate session and P2P profiles
+## Separate session, P2P and account-policy profiles
 
 After the Python/reference prerequisites below:
 
@@ -189,13 +200,18 @@ After the Python/reference prerequisites below:
 .venv/bin/python tools/run_sessions.py --server rust --mode p2p
 .venv/bin/python tools/run_lockout.py --server rust
 .venv/bin/python tools/run_lockout.py --server rust --suite regressions
+.venv/bin/python tools/run_account_lifecycle.py --server rust
+.venv/bin/python tools/run_account_lifecycle.py --server java
+.venv/bin/python tools/run_account_lifecycle.py --server rust --suite regressions
 ```
 
 The session runner owns restartable disposable processes; Java uses H2
 `WRITE_DELAY=0` explicitly. The two P2P launchers start the selected implementation. Their `all`
 selection includes fixed/generated/replay/heartbeat tests; capacity, rate and
 known-defect race/regression selections are separate. Neither runner is included
-in the P2S runner’s `all` network selection. See the
+in the P2S runner’s `all` network selection. Lockout and account lifecycle also
+have separate runners; their strict regressions are expected to fail on Java.
+See the
 [profile and CLI table](docs/testing-strategy.md#runners-and-profiles),
 [durable sessions](docs/durable-sessions.md) and [P2P contract](docs/p2p-wire-contract.md).
 
@@ -240,6 +256,7 @@ python3 tools/check_state_mutations.py
 python3 tools/check_extended_mutations.py
 python3 tools/check_p2p_mutations.py
 python3 tools/check_lockout_mutations.py
+python3 tools/check_account_policy_mutations.py
 ```
 
 Installation downloads the pinned official Verus archive, checks its SHA-256 and

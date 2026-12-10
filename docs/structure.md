@@ -3,7 +3,7 @@
 See [architecture](architecture.md) for stack decisions and [testing strategy](testing-strategy.md)
 for test development. Module boundaries do not imply hand-written replacements
 for standard infrastructure: sessions, authentication, transport and storage use libraries.
-Current-state integration: [review](http-p2p-docs-review.md);
+Current-state integration: [account-policy/P2P review](account-policy-p2p-review.md);
 see also the historical [audit](documentation-audit.md). Paths in the component table are relative
 to `server/`.
 
@@ -70,9 +70,12 @@ are described in [protocol properties](protocol-properties.md). Both default to
 HTTP and always launch the memory/P2S profile. `tools/run_sessions.py` separately
 launches Rust/Java restart scenarios in `tests/sessions/` or, with `--mode p2p`,
 `tests/p2p_sessions/`. `tools/run_lockout.py` selects shared/security login checks.
+`tools/run_account_lifecycle.py` selects the shared lifecycle scenarios in
+`tests/account_lifecycle/` or strict quota/name-reuse checks in
+`tests/account_lifecycle_regressions/`.
 `tools/run_rust_p2p.py` and `tools/run_reference_p2p.py` launch signaling scenarios
 in `tests/p2p/` or
-checks an already configured endpoint. These directories are outside default
+check an already configured endpoint. These directories are outside default
 pytest discovery and P2S network `all`; see [runner selection](testing-strategy.md#runners-and-profiles).
 `all` includes
 the generated tests and corpus; Java fails a known CRLF partition property.

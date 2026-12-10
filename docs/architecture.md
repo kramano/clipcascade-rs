@@ -1,11 +1,13 @@
 # Rust server architecture and stack
 
-Current integration: [review](http-p2p-docs-review.md); historical
+Current integration: [account-policy/P2P review](account-policy-p2p-review.md); historical
 [baseline audit](documentation-audit.md). The direction was agreed
 on 2026-11-25; HTTP integration followed on December 5.
 The synchronous core, HTTP authentication and P2S/P2P WebSocket adapters are now
 implemented. See [HTTP/auth](http-auth.md), [legacy wire contract](legacy-websocket.md)
 and [P2S extensions](p2s-extensions.md) for exact scope.
+The [Java comparison](java-comparison.md) separates architectural choices from
+reproduced defects and remaining features.
 
 ## Compatibility boundary
 
@@ -174,7 +176,10 @@ it does not require a server-side WebRTC data channel.
    HTTP/WebSocket adapter, live P2P mode and restart checks are implemented.
    Its owner checks both endpoints before a revision-gated writer admission.
 9. Opt-in SQLite sessions/restart recovery: implemented; see [durable sessions](durable-sessions.md).
-10. HTTP lockout integration is implemented. Remaining administration, signup/CAPTCHA,
+10. HTTP lockout and [account lifecycle](account-lifecycle-policy.md) are implemented,
+   including activity metadata, atomic USER quota and opt-in startup purge.
+   Local stock Linux P2P transfer is recorded in [client E2E](p2p-client-e2e.md).
+   Remaining admin read APIs, signup/CAPTCHA,
    mobile E2E and wider deployment/load coverage: separate future tasks.
 
 The [remaining Java feature plan](remaining-java-port.md) inventories these gaps,

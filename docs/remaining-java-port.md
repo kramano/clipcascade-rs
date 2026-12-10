@@ -1,7 +1,7 @@
 # Remaining Java feature port
 
-Current-state integration: **2026-12-09**,
-[HTTP/P2P review](http-p2p-docs-review.md). Java source remains
+Current-state integration: **2026-12-10**,
+[account-policy/P2P review](account-policy-p2p-review.md). Java source remains
 `2f027d88b2a6b4f77d2b100840072df17343d3d8`; the release JAR is independently pinned
 in [the manifest](../reference/java/manifest.json). The original gap inventory at
 `ef8e1d0` is historical and available in Git history. The table below replaces it;
@@ -12,6 +12,8 @@ is evidence of observable behavior, not an unconditional correctness oracle:
 confirmed defects require explicit deviations and regressions. Plans below are
 not implemented features or authorization to start every stage. See the
 [audit](documentation-audit.md) for sources and conditions for the next refresh.
+The [Java comparison](java-comparison.md) separately records corrected defects
+and intentional differences; those are not missing porting work.
 
 ## Current coverage and remaining backlog
 
@@ -26,7 +28,7 @@ Endpoint presence alone does not establish equivalent behavior.
 | --- | --- | --- |
 | P2S transport | HTTP auth, STOMP 1.0/1.1/1.2, legacy/targeted JSON, CCB1, discovery and revocation | Preserve coverage; broaden configuration/deployment boundaries (8) |
 | Shared generated harness (0) | Bounded Hypothesis wire/lifecycle cases, independent oracle and portable JSON replay | General rule-based state machine and malformed-wire fuzzing |
-| Account mutations (1) | Register/delete, own/admin password changes, explicit user/global logout, rename and enable/disable | No implementation remaining in the defined mutation slice; admin read/metadata APIs are stage 6 |
+| Account mutations (1) | Register/delete, own/admin password changes, explicit user/global logout, rename and enable/disable | No implementation remaining in the defined mutation slice; admin read APIs exposing metadata are stage 6 |
 | HTTP sessions (2) | Memory default; opt-in SQLite records/grants, durable revocation and clean/SIGKILL restart tests | Single-process SQLite slice complete; power-loss/storage guarantees are not established; PostgreSQL optional |
 | Login/account policy (3) | Verified lockout, trusted-IP extraction, one-use admission, cleanup/unlock; activity metadata, atomic USER cap and opt-in startup purge | Defined lifecycle slice implemented; future admin projections remain stage 6 |
 | Public signup (4) | Absent | Signup/CAPTCHA/registration flow, disabled by default |
@@ -34,7 +36,7 @@ Endpoint presence alone does not establish equivalent behavior.
 | Admin read APIs (6) | Absent | User lists/details, online users, tracker snapshots, pagination, statistics/time |
 | Browser application (7) | Minimal login/logout/home pages | Operational home/admin UI, supporting metadata/help routes |
 | Operator options (8) | SQLite, bind/origin/cookie/TTL, persistence toggle and integer MiB settings | Exact byte-size option, public ACME and deployment variants, logging; optional PostgreSQL/external broker |
-| Client/deployment evidence (9) | Dated desktop P2S experiment, native amd64/arm64 Compose/TLS/session/restore gates and specific benchmarks | Wider desktop/mobile and cross-network WebRTC, public ACME and load checks |
+| Client/deployment evidence (9) | Dated desktop P2S experiment, stock Linux package-to-package P2P with Java control, native amd64/arm64 Compose/TLS/session/restore gates and specific benchmarks | Wider desktop/mobile and cross-network WebRTC, public ACME and load checks |
 
 Memory is the default session mode. HTTP recovery creates fresh process-local
 login bindings; clients must reconnect WebSockets. Neither live WebSockets nor
@@ -50,7 +52,7 @@ and account state require coordination of their own. Rust supports one process.
 
 ## Remaining delivery order
 
-Preserve the working P2S, HTTP lockout and P2P gates. Stages 1 and 2 are complete in their defined scope.
+Preserve the working P2S, account policy and P2P gates. Stages 1, 2, 3 and 5 are complete in their defined implementation scope; broader stage 9 evidence remains.
 Stage 6 depends on account metadata/tracker work from stage 3; stage 7 consumes
 those APIs. Original stage numbers are retained for existing references.
 
@@ -82,7 +84,7 @@ There is no arbitrary individual-session selector in this API. Username changes
 also affect official-client encryption-key derivation.
 
 Preserve these checks in later adapters; do not reopen this completed stage as
-missing account administration. Read APIs, policy metadata and UI remain separate.
+missing account administration. Metadata storage is implemented; read APIs and UI remain separate.
 
 ### 2. Durable sessions — completed single-process SQLite scope
 
@@ -98,16 +100,16 @@ Keep the shared grants/admission boundary for P2S and P2P. Java serialized
 sessions, PostgreSQL, multi-process revocation and physical power-loss durability
 are not included in this completed scope.
 
-### 3. Integrate login policy and complete account lifecycle
+### 3. Login policy and account lifecycle — completed scope
 
 The [HTTP integration](http-lockout-integration.md) now applies the verified
 policy before hashing, checks authoritative account versions before one-use
 success admission, resolves trusted IPs, schedules bounded cleanup and exposes
 `PUT /admin/unlock-user`. Controlled tests cover stale verification, mutations,
 unlock/cleanup, capacity and proxy spoofing. Trackers reset on restart, including
-with durable sessions. This completes the lockout slice, not all of stage 3.
+with durable sessions. This completes the lockout slice of stage 3.
 
-The remaining lifecycle slice is implemented in [account lifecycle policy](account-lifecycle-policy.md):
+The lifecycle slice is also implemented in [account lifecycle policy](account-lifecycle-policy.md):
 nullable epoch-second metadata, atomic regular-account cap, explicit cutoff/timeout
 startup purge, admin exclusion, unknown-age retention and durable name reuse.
 Shared wire checks and separate strict reference-defect regressions document its
@@ -132,7 +134,7 @@ an independent solver validated on their normal images. Do not add a production
 bypass or read a hidden database answer to make a black-box test pass. Deterministic
 Rust component tests additionally establish correct-answer consumption and races.
 
-### 5. P2P signaling
+### 5. P2P signaling — completed adapter scope
 
 Sources: [handler](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/P2PWebSocketHandler.java)
 and [endpoint configuration](../reference/java/upstream/ClipCascade_Server/ClipCascade_Backend/src/main/java/com/acme/clipcascade/config/P2PWebSocketConfig.java).

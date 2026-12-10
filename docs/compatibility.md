@@ -1,6 +1,6 @@
 # Compatibility rules
 
-After [HTTP/P2P integration](http-p2p-docs-review.md), the implementation includes synchronous legacy/extended Core, HTTP/auth with
+After [account-policy/P2P integration](account-policy-p2p-review.md), the implementation includes synchronous legacy/extended Core, HTTP/auth with
 SQLite and memory/opt-in durable sessions, authorized STOMP, legacy/targeted JSON, CCB1,
 capabilities and recipient updates. See [HTTP/auth](http-auth.md),
 [legacy contract](legacy-websocket.md), [extensions](p2s-extensions.md) and
@@ -97,6 +97,10 @@ After form/null/Unicode review additions, both passed 51/51 without skips; see
 [HTTP review](http-auth-review.md). Newer counts belong to their own reports.
 
 ## Intentional deviations and limits
+
+The [Java comparison](java-comparison.md) collects implementation differences,
+reproduced reference defects, service-level probes and source-based corrections.
+It distinguishes them from missing features and the unresolved client TLS issue.
 
 Legacy review recorded six regressions passing Rust/failing Java: missing-version
 fallback 1.0, unsupported-version ERROR/close through CONNECT and STOMP, internal

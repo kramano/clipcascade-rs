@@ -10,7 +10,13 @@ legacy and targeted JSON, CCB1 binary relay, capabilities and recipient updates.
 Account controls include rename, enable/disable and explicit user/global logout.
 Optional P2P signaling includes bounded writers, heartbeat, caps and rate limits.
 HTTP login enforces process-local lockout and trusted-proxy IP extraction.
-Production readiness and real WebRTC transfer are not established. Verus checks
+Account lifecycle includes activity metadata, an atomic USER cap and opt-in startup purge.
+Stock Linux clients have exchanged encrypted text, images and files over WebRTC
+on a local container bridge, with documented test-only dependency pins. Physical-host,
+NAT/TURN/mobile coverage and production readiness are not established. See the
+[client evidence](https://github.com/kramano/clipcascade-rs/blob/main/docs/p2p-client-e2e.md)
+and [Java comparison and corrected defects](https://github.com/kramano/clipcascade-rs/blob/main/docs/java-comparison.md).
+Verus checks
 the synchronous core, not the parsers, database or asynchronous network adapters.
 The library API is internal to this experimental server and is not yet stable.
 
@@ -31,7 +37,7 @@ source package.
 Once a registry release exists, install with `cargo install clipcascade-rs --locked`.
 This command is not yet a verified registry installation.
 
-This description includes the HTTP lockout and P2P integration reviewed on 2026-12-09.
+This description includes the account-policy and P2P review integrated on 2026-12-10.
 The executable is `clipcascade-rs`. It has no CLI option parser: `--help` is not
 a help mode and must not be used as a harmless inspection command. Configure it
 using environment variables:
@@ -60,6 +66,9 @@ using environment variables:
 | `CLIPCASCADE_LOCKOUT_MAX_IPS` | `16384`; positive, at most 262144 |
 | `CLIPCASCADE_LOCKOUT_RETENTION_SECONDS` | `86400`; idle history retention |
 | `CLIPCASCADE_TRUSTED_PROXIES` | Empty; at most 64 exact IPs; only trusted peers may supply X-Forwarded-For |
+| `CLIPCASCADE_MAX_USER_ACCOUNTS` | `-1`; unlimited regular accounts, or a nonnegative cap; enabled and disabled USER accounts count, ADMIN does not |
+| `CLIPCASCADE_ACCOUNT_PURGE_BEFORE_SECONDS` | Unset; opt into startup purge with an explicit nonnegative Unix epoch cutoff |
+| `CLIPCASCADE_ACCOUNT_PURGE_TIMEOUT_SECONDS` | `-1`; any negative value disables; nonnegative seconds compute a startup cutoff; mutually exclusive with an explicit cutoff |
 
 All lockout numbers must be positive. Tracker state is process-local even with
 durable sessions; saturation denies new histories rather than evicting protection.
@@ -67,6 +76,15 @@ Canonical usernames are bounded to 1024 UTF-8 bytes. Trusted proxies must append
 or regenerate the real incoming chain. See repository documents
 `docs/http-lockout-integration.md` and `docs/p2p-network-adapter.md` for the exact
 thresholds, proxy parsing, queue budgets and close semantics.
+
+Purge removes USER accounts whose known activity is strictly older than the
+cutoff; unknown age and ADMIN accounts are retained. It runs transactionally
+before serving requests. Deleted and renamed-away names are immediately reusable
+with fresh account IDs; old sessions cannot authorize the replacement account.
+See [account lifecycle](https://github.com/kramano/clipcascade-rs/blob/main/docs/account-lifecycle-policy.md)
+for activity semantics and configuration boundaries. Compose users supply these
+settings through service `environment` overrides; there are no matching shorthand
+variables in the current templates.
 
 The listener serves plain HTTP/WebSocket. HTTPS/wss requires an external TLS
 terminator. The repository's `docs/docker-compose.md` provides Compose deployment
