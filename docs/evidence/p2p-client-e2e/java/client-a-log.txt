@@ -1,0 +1,35 @@
+2026-12-10 05:10:12,491 - INFO - Login successful: 200
+2026-12-10 05:10:12,636 - INFO - XMODE: True
+2026-12-10 05:10:12,637 - ERROR - Failed to start clipboard monitor: Error No module named 'gi'
+Starting polling mode for X11 server as fallback.
+2026-12-10 05:10:12,643 - INFO - No connected peer accepts this clipboard content size
+2026-12-10 05:10:12,648 - INFO - Websocket connected
+2026-12-10 05:10:25,116 - INFO - Connection(0) Check CandidatePair(('172.20.0.2', 41030) -> ('172.20.0.3', 37577)) State.FROZEN -> State.WAITING
+2026-12-10 05:10:25,116 - INFO - Connection(0) Check CandidatePair(('172.20.0.2', 41030) -> ('172.20.0.3', 37577)) State.WAITING -> State.IN_PROGRESS
+2026-12-10 05:10:25,116 - INFO - Connection(0) Check CandidatePair(('172.20.0.2', 41030) -> ('172.20.0.3', 37577)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-12-10 05:10:25,116 - INFO - Connection(0) ICE completed
+2026-12-10 05:10:28,753 - INFO - P2P image 73d038fd-0543-4e2b-9e21-aca96ffdea65: send requested (89 bytes, encryption=True)
+2026-12-10 05:10:28,754 - INFO - P2P image 73d038fd-0543-4e2b-9e21-aca96ffdea65: sent to 1 peer(s)
+2026-12-10 05:10:43,255 - INFO - Connection(1) Check CandidatePair(('172.20.0.2', 39409) -> ('172.20.0.3', 58148)) State.FROZEN -> State.WAITING
+2026-12-10 05:10:43,255 - INFO - Connection(1) Check CandidatePair(('172.20.0.2', 39409) -> ('172.20.0.3', 58148)) State.WAITING -> State.IN_PROGRESS
+2026-12-10 05:10:43,256 - INFO - Connection(1) Check CandidatePair(('172.20.0.2', 39409) -> ('172.20.0.3', 58148)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-12-10 05:10:43,256 - INFO - Connection(1) ICE completed
+2026-12-10 05:10:44,741 - ERROR - Connection to remote host was lost. - goodbye
+2026-12-10 05:10:44,741 - INFO - WebSocket reconnect attempt 1 in 0.0s
+2026-12-10 05:10:44,744 - ERROR - Error during GET request to http://host.docker.internal:57026/server-mode: HTTPConnectionPool(host='host.docker.internal', port=57026): Max retries exceeded with url: /server-mode (Caused by NewConnectionError("HTTPConnection(host='host.docker.internal', port=57026): Failed to establish a new connection: [Errno 111] Connection refused"))
+2026-12-10 05:10:44,744 - WARNING - Server discovery/connection failed: HTTPConnectionPool(host='host.docker.internal', port=57026): Max retries exceeded with url: /server-mode (Caused by NewConnectionError("HTTPConnection(host='host.docker.internal', port=57026): Failed to establish a new connection: [Errno 111] Connection refused"))
+2026-12-10 05:10:44,744 - INFO - WebSocket reconnect attempt 2 in 11.4s
+2026-12-10 05:10:56,178 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-10 05:10:56,178 - INFO - WebSocket reconnect attempt 3 in 8.7s
+
+--- client generation ---
+2026-12-10 05:11:04,666 - INFO - Login successful: 200
+2026-12-10 05:11:04,819 - INFO - XMODE: True
+2026-12-10 05:11:04,819 - ERROR - Failed to start clipboard monitor: Error No module named 'gi'
+Starting polling mode for X11 server as fallback.
+2026-12-10 05:11:04,825 - INFO - No connected peer accepts this clipboard content size
+2026-12-10 05:11:04,830 - INFO - Websocket connected
+2026-12-10 05:11:17,390 - INFO - Connection(0) Check CandidatePair(('172.20.0.2', 54742) -> ('172.20.0.3', 48792)) State.FROZEN -> State.WAITING
+2026-12-10 05:11:17,390 - INFO - Connection(0) Check CandidatePair(('172.20.0.2', 54742) -> ('172.20.0.3', 48792)) State.WAITING -> State.IN_PROGRESS
+2026-12-10 05:11:17,391 - INFO - Connection(0) Check CandidatePair(('172.20.0.2', 54742) -> ('172.20.0.3', 48792)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-12-10 05:11:17,393 - INFO - Connection(0) ICE completed

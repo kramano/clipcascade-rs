@@ -1,0 +1,12 @@
+{
+  "python_syntax": "passed AST parse for both helpers",
+  "stock_rust": "passed final real run",
+  "stock_java": "passed final real run",
+  "runtime_probe_good_exit": 0,
+  "runtime_probe_bad_exit": 1,
+  "evidence_consistency": "8 exact text comparisons, 2 image comparisons, 2 file comparisons per server; 5 unique peer IDs per server",
+  "secret_pattern_audit": "no cookie values, secret config fields, ICE credentials or raw packet captures in committed evidence",
+  "cleanup": "both final ports closed; private runtimes and clients removed; no forced server kill",
+  "cargo": "cargo build --workspace --locked passed; source base d7c8b7b99428a7e5ec6daf71036feaa1ce6d4425",
+  "server_matrix": "not rerun; production source unchanged"
+}

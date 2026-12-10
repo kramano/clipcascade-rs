@@ -1,0 +1,19 @@
+{
+  "task_date": "2026-12-10",
+  "host": "macOS-15.3-arm64-arm-64bit",
+  "source_pin": "2f027d88b2a6b4f77d2b100840072df17343d3d8",
+  "base_sha": "d7c8b7b99428a7e5ec6daf71036feaa1ce6d4425",
+  "release_tag": "v3.5.1",
+  "release_url": "https://github.com/Sathvik-Rao/ClipCascade/releases/tag/v3.5.1",
+  "asset": {
+    "name": "ClipCascade_Linux.tar.xz",
+    "size": 81860,
+    "digest": "sha256:6d2a01646e29c48cf97a5a58d2cc9ab22b26009dad8bd8ede7920ee249ebfd92",
+    "browser_download_url": "https://github.com/Sathvik-Rao/ClipCascade/releases/download/v3.5.1/ClipCascade_Linux.tar.xz"
+  },
+  "harness_sha256": "003507ec956631858f7b710d72d6b5ab1b4a85b2399d1aa96f6461f54488bd9c",
+  "docker_base_digest": "python@sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7",
+  "docker_engine": "29.1.3 linux arm64",
+  "java_runtime": "openjdk version \"25.0.2\" 2026-01-20\nOpenJDK Runtime Environment Homebrew (build 25.0.2)\nOpenJDK 64-Bit Server VM Homebrew (build 25.0.2, mixed mode, sharing)\n",
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\n"
+}

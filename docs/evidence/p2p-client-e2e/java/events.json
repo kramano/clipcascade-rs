@@ -1,0 +1,178 @@
+[
+  {
+    "event": "clipboard_isolation",
+    "distinct_initial_values": true,
+    "containers": 2,
+    "independent_x_servers": 2
+  },
+  {
+    "event": "stock_login_settings",
+    "client": "cc-p2p-e52f2c54-a",
+    "cipher_enabled": true,
+    "hash_rounds": 664937,
+    "salt": "",
+    "server_mode": "P2P",
+    "username": "p2p_e2e"
+  },
+  {
+    "event": "stock_login_settings",
+    "client": "cc-p2p-e52f2c54-b",
+    "cipher_enabled": true,
+    "hash_rounds": 664937,
+    "salt": "",
+    "server_mode": "P2P",
+    "username": "p2p_e2e"
+  },
+  {
+    "event": "stock_data_channel_open",
+    "menus": [
+      "\n╔════════════════════════════════╗\n║           MAIN MENU            ║\n╠════════════════════════════════╣\n║     📊 Peers: 1                ║\n║ 1 . ⛓️‍💥 Disconnect             ║\n║ ────────────────────────────── ║\n║ 2 . 🗒️  Open Logs               ║\n║ 3 . 📂 Program Files           ║\n║ ────────────────────────────── ║\n║ 4 . 🏠 Homepage                ║\n║ 5 . ❓ Help                    ║\n║ 6 . 💟 Donate                  ║\n║ 7 . 🌐 GitHub                  ║\n║ ────────────────────────────── ║\n║     ℹ️  Version v3.5.0 (latest) ║\n║ ────────────────────────────── ║\n║ 8 . 🔒 Logoff and Quit         ║\n║ 9 . ❌ Quit                    ║\n╚════════════════════════════════╝\nChoice: ",
+      "\n╔════════════════════════════════╗\n║           MAIN MENU            ║\n╠════════════════════════════════╣\n║     📊 Peers: 1                ║\n║ 1 . ⛓️‍💥 Disconnect             ║\n║ ────────────────────────────── ║\n║ 2 . 🗒️  Open Logs               ║\n║ 3 . 📂 Program Files           ║\n║ ────────────────────────────── ║\n║ 4 . 🏠 Homepage                ║\n║ 5 . ❓ Help                    ║\n║ 6 . 💟 Donate                  ║\n║ 7 . 🌐 GitHub                  ║\n║ ────────────────────────────── ║\n║     ℹ️  Version v3.5.0 (latest) ║\n║ ────────────────────────────── ║\n║ 8 . 🔒 Logoff and Quit         ║\n║ 9 . ❌ Quit                    ║\n╚════════════════════════════════╝\nChoice: "
+    ]
+  },
+  {
+    "event": "text_exact",
+    "direction": "a-to-b",
+    "utf8": "CC-P2P a-to-b: Привет 👋\nsegunda línea ñ\n116fb2f129d22767",
+    "bytes": 67,
+    "sha256": "8087484843a56001ef278eda5463caa24061887894455e0cdde0f45240230951"
+  },
+  {
+    "event": "text_exact",
+    "direction": "b-to-a",
+    "utf8": "CC-P2P b-to-a: Привет 👋\nsegunda línea ñ\n4628acb4c2a7d00b",
+    "bytes": 67,
+    "sha256": "3619f4e9b28ffc64dd835e59e393b3330dc83feb38bd0d01a6983c377fcbc059"
+  },
+  {
+    "event": "text_exact",
+    "direction": "a-to-b-server-suspended",
+    "utf8": "CC-P2P a-to-b-server-suspended: Привет 👋\nsegunda línea ñ\n87c2a34338f9f651",
+    "bytes": 84,
+    "sha256": "9ea103bd7ca57ba5ca9a2cfca433e914b42639e62e6215c697329803610b41bc"
+  },
+  {
+    "event": "text_exact",
+    "direction": "b-to-a-server-suspended",
+    "utf8": "CC-P2P b-to-a-server-suspended: Привет 👋\nsegunda línea ñ\nb8955f9e014033fd",
+    "bytes": 84,
+    "sha256": "45d557983211877fb78b01bb4fe966d71e53e6516bf7a14f85ad884b6cbd57f2"
+  },
+  {
+    "event": "server_suspended_direct_transfer",
+    "signal": "SIGSTOP",
+    "server_pid": 86608
+  },
+  {
+    "event": "image_exact_pixels",
+    "direction": "a-to-b",
+    "size": [
+      17,
+      13
+    ],
+    "rgba_sha256": "52ad151f63c40f79c30d31aebc3093efadcb931fe79bff012e01a52dd90661d8"
+  },
+  {
+    "event": "file_exact",
+    "direction": "a-to-b",
+    "filename": "cc-p2p-a-to-b.bin",
+    "bytes": 286,
+    "sha256": "079e729ab4bcdfec268768d0c31bff3514ac701864d08fc4b1d90dfe665d5159"
+  },
+  {
+    "event": "image_exact_pixels",
+    "direction": "b-to-a",
+    "size": [
+      17,
+      13
+    ],
+    "rgba_sha256": "e003bf993fc183bea612278090ba5aa3938ddda071f04aad69d01622957e7309"
+  },
+  {
+    "event": "file_exact",
+    "direction": "b-to-a",
+    "filename": "cc-p2p-b-to-a.bin",
+    "bytes": 286,
+    "sha256": "9489bcc449d313197f427aa119ba8822b47e1e92d4794c34fb261b400d1b2cd2"
+  },
+  {
+    "event": "stock_login_settings",
+    "client": "cc-p2p-e52f2c54-b",
+    "cipher_enabled": true,
+    "hash_rounds": 664937,
+    "salt": "",
+    "server_mode": "P2P",
+    "username": "p2p_e2e"
+  },
+  {
+    "event": "text_exact",
+    "direction": "after-client-restart-a-to-b",
+    "utf8": "CC-P2P after-client-restart-a-to-b: Привет 👋\nsegunda línea ñ\nfbbfd6b6e4a8b740",
+    "bytes": 88,
+    "sha256": "8dc6f41ff8468f9f52938d4f1530cc2d155c167d483da627abf5af29ceb7970c"
+  },
+  {
+    "event": "text_exact",
+    "direction": "after-client-restart-b-to-a",
+    "utf8": "CC-P2P after-client-restart-b-to-a: Привет 👋\nsegunda línea ñ\n2e3cfba1b174ffa6",
+    "bytes": 88,
+    "sha256": "5015220daa07966db9323c21d9d78ebf9c2145b0670b8382a87fdcf0da5859d5"
+  },
+  {
+    "event": "client_restart_completed"
+  },
+  {
+    "event": "server_restart_stop",
+    "server_stopped": true,
+    "server_exit_code": 143,
+    "forced_kill": false,
+    "shutdown_clean": true
+  },
+  {
+    "event": "server_restart_observation",
+    "old_client_session_http_status": [
+      302,
+      302
+    ],
+    "observation_seconds": 12,
+    "menus": [
+      "\n╔════════════════════════════════════════════╗\n║                 MAIN MENU                  ║\n╠════════════════════════════════════════════╣\n║     📊 Peers: 1 | Signaling: Reconnecting… ║\n║ 1 . ⛓️‍💥 Disconnect                         ║\n║ ────────────────────────────────────────── ║\n║ 2 . 🗒️  Open Logs                           ║\n║ 3 . 📂 Program Files                       ║\n║ ────────────────────────────────────────── ║\n║ 4 . 🏠 Homepage                            ║\n║ 5 . ❓ Help                                ║\n║ 6 . 💟 Donate                              ║\n║ 7 . 🌐 GitHub                              ║\n║ ────────────────────────────────────────── ║\n║     ℹ️  Version v3.5.0 (latest)             ║\n║ ────────────────────────────────────────── ║\n║ 8 . 🔒 Logoff and Quit                     ║\n║ 9 . ❌ Quit                                ║\n╚════════════════════════════════════════════╝\nChoice: ",
+      "\n╔════════════════════════════════════════════╗\n║                 MAIN MENU                  ║\n╠════════════════════════════════════════════╣\n║     📊 Peers: 1 | Signaling: Reconnecting… ║\n║ 1 . ⛓️‍💥 Disconnect                         ║\n║ ────────────────────────────────────────── ║\n║ 2 . 🗒️  Open Logs                           ║\n║ 3 . 📂 Program Files                       ║\n║ ────────────────────────────────────────── ║\n║ 4 . 🏠 Homepage                            ║\n║ 5 . ❓ Help                                ║\n║ 6 . 💟 Donate                              ║\n║ 7 . 🌐 GitHub                              ║\n║ ────────────────────────────────────────── ║\n║     ℹ️  Version v3.5.0 (latest)             ║\n║ ────────────────────────────────────────── ║\n║ 8 . 🔒 Logoff and Quit                     ║\n║ 9 . ❌ Quit                                ║\n╚════════════════════════════════════════════╝\nChoice: "
+    ]
+  },
+  {
+    "event": "stock_login_settings",
+    "client": "cc-p2p-e52f2c54-a",
+    "cipher_enabled": true,
+    "hash_rounds": 664937,
+    "salt": "",
+    "server_mode": "P2P",
+    "username": "p2p_e2e"
+  },
+  {
+    "event": "stock_login_settings",
+    "client": "cc-p2p-e52f2c54-b",
+    "cipher_enabled": true,
+    "hash_rounds": 664937,
+    "salt": "",
+    "server_mode": "P2P",
+    "username": "p2p_e2e"
+  },
+  {
+    "event": "text_exact",
+    "direction": "after-server-relogin-a-to-b",
+    "utf8": "CC-P2P after-server-relogin-a-to-b: Привет 👋\nsegunda línea ñ\n2cec2382f24a6a57",
+    "bytes": 88,
+    "sha256": "3c769dd1dd3d886b23e89bd33a45d63dcfa53f1e16352c996c8d978f6257301e"
+  },
+  {
+    "event": "text_exact",
+    "direction": "after-server-relogin-b-to-a",
+    "utf8": "CC-P2P after-server-relogin-b-to-a: Привет 👋\nsegunda línea ñ\nb649e2e7171ef816",
+    "bytes": 88,
+    "sha256": "79cc6f532c87327653d39f97d68636e1552c7cd1080612d3bfc4a5b5394e6a05"
+  },
+  {
+    "event": "server_restart_explicit_relogin_completed"
+  }
+]

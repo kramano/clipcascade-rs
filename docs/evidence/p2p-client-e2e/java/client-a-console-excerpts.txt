@@ -1,0 +1,6 @@
+║     📊 Peers: 0                ║
+║     ℹ️  Version v3.5.0 (latest) ║
+║     📊 Peers: 1                ║
+✅ Downloaded 1 file to: /tmp
+║     📊 Peers: 1 | Signaling: Reconnecting… ║
+║     ℹ️  Version v3.5.0 (latest)             ║
