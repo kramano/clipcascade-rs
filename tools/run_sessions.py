@@ -17,7 +17,8 @@ from runner_support import interrupted, verify_test_report
 
 
 class Servers:
-    def __init__(self, kind, executable, reports, java_write_delay_ms):
+    def __init__(self, kind, executable, reports, java_write_delay_ms, p2p=False):
+        self.p2p = p2p
         self.kind, self.executable, self.reports = kind, executable, reports
         self.java_write_delay_ms = java_write_delay_ms
 
@@ -27,7 +28,7 @@ class Servers:
 
         def create(*, persistent=True, ttl=3600):
             path = self.reports / f"{request.node.name}-{len(instances)}"
-            server = RestartServer(self.kind, self.executable, path, persistent=persistent, ttl=ttl, java_write_delay_ms=self.java_write_delay_ms)
+            server = RestartServer(self.kind, self.executable, path, persistent=persistent, ttl=ttl, java_write_delay_ms=self.java_write_delay_ms, p2p=self.p2p)
             instances.append(server)
             return server
 
@@ -43,6 +44,7 @@ class Servers:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("p2s", "p2p"), default="p2s")
     parser.add_argument("--server", choices=("rust", "java"), required=True)
     parser.add_argument("--jar", type=Path)
     parser.add_argument("-k", default="")
@@ -69,7 +71,7 @@ def main():
     reports_root.mkdir(exist_ok=True)
     reports = Path(tempfile.mkdtemp(prefix=f"sessions-{args.server}-", dir=reports_root))
     metadata = {**identity, "server": args.server, "binary_sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
-                "profile": "p2s-durable-sessions", "suite": "sessions", "selection": args.k,
+                "profile": args.mode + "-durable-sessions", "suite": "sessions", "selection": args.k,
                 "profile_transitions": "per-instance lifecycle.json", "python": sys.version}
     print(f"Reports: {reports}", flush=True)
     sys.path.insert(0, str(ROOT))
@@ -77,9 +79,10 @@ def main():
     metadata_path = reports / "run.json"
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
     try:
-        result = pytest.main([str(ROOT / "tests/sessions"), "--profile", "p2s-durable-sessions",
+        selection = ["--confcutdir=tests/p2p_sessions", "tests/p2p_sessions"] if args.mode == "p2p" else [str(ROOT / "tests/sessions"), "--profile", "p2s-durable-sessions"]
+        result = pytest.main([*selection,
                               "-q", "-k", args.k, "--junitxml", str(reports / "sessions.xml")],
-                             plugins=[Servers(args.server, executable, reports, args.java_write_delay_ms)])
+                             plugins=[Servers(args.server, executable, reports, args.java_write_delay_ms, p2p=args.mode == "p2p")])
         metadata["pytest_exit_code"] = int(result)
         if result == 0:
             metadata["test_report"] = verify_test_report(reports / "sessions.xml")

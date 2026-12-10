@@ -171,6 +171,7 @@ struct Registry {
     core: Core,
     policy: crate::login_policy::Policy,
     network: Network,
+    p2p: crate::p2p_network::Network,
     accounts: HashMap<u64, Account>,
     // Java's deleted user info also prevents reuse during the running instance.
     reserved_names: HashSet<String>,
@@ -193,6 +194,7 @@ impl Registry {
             core: Core::default(),
             policy: crate::login_policy::Policy::new(crate::login_policy::defaults()),
             network: Network::default(),
+            p2p: Default::default(),
             reserved_names: accounts
                 .values()
                 .map(|a| a.username.to_uppercase())
@@ -291,6 +293,7 @@ impl Registry {
     }
 
     fn revoke(&mut self, id: usize) {
+        self.p2p.revoke_login(id);
         self.network.revoke_login(&mut self.core, id);
         if let Some(deadline) = self.deadlines.remove(&id) {
             self.expirations.remove(&(deadline, id));
@@ -298,6 +301,7 @@ impl Registry {
     }
 
     fn revoke_account(&mut self, id: u64) {
+        self.p2p.revoke_user(id);
         self.network.revoke_user(&mut self.core, id);
         self.deadlines.retain(|login, deadline| {
             let valid = self.core.logins().get(*login).is_some_and(|row| row.valid);
@@ -372,6 +376,16 @@ enum Command {
         password_hash: String,
         reply: Reply<Mutation>,
     },
+    P2pOpen(
+        usize,
+        crate::p2p_network::Settings,
+        Reply<Option<crate::p2p_network::Socket>>,
+    ),
+    P2pText(crate::p2p_network::Authorization, String, Reply<()>),
+    P2pAdmit(
+        crate::p2p_network::Authorization,
+        Reply<Option<crate::p2p_network::Ticket>>,
+    ),
     SocketOpen(usize, Reply<Option<OpenedSocket>>),
     SocketConnect(SocketId, bool, Option<u64>, Capabilities, Reply<bool>),
     SocketSubscribe(SocketId, String, Reply<bool>),
@@ -739,6 +753,33 @@ impl Backend {
             .await
     }
 
+    /// Reserve under the authority owner before handing an upgrade to Axum.
+    pub async fn open_p2p(
+        &self,
+        login: usize,
+        settings: crate::p2p_network::Settings,
+    ) -> Result<Option<crate::p2p_network::Socket>, Error> {
+        self.request(|reply| Command::P2pOpen(login, settings, reply))
+            .await
+    }
+
+    pub(crate) async fn p2p_text(
+        &self,
+        authorization: crate::p2p_network::Authorization,
+        text: String,
+    ) -> Result<(), Error> {
+        self.request(|reply| Command::P2pText(authorization, text, reply))
+            .await
+    }
+
+    pub(crate) async fn admit_p2p(
+        &self,
+        authorization: crate::p2p_network::Authorization,
+    ) -> Result<Option<crate::p2p_network::Ticket>, Error> {
+        self.request(|reply| Command::P2pAdmit(authorization, reply))
+            .await
+    }
+
     /// Reserve before upgrading so revocation closes sockets still awaiting CONNECT.
     pub async fn open_socket(&self, login: usize) -> Result<Option<Socket>, Error> {
         Ok(self
@@ -1073,6 +1114,25 @@ async fn owner(
                     change_password(&pool, &mut registry, actor, target, password_hash).await,
                 );
             }
+            Command::P2pOpen(login, settings, reply) => {
+                let now = Instant::now();
+                let account = registry
+                    .login_is_current(login, now)
+                    .then(|| registry.core.logins()[login].user.0);
+                let socket =
+                    account.and_then(|account| registry.p2p.open(login, account, settings));
+                let _ = reply.send(Ok(socket));
+            }
+            Command::P2pText(authorization, text, reply) => {
+                registry.expire(Instant::now());
+                registry.p2p.input(authorization, text);
+                let _ = reply.send(Ok(()));
+            }
+            Command::P2pAdmit(authorization, reply) => {
+                registry.expire(Instant::now());
+                let ticket = registry.p2p.admit(authorization, &registry.deadlines);
+                let _ = reply.send(Ok(ticket));
+            }
             Command::SocketOpen(login, reply) => {
                 let account = registry
                     .current_account(login, Instant::now())
@@ -1186,11 +1246,13 @@ async fn owner(
                 let _ = reply.send(Ok(registry.network.socket_absent(id)));
             }
             Command::CloseSockets(reply) => {
+                registry.p2p.close_all();
                 registry.network.close_all(&mut registry.core);
                 let _ = reply.send(Ok(()));
             }
             Command::Stop(reply) => {
                 rx.close();
+                registry.p2p.close_all();
                 registry.network.close_all(&mut registry.core);
                 pool.close().await;
                 let _ = reply.send(Ok(()));
@@ -1199,6 +1261,7 @@ async fn owner(
         }
         registry.network.flush_updates(&mut registry.core);
     }
+    registry.p2p.close_all();
     registry.network.close_all(&mut registry.core);
     pool.close().await;
 }
@@ -2181,4 +2244,68 @@ mod tests {
     }
     include!("account_session_tests.rs");
     include!("auth_lockout_tests.rs");
+}
+
+#[cfg(test)]
+mod p2p_upgrade_tests {
+    use super::*;
+    use crate::p2p_network::Settings;
+    use clipcascade_rs::p2p::Limits;
+
+    #[tokio::test]
+    async fn dropped_successful_open_reply_releases_p2p_capacity_immediately() {
+        let backend = Backend::open_with_persistence(
+            "sqlite::memory:",
+            Some(Bootstrap {
+                username: "admin".into(),
+                password: "secret".into(),
+            }),
+            Duration::from_secs(3600),
+            false,
+        )
+        .await
+        .unwrap();
+        let user = backend
+            .authenticate(Credentials {
+                client_ip: "127.0.0.1".parse().unwrap(),
+                username: "admin".into(),
+                password: hex::encode(Sha3_512::digest(b"secret")),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let settings = Settings {
+            limits: Limits {
+                global: Some(1),
+                per_user: Some(1),
+            },
+            ..Settings::default()
+        };
+        let (reply, pending) = oneshot::channel();
+        backend
+            .tx
+            .send(Command::P2pOpen(user.login_id, settings.clone(), reply))
+            .await
+            .unwrap();
+        // FIFO owner acknowledgement proves the Socket is in the unconsumed reply.
+        backend
+            .request(|reply| Command::Snapshot("admin".into(), reply))
+            .await
+            .unwrap();
+        assert!(
+            backend
+                .open_p2p(user.login_id, settings.clone())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        drop(pending);
+        let socket = backend
+            .open_p2p(user.login_id, settings)
+            .await
+            .unwrap()
+            .unwrap();
+        drop(socket);
+        backend.shutdown().await.unwrap();
+    }
 }

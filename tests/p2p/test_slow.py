@@ -12,11 +12,16 @@ def test_real_ping_cadence_and_stale_pong(accounts, connect, artifact_dir):
     owner = accounts.create()
     responsive = joined(connect, owner.client)
     stale = joined(connect, owner.client, [responsive])
-    # Only explicit pong on responsive; recv_frame never generates automatic pong.
+    # Establish an observed lower bound for the last-pong timestamp. Measuring
+    # from after join would otherwise subtract handshake latency from its age.
+    # After this initial pong, only responsive answers server pings.
     began = time.monotonic()
+    stale.ws.pong(b"initial-age-boundary")
+    signal(stale, stale, payload="initial-pong-processed")
     pings = {"responsive": [], "stale": []}
     close_elapsed = None
     close_code = None
+    removal_seen = False
     deadline = began + 170
     try:
         while time.monotonic() < deadline:
@@ -31,6 +36,16 @@ def test_real_ping_cadence_and_stale_pong(accounts, connect, artifact_dir):
                     close_elapsed = time.monotonic() - began
                     close_code = error.code
                     break
+                if frame.opcode == websocket.ABNF.OPCODE_TEXT:
+                    # Independent TCP connections have no cross-socket receive
+                    # order: the survivor list can arrive before we read the
+                    # stale peer's already-sent final ping/close.
+                    assert label == "responsive" and not removal_seen
+                    assert time.monotonic() - began > 120
+                    assert json.loads(frame.data.decode("utf-8")) == {
+                        "type": "PEER_LIST", "peers": [responsive.id]}
+                    removal_seen = True
+                    continue
                 assert frame.opcode == websocket.ABNF.OPCODE_PING
                 pings[label].append(time.monotonic() - began)
                 if label == "responsive":
@@ -42,7 +57,8 @@ def test_real_ping_cadence_and_stale_pong(accounts, connect, artifact_dir):
         for times in pings.values():
             assert len(times) >= 3
             assert all(36 <= right - left <= 44 for left, right in zip(times, times[1:])), "Ping cadence differs from 40 seconds"
-        responsive.listed([responsive])
+        if not removal_seen:
+            responsive.listed([responsive])
         signal(responsive, responsive, payload="pong-survivor")
     finally:
         (artifact_dir / "heartbeat.json").write_text(json.dumps({"pings_seconds": pings,

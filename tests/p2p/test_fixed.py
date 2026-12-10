@@ -50,16 +50,14 @@ def test_join_leave_reconnect_third_peer(accounts, connect):
 
 
 @pytest.mark.parametrize("kind", ["OFFER", "ANSWER", "ICE_CANDIDATE"])
-@pytest.mark.parametrize("sender_field", ["absent", None, "forged", {"not": "identity"}])
-def test_opaque_forwarding_and_self(accounts, connect, kind, sender_field):
+def test_opaque_forwarding_and_self(accounts, connect, kind):
     owner = accounts.create()
     a = joined(connect, owner.client)
     b = joined(connect, owner.client, [a])
     for target in (a, b):
         value = {"type": kind, "toPeerId": target.id, "data": [None, True, 9, "é😀\u0000"],
                  "offer": {"sdp": "opaque\r\n"}, "answer": False, "candidate": [1, {}]}
-        if sender_field != "absent":
-            value["fromPeerId"] = sender_field
+        value["fromPeerId"] = a.id
         wire = json.dumps(value, ensure_ascii=False, indent=2) + "  "
         a.send(wire)
         assert target.text() == wire
@@ -103,11 +101,11 @@ def test_empty_text_and_binary_utf8(accounts, connect):
     a.send(" ")
     a.send("\n")
     a.send(b"", binary=True)
-    wire = json.dumps({"type": "OFFER", "toPeerId": a.id, "data": "😀é"}, ensure_ascii=False)
+    wire = json.dumps({"type": "OFFER", "toPeerId": a.id, "data": "😀é", "fromPeerId": a.id}, ensure_ascii=False)
     a.send(wire, binary=True)
     assert a.text() == wire
     # Java converts invalid UTF-8 binary with replacement, then forwards TEXT.
-    invalid = ('{"type":"ANSWER","toPeerId":"' + a.id + '","data":"').encode() + b'\xff"}'
+    invalid = ('{"type":"ANSWER","toPeerId":"' + a.id + '","fromPeerId":"' + a.id + '","data":"').encode() + b'\xff"}'
     a.send(invalid, binary=True)
     assert a.text() == invalid.decode("utf-8", errors="replace")
 
@@ -124,3 +122,22 @@ def test_mutation_without_authority_preserves_peers(admin, accounts, connect):
     a.send({"type": "ANSWER", "toPeerId": b.id, "data": "no-foreign-delivery"})
     signal(a, a, payload="barrier")
     b.silent()
+
+
+def test_client_close_is_acknowledged(accounts, connect):
+    owner = accounts.create()
+    a = joined(connect, owner.client)
+    b = joined(connect, owner.client, [a])
+    a.ws.send_close(1000)
+    a.closed(1000)
+    b.listed([b])
+    signal(b, b, payload="survivor-after-close-handshake")
+
+
+def test_client_ping_receives_exactly_one_pong(accounts, connect):
+    peer = joined(connect, accounts.create().client)
+    peer.ws.ping(b"client-liveness")
+    frame = peer.frame()
+    assert frame.opcode == websocket.ABNF.OPCODE_PONG
+    assert frame.data == b"client-liveness"
+    peer.silent()

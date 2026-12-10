@@ -14,6 +14,7 @@ pub struct Config {
     pub allowed_origins: String,
     pub lockout: clipcascade_rs::lockout::Config,
     pub trusted_proxies: crate::login_policy::TrustedProxies,
+    pub p2p: crate::p2p_network::Settings,
 }
 
 impl Config {
@@ -52,6 +53,7 @@ impl Config {
                 "CLIPCASCADE_TRUSTED_PROXIES",
                 "",
             )?)?,
+            p2p: crate::p2p_network::Settings::from_env()?,
         })
     }
 
@@ -90,7 +92,7 @@ impl Config {
     }
 }
 
-fn value(key: &str, default: &str) -> Result<String, String> {
+pub(crate) fn value(key: &str, default: &str) -> Result<String, String> {
     match env::var(key) {
         Ok(value) => Ok(value),
         Err(env::VarError::NotPresent) => Ok(default.into()),

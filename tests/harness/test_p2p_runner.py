@@ -42,9 +42,10 @@ def test_p2p_selection_is_separate_from_p2s():
         selection("unknown")
 
 
-@pytest.mark.parametrize("option", ["--profile=unknown", "--suite=unknown"])
-def test_unknown_cli_values_fail(option):
-    result = subprocess.run([sys.executable, "tools/run_reference_p2p.py", option], capture_output=True, text=True, timeout=15)
+@pytest.mark.parametrize("runner", ["run_reference_p2p.py", "run_rust_p2p.py"])
+@pytest.mark.parametrize("option", ["--profile=unknown", "--profile=p2p-durable-sessions", "--suite=unknown"])
+def test_unknown_cli_values_fail(option, runner):
+    result = subprocess.run([sys.executable, "tools/" + runner, option], capture_output=True, text=True, timeout=15)
     assert result.returncode == 2
     assert "invalid choice" in result.stderr
 
@@ -170,3 +171,27 @@ def test_upgrade_errors_do_not_expose_cookies(monkeypatch):
         Peer(HttpClient("http://127.0.0.1:1"), cookie="")
     assert str(caught.value) == "P2P upgrade rejected: HTTP 403"
     assert caught.value.resp_headers is None
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError, ConnectionResetError])
+def test_observed_close_code_survives_failed_close_reply(error):
+    import struct
+    from types import SimpleNamespace
+    import websocket
+    from tests.support.p2p_client import Peer, PeerClosed
+    class Transport:
+        stopped = False
+        def settimeout(self, value):
+            pass
+        def recv_frame(self):
+            return SimpleNamespace(opcode=websocket.ABNF.OPCODE_CLOSE, data=struct.pack("!H", 1008))
+        def send_close(self, code):
+            raise error()
+        def shutdown(self):
+            self.stopped = True
+    peer = Peer.__new__(Peer)
+    peer.ws = Transport()
+    with pytest.raises(PeerClosed) as caught:
+        peer.frame()
+    assert caught.value.code == 1008
+    assert peer.ws.stopped

@@ -14,7 +14,7 @@ def test_rate_boundary_and_refill(request, accounts, connect):
         a.send("")
         a.send(b"", binary=True)
     signal(a, a, payload="empty-does-not-charge")
-    burst = {"type": "OFFER", "toPeerId": a.id, "data": "burst"}
+    burst = {"type": "OFFER", "toPeerId": a.id, "data": "burst", "fromPeerId": a.id}
     a.send(burst)
     if rate <= 0:
         assert json.loads(a.text()) == burst
@@ -47,7 +47,7 @@ def test_nonempty_shapes_and_binary_charge(request, accounts, connect):
     for frame, binary in [("{}", False), ("null", False), (" ", False), (b"[]", True)]:
         a = joined(connect, accounts.create().client)
         a.send(frame, binary=binary)
-        probe = {"type": "ANSWER", "toPeerId": a.id, "data": "charged"}
+        probe = {"type": "ANSWER", "toPeerId": a.id, "data": "charged", "fromPeerId": a.id}
         a.send(probe)
         if rate <= 0:
             assert json.loads(a.text()) == probe

@@ -32,6 +32,7 @@ struct Settings {
     max_mib: u32,
     trusted_proxies: crate::login_policy::TrustedProxies,
     allowed_origins: String,
+    p2p: crate::p2p_network::Settings,
 }
 
 pub fn router(backend: Backend, config: &Config) -> Router {
@@ -56,13 +57,21 @@ pub fn router(backend: Backend, config: &Config) -> Router {
         .route("/validate-session", get(|| async { "OK" }))
         .route(
             "/server-mode",
-            get(|| async { Json(json!({"mode": "P2S"})) }),
+            get(|State(s): State<Settings>| async move {
+                Json(json!({"mode": if s.p2p.enabled { "P2P" } else { "P2S" }}))
+            }),
         )
-        .route("/stun-url", get(|| async { Json(json!({"url": ""})) }))
+        .route(
+            "/stun-url",
+            get(|State(s): State<Settings>| async move {
+                Json(json!({"url": if s.p2p.enabled { s.p2p.stun_url } else { String::new() }}))
+            }),
+        )
         .route("/max-size", get(max_size))
         .route("/max-message-size", get(max_message_size))
         .route("/csrf-token", get(csrf_token))
         .route("/clipsocket", get(clipsocket))
+        .route("/p2psignaling", get(p2psignaling))
         .route("/clipbinary/recipients", get(recipients))
         .route("/logout-session", delete(logout_sessions))
         .route("/admin/logout-user-session", delete(logout_user_sessions))
@@ -86,6 +95,7 @@ pub fn router(backend: Backend, config: &Config) -> Router {
             max_mib: config.max_message_size_mib,
             trusted_proxies: config.trusted_proxies.clone(),
             allowed_origins: config.allowed_origins.clone(),
+            p2p: config.p2p.clone(),
         })
 }
 
@@ -100,12 +110,46 @@ async fn recipients(auth: AuthSession) -> Response {
     }
 }
 
+async fn p2psignaling(
+    auth: AuthSession,
+    State(settings): State<Settings>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if !settings.p2p.enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if !crate::websocket::origin_allowed(&headers, &settings.allowed_origins) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(user) = auth.user().await else {
+        return redirect("/login");
+    };
+    let backend = auth.backend().clone();
+    // Final registration and both endpoint write checks share the auth owner.
+    let socket = match backend.open_p2p(user.login_id, settings.p2p).await {
+        Ok(socket) => socket,
+        Err(_) => return internal_error(),
+    };
+    let limit = (u64::from(settings.max_mib) * 2 * 1024 * 1024)
+        .min(crate::websocket::MAX_FRAME_BYTES as u64) as usize;
+    ws.read_buffer_size(16 * 1024)
+        .write_buffer_size(0)
+        .max_message_size(limit)
+        .max_frame_size(limit)
+        .max_write_buffer_size(limit + 64 * 1024)
+        .on_upgrade(move |transport| crate::p2p_network::serve(transport, backend, socket))
+}
+
 async fn clipsocket(
     auth: AuthSession,
     State(settings): State<Settings>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
+    if settings.p2p.enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     if !crate::websocket::origin_allowed(&headers, &settings.allowed_origins) {
         return StatusCode::FORBIDDEN.into_response();
     }
