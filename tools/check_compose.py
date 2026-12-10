@@ -50,6 +50,7 @@ def port():
 class Stack:
     def __init__(self, name, overlay, env, extra=None):
         self.env = env
+        self.ready = None
         self.command = [
             "docker",
             "compose",
@@ -66,7 +67,10 @@ class Stack:
             self.command += ["-f", str(extra)]
 
     def call(self, *args, **kwargs):
-        return run(*self.command, *args, env=self.env, **kwargs)
+        output = run(*self.command, *args, env=self.env, **kwargs)
+        if self.ready and args[0] in ('up', 'start', 'restart'):
+            self.ready()
+        return output
 
     def container(self):
         return self.call("ps", "-a", "-q", "clipcascade")
@@ -563,6 +567,11 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
             "services:\n  clipcascade:\n    healthcheck:\n      interval: 1s\n    environment:\n"
             f"      CLIPCASCADE_ALLOWED_ORIGINS: {url}\n"
         )
+        if overlay == "existing-proxy":
+            with extra.open("a") as stream:
+                stream.write("    networks:\n      proxy:\n"
+                             "        ipv4_address: 172.30.242.3\n"
+                             "        ipv6_address: fdcc:242::3\n")
         if overlay == "caddy":
             with extra.open("a") as stream:
                 stream.write(
@@ -631,6 +640,7 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                     time.sleep(0.25)
             tls_ready(url, ca)
             os.environ["WEBSOCKET_CLIENT_CA_BUNDLE"] = str(ca)
+            stack.ready = lambda: tls_ready(url, ca)
         password = Path(env["BOOTSTRAP_PASSWORD_FILE"]).read_text()
         with ExitStack() as close:
             http = client(url, ca)

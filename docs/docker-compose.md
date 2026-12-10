@@ -200,10 +200,13 @@ IPv6 is canonicalized to IPv4. See [HTTP policy](http-lockout-integration.md).
 The local overlay trusts nobody. Bundled Caddy uses backend address
 `172.30.241.2`, and Rust trusts only that address, not the subnet. If the default
 `172.30.241.0/24` overlaps your routes, set `BACKEND_SUBNET` and
-`CADDY_BACKEND_IP` together to an unused subnet and one fixed address in it.
+`CADDY_BACKEND_IP` and `APP_BACKEND_IP` together to an unused subnet and two
+distinct fixed addresses (defaults `.2` and `.3`). Explicitly assigning both
+prevents the backend's dynamic allocation from taking Caddy's address first.
 Only controlled services may join this dedicated network. The Caddy bridge is
 dual stack (`BACKEND_IPV6_SUBNET=fdcc:241::/64`,
-`CADDY_BACKEND_IPV6=fdcc:241::2`); change both together if needed. The application
+`CADDY_BACKEND_IPV6=fdcc:241::2`, `APP_BACKEND_IPV6=fdcc:241::3`); change all
+three together if needed. The application
 still listens on IPv4, so only the Caddy IPv4 upstream address is trusted.
 
 Do not replace this with an IPv4-only bridge while publishing IPv6: Docker can

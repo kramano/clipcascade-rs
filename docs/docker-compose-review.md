@@ -52,6 +52,14 @@ runner reads its test credential from a private file, including admin restoratio
 Artifact actions moved to SHA-pinned Node 24 versions after the first run warned
 that the original Node 20 actions were deprecated.
 
+Run `618a51da0e2a21b3d5d3988b9a8378a0acd79d74`
+([Container](https://github.com/kramano/clipcascade-rs/actions/runs/48460937857))
+passed all four local P2S/P2P memory/durable scenarios on arm64 before finding a
+Caddy startup collision: Docker dynamically allocated the proxy's intended `.2`
+address to the backend first. Both services now receive distinct explicit IPv4
+and IPv6 addresses. The existing-proxy fixture likewise reserves its synthetic
+backend address before starting the separately managed edge.
+
 Hosted execution is in progress. This section is updated only from completed
 runs; workflow definitions and static parsing alone are not runtime evidence.
 Local daemon is unavailable; no runtime was installed and no Docker context was

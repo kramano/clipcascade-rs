@@ -1,6 +1,10 @@
 # Adapted from the pinned upstream Caddy overlay; see NOTICE.md.
 services:
   clipcascade:
+    networks:
+      backend:
+        ipv4_address: ${APP_BACKEND_IP:-172.30.241.3}
+        ipv6_address: ${APP_BACKEND_IPV6:-fdcc:241::3}
     environment:
       CLIPCASCADE_TRUSTED_PROXIES: ${CADDY_BACKEND_IP:-172.30.241.2}
       CLIPCASCADE_COOKIE_SECURE: 'true'
