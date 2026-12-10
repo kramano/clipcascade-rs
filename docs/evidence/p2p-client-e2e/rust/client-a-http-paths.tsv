@@ -1,0 +1,17 @@
+GET	/login
+POST	/login
+GET	/
+GET	/csrf-token
+GET	/server-mode
+GET	/stun-url
+GET	/p2psignaling
+GET	/server-mode
+GET	/login
+GET	/whoami
+GET	/login
+POST	/login
+GET	/
+GET	/csrf-token
+GET	/server-mode
+GET	/stun-url
+GET	/p2psignaling

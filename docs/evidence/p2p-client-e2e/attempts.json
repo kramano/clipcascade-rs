@@ -1,0 +1,87 @@
+[
+  {
+    "run": "stock-rust-01",
+    "result": "failed",
+    "note": "Python 3.9 failed before login on the official str | bytes annotation. No stock data channel claimed.",
+    "server_binary_sha256": "a10b85edd4dd3a69b543dd71f6fc871af51986235b4e569dff1c1b81d6c3519c",
+    "docker_image": "sha256:c3a03418aad40cb38406cba291118a09097f1d6ac624d1af06961fe22444c493",
+    "runtime": "aioice==0.10.2\naiortc==1.10.0\nav==13.1.0\nbackports.tarfile==1.2.0\nbeautifulsoup4==4.12.3\ncertifi==2026.11.20\ncffi==2.0.0\ncharset-normalizer==3.5.3\ncryptography==51.0.1\ndnspython==2.7.0\ngoogle-crc32c==1.8.0\nidna==3.20\nifaddr==0.2.0\nimportlib_metadata==8.7.1\njaraco.classes==3.4.0\njaraco.context==6.1.1\njaraco.functools==4.4.0\njeepney==0.9.0\nkeyring==25.7.0\nmore-itertools==10.8.0\npillow==11.3.0\nplyer==2.1.0\nprompt_toolkit==3.0.52\npycparser==2.23\npycryptodome==3.20.0\npyee==13.0.1\npyfiglet==1.0.2\npylibsrtp==0.12.0\npyOpenSSL==26.5.1\npystray==0.19.5\npython-xlib==0.33\nrequests==2.32.3\nSecretStorage==3.3.3\nsix==1.17.0\nsoupsieve==2.8.4\ntyping_extensions==4.16.0\nurllib3==2.6.3\nwcwidth==0.9.6\nwebsocket-client==1.8.0\nxxhash==4.1.0\nzipp==3.23.1\n",
+    "shutdown": {
+      "server_stopped": true,
+      "server_exit_code": 0,
+      "forced_kill": false,
+      "shutdown_clean": true
+    },
+    "private_runtime_removed": true,
+    "port_closed": true,
+    "containers_removed": true
+  },
+  {
+    "run": "stock-rust-02",
+    "result": "failed",
+    "note": "Official package with latest transitive TLS dependencies: login and ICE succeeded; no open data channel within 45 seconds. The first packet exporter used the wrong tshark payload field, so absence in that exported trace is not absence on the wire.",
+    "server_binary_sha256": "a10b85edd4dd3a69b543dd71f6fc871af51986235b4e569dff1c1b81d6c3519c",
+    "docker_image": "sha256:1570afefb1e92a847a4707a7e68f45d0915686505b95d5363c1d20a42fce669b",
+    "runtime": "aioice==0.15.1\naiortc==1.10.0\nav==13.1.0\nbeautifulsoup4==4.12.3\ncertifi==2026.11.20\ncffi==2.1.1\ncharset-normalizer==3.5.3\ncryptography==51.0.1\ndnspython==2.9.2\ngoogle-crc32c==1.9.1\nidna==3.21\nifaddr==0.2.0\njaraco.classes==3.4.0\njaraco.context==6.1.2\njaraco.functools==4.6.0\njeepney==0.9.0\nkeyring==25.7.0\nmore-itertools==11.2.1\npillow==13.0.0\nplyer==2.1.0\nprompt_toolkit==3.0.53\npycparser==3.12\npycryptodome==3.20.0\npyee==16.1.0\npyfiglet==1.0.2\npylibsrtp==1.1.0\npyOpenSSL==26.5.1\npystray==0.19.5\npython-xlib==0.33\nrequests==2.32.3\nSecretStorage==3.5.0\nsix==1.17.0\nsoupsieve==4.1.4\ntyping_extensions==4.16.0\nurllib3==2.8.0\nwcwidth==0.9.6\nwebsocket-client==1.8.0\nxxhash==4.1.0\n",
+    "shutdown": {
+      "server_stopped": true,
+      "server_exit_code": 0,
+      "forced_kill": false,
+      "shutdown_clean": true
+    },
+    "private_runtime_removed": true,
+    "port_closed": true,
+    "containers_removed": true
+  },
+  {
+    "run": "stock-rust-03",
+    "result": "failed",
+    "note": "Both directions of encrypted text and server-suspended transfer passed. Helper tried to decode the previous text clipboard as PNG; corrected by waiting for PNG signature.",
+    "server_binary_sha256": "a10b85edd4dd3a69b543dd71f6fc871af51986235b4e569dff1c1b81d6c3519c",
+    "docker_image": "sha256:7c1872a0499a8f8277f5f57c72177cc49486fb66a6bf72289975ae65a7edc083",
+    "runtime": "aioice==0.15.1\naiortc==1.10.0\nav==13.1.0\nbeautifulsoup4==4.12.3\ncertifi==2026.11.20\ncffi==2.1.1\ncharset-normalizer==3.5.3\ncryptography==44.0.3\ndnspython==2.9.2\ngoogle-crc32c==1.9.1\nidna==3.21\nifaddr==0.2.0\njaraco.classes==3.4.0\njaraco.context==6.1.2\njaraco.functools==4.6.0\njeepney==0.9.0\nkeyring==25.7.0\nmore-itertools==11.2.1\npillow==13.0.0\nplyer==2.1.0\nprompt_toolkit==3.0.53\npycparser==3.12\npycryptodome==3.20.0\npyee==16.1.0\npyfiglet==1.0.2\npylibsrtp==1.1.0\npyOpenSSL==24.3.0\npystray==0.19.5\npython-xlib==0.33\nrequests==2.32.3\nSecretStorage==3.5.0\nsix==1.17.0\nsoupsieve==4.1.4\ntyping_extensions==4.16.0\nurllib3==2.8.0\nwcwidth==0.9.6\nwebsocket-client==1.8.0\nxxhash==4.1.0\n",
+    "shutdown": {
+      "server_stopped": true,
+      "server_exit_code": 0,
+      "forced_kill": false,
+      "shutdown_clean": true
+    },
+    "private_runtime_removed": true,
+    "port_closed": true,
+    "containers_removed": true
+  },
+  {
+    "run": "stock-rust-04",
+    "result": "passed",
+    "note": "Full smoke passed; A restart menu observation could consume buffered older console output. Fixed stdout drain and added old-cookie HTTP status checks for final runs.",
+    "server_binary_sha256": "a10b85edd4dd3a69b543dd71f6fc871af51986235b4e569dff1c1b81d6c3519c",
+    "docker_image": "sha256:7c1872a0499a8f8277f5f57c72177cc49486fb66a6bf72289975ae65a7edc083",
+    "runtime": "aioice==0.15.1\naiortc==1.10.0\nav==13.1.0\nbeautifulsoup4==4.12.3\ncertifi==2026.11.20\ncffi==2.1.1\ncharset-normalizer==3.5.3\ncryptography==44.0.3\ndnspython==2.9.2\ngoogle-crc32c==1.9.1\nidna==3.21\nifaddr==0.2.0\njaraco.classes==3.4.0\njaraco.context==6.1.2\njaraco.functools==4.6.0\njeepney==0.9.0\nkeyring==25.7.0\nmore-itertools==11.2.1\npillow==13.0.0\nplyer==2.1.0\nprompt_toolkit==3.0.53\npycparser==3.12\npycryptodome==3.20.0\npyee==16.1.0\npyfiglet==1.0.2\npylibsrtp==1.1.0\npyOpenSSL==24.3.0\npystray==0.19.5\npython-xlib==0.33\nrequests==2.32.3\nSecretStorage==3.5.0\nsix==1.17.0\nsoupsieve==4.1.4\ntyping_extensions==4.16.0\nurllib3==2.8.0\nwcwidth==0.9.6\nwebsocket-client==1.8.0\nxxhash==4.1.0\n",
+    "shutdown": {
+      "server_stopped": true,
+      "server_exit_code": 0,
+      "forced_kill": false,
+      "shutdown_clean": true
+    },
+    "private_runtime_removed": true,
+    "port_closed": true,
+    "containers_removed": true
+  },
+  {
+    "run": "stock-java-01",
+    "result": "passed",
+    "note": "Full smoke passed with the earlier menu observer; final control rerun uses corrected observer and retains logs across client generations.",
+    "server_binary_sha256": null,
+    "docker_image": "sha256:7c1872a0499a8f8277f5f57c72177cc49486fb66a6bf72289975ae65a7edc083",
+    "runtime": "aioice==0.15.1\naiortc==1.10.0\nav==13.1.0\nbeautifulsoup4==4.12.3\ncertifi==2026.11.20\ncffi==2.1.1\ncharset-normalizer==3.5.3\ncryptography==44.0.3\ndnspython==2.9.2\ngoogle-crc32c==1.9.1\nidna==3.21\nifaddr==0.2.0\njaraco.classes==3.4.0\njaraco.context==6.1.2\njaraco.functools==4.6.0\njeepney==0.9.0\nkeyring==25.7.0\nmore-itertools==11.2.1\npillow==13.0.0\nplyer==2.1.0\nprompt_toolkit==3.0.53\npycparser==3.12\npycryptodome==3.20.0\npyee==16.1.0\npyfiglet==1.0.2\npylibsrtp==1.1.0\npyOpenSSL==24.3.0\npystray==0.19.5\npython-xlib==0.33\nrequests==2.32.3\nSecretStorage==3.5.0\nsix==1.17.0\nsoupsieve==4.1.4\ntyping_extensions==4.16.0\nurllib3==2.8.0\nwcwidth==0.9.6\nwebsocket-client==1.8.0\nxxhash==4.1.0\n",
+    "shutdown": {
+      "server_stopped": true,
+      "server_exit_code": 143,
+      "forced_kill": false,
+      "shutdown_clean": true
+    },
+    "private_runtime_removed": true,
+    "port_closed": true,
+    "containers_removed": true
+  }
+]

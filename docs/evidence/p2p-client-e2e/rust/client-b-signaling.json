@@ -1,0 +1,113 @@
+[
+  {
+    "type": "ASSIGNED_ID",
+    "peerId": "7953f173-956e-4c4f-ad41-b4f97ebd046f"
+  },
+  {
+    "type": "PEER_LIST",
+    "peers": [
+      "19404bda-3476-4371-b16c-eaacbde7082a",
+      "7953f173-956e-4c4f-ad41-b4f97ebd046f"
+    ]
+  },
+  {
+    "type": "OFFER",
+    "fromPeerId": "19404bda-3476-4371-b16c-eaacbde7082a",
+    "toPeerId": "7953f173-956e-4c4f-ad41-b4f97ebd046f",
+    "offer": {
+      "type": "offer",
+      "sdp_transport_lines": [
+        "m=application 49144 DTLS/SCTP 5000",
+        "a=candidate:709cc48ea914c3da3d670ec618fe0cb3 1 udp 2130706431 172.20.0.2 49144 typ host",
+        "a=setup:actpass"
+      ]
+    }
+  },
+  {
+    "type": "ANSWER",
+    "fromPeerId": "7953f173-956e-4c4f-ad41-b4f97ebd046f",
+    "toPeerId": "19404bda-3476-4371-b16c-eaacbde7082a",
+    "answer": {
+      "type": "answer",
+      "sdp_transport_lines": [
+        "m=application 57554 DTLS/SCTP 5000",
+        "a=candidate:3654385f6483bed6fc8c7eb753f11b21 1 udp 2130706431 172.20.0.3 57554 typ host",
+        "a=setup:active"
+      ]
+    }
+  },
+  {
+    "type": "ASSIGNED_ID",
+    "peerId": "6e4b8a15-6e53-4f10-aaab-c7573eb12da1"
+  },
+  {
+    "type": "PEER_LIST",
+    "peers": [
+      "19404bda-3476-4371-b16c-eaacbde7082a",
+      "6e4b8a15-6e53-4f10-aaab-c7573eb12da1"
+    ]
+  },
+  {
+    "type": "OFFER",
+    "fromPeerId": "19404bda-3476-4371-b16c-eaacbde7082a",
+    "toPeerId": "6e4b8a15-6e53-4f10-aaab-c7573eb12da1",
+    "offer": {
+      "type": "offer",
+      "sdp_transport_lines": [
+        "m=application 41589 DTLS/SCTP 5000",
+        "a=candidate:709cc48ea914c3da3d670ec618fe0cb3 1 udp 2130706431 172.20.0.2 41589 typ host",
+        "a=setup:actpass"
+      ]
+    }
+  },
+  {
+    "type": "ANSWER",
+    "fromPeerId": "6e4b8a15-6e53-4f10-aaab-c7573eb12da1",
+    "toPeerId": "19404bda-3476-4371-b16c-eaacbde7082a",
+    "answer": {
+      "type": "answer",
+      "sdp_transport_lines": [
+        "m=application 35626 DTLS/SCTP 5000",
+        "a=candidate:3654385f6483bed6fc8c7eb753f11b21 1 udp 2130706431 172.20.0.3 35626 typ host",
+        "a=setup:active"
+      ]
+    }
+  },
+  {
+    "type": "ASSIGNED_ID",
+    "peerId": "335615ef-da44-4fbe-98d4-7737def6f9a0"
+  },
+  {
+    "type": "PEER_LIST",
+    "peers": [
+      "25fea1b2-6bc5-40f5-b4e1-134bdb6be94d",
+      "335615ef-da44-4fbe-98d4-7737def6f9a0"
+    ]
+  },
+  {
+    "type": "OFFER",
+    "fromPeerId": "25fea1b2-6bc5-40f5-b4e1-134bdb6be94d",
+    "toPeerId": "335615ef-da44-4fbe-98d4-7737def6f9a0",
+    "offer": {
+      "type": "offer",
+      "sdp_transport_lines": [
+        "m=application 34208 DTLS/SCTP 5000",
+        "a=candidate:709cc48ea914c3da3d670ec618fe0cb3 1 udp 2130706431 172.20.0.2 34208 typ host",
+        "a=setup:actpass"
+      ]
+    }
+  },
+  {
+    "type": "ANSWER",
+    "fromPeerId": "335615ef-da44-4fbe-98d4-7737def6f9a0",
+    "toPeerId": "25fea1b2-6bc5-40f5-b4e1-134bdb6be94d",
+    "answer": {
+      "type": "answer",
+      "sdp_transport_lines": [
+        "m=application 38365 DTLS/SCTP 5000",
+        "a=candidate:3654385f6483bed6fc8c7eb753f11b21 1 udp 2130706431 172.20.0.3 38365 typ host",
+        "a=setup:active"
+      ]
+    }
+  }
+]

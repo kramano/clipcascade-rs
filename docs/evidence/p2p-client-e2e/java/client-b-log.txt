@@ -1,0 +1,45 @@
+2026-12-10 05:10:14,933 - INFO - Login successful: 200
+2026-12-10 05:10:15,073 - INFO - XMODE: True
+2026-12-10 05:10:15,074 - ERROR - Failed to start clipboard monitor: Error No module named 'gi'
+Starting polling mode for X11 server as fallback.
+2026-12-10 05:10:15,082 - INFO - Websocket connected
+2026-12-10 05:10:15,089 - INFO - No connected peer accepts this clipboard content size
+2026-12-10 05:10:25,113 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 37577) -> ('172.20.0.2', 41030)) State.FROZEN -> State.WAITING
+2026-12-10 05:10:25,113 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 37577) -> ('172.20.0.2', 41030)) State.WAITING -> State.IN_PROGRESS
+2026-12-10 05:10:25,114 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 37577) -> ('172.20.0.2', 41030)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-12-10 05:10:25,116 - INFO - Connection(0) ICE completed
+2026-12-10 05:10:29,984 - INFO - P2P image c8789c18-eda6-4b21-a228-2d7e3d189ca5: send requested (93 bytes, encryption=True)
+2026-12-10 05:10:29,985 - INFO - P2P image c8789c18-eda6-4b21-a228-2d7e3d189ca5: sent to 1 peer(s)
+
+--- client generation ---
+2026-12-10 05:10:33,090 - INFO - Login successful: 200
+2026-12-10 05:10:33,231 - INFO - XMODE: True
+2026-12-10 05:10:33,232 - ERROR - Failed to start clipboard monitor: Error No module named 'gi'
+Starting polling mode for X11 server as fallback.
+2026-12-10 05:10:33,235 - INFO - Websocket connected
+2026-12-10 05:10:33,240 - INFO - No connected peer accepts this file's content size
+2026-12-10 05:10:43,253 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 58148) -> ('172.20.0.2', 39409)) State.FROZEN -> State.WAITING
+2026-12-10 05:10:43,253 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 58148) -> ('172.20.0.2', 39409)) State.WAITING -> State.IN_PROGRESS
+2026-12-10 05:10:43,253 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 58148) -> ('172.20.0.2', 39409)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-12-10 05:10:43,256 - INFO - Connection(0) ICE completed
+2026-12-10 05:10:44,741 - ERROR - Connection to remote host was lost. - goodbye
+2026-12-10 05:10:44,741 - INFO - WebSocket reconnect attempt 1 in 0.0s
+2026-12-10 05:10:44,744 - ERROR - Error during GET request to http://host.docker.internal:57026/server-mode: HTTPConnectionPool(host='host.docker.internal', port=57026): Max retries exceeded with url: /server-mode (Caused by NewConnectionError("HTTPConnection(host='host.docker.internal', port=57026): Failed to establish a new connection: [Errno 111] Connection refused"))
+2026-12-10 05:10:44,744 - WARNING - Server discovery/connection failed: HTTPConnectionPool(host='host.docker.internal', port=57026): Max retries exceeded with url: /server-mode (Caused by NewConnectionError("HTTPConnection(host='host.docker.internal', port=57026): Failed to establish a new connection: [Errno 111] Connection refused"))
+2026-12-10 05:10:44,744 - INFO - WebSocket reconnect attempt 2 in 8.4s
+2026-12-10 05:10:53,308 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-10 05:10:53,308 - INFO - WebSocket reconnect attempt 3 in 10.8s
+2026-12-10 05:11:04,105 - WARNING - Server discovery/connection failed: Server discovery endpoint /server-mode returned invalid JSON (HTTP 200). Check the server URL and login session.
+2026-12-10 05:11:04,106 - INFO - WebSocket reconnect attempt 4 in 11.3s
+
+--- client generation ---
+2026-12-10 05:11:07,219 - INFO - Login successful: 200
+2026-12-10 05:11:07,364 - INFO - XMODE: True
+2026-12-10 05:11:07,364 - ERROR - Failed to start clipboard monitor: Error No module named 'gi'
+Starting polling mode for X11 server as fallback.
+2026-12-10 05:11:07,367 - INFO - Websocket connected
+2026-12-10 05:11:07,371 - INFO - No connected peer accepts this clipboard content size
+2026-12-10 05:11:17,392 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 48792) -> ('172.20.0.2', 54742)) State.FROZEN -> State.WAITING
+2026-12-10 05:11:17,392 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 48792) -> ('172.20.0.2', 54742)) State.WAITING -> State.IN_PROGRESS
+2026-12-10 05:11:17,393 - INFO - Connection(0) Check CandidatePair(('172.20.0.3', 48792) -> ('172.20.0.2', 54742)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-12-10 05:11:17,393 - INFO - Connection(0) ICE completed

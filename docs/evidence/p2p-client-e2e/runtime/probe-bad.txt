@@ -1,0 +1,12 @@
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) - State.NEW -> State.CONNECTING
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(server) - State.NEW -> State.CONNECTING
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) x DTLS handling timeout
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) x DTLS handling timeout
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) x DTLS handling timeout
+RUNTIME_PROBE_TIMEOUT connecting connecting connecting
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(server) - DTLS shutdown complete
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(server) x DTLS handshake failed (connection error)
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(server) - State.CONNECTING -> State.FAILED
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) - DTLS shutdown complete
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) x DTLS handshake failed (connection error)
+DEBUG:aiortc.rtcdtlstransport:RTCDtlsTransport(client) - State.CONNECTING -> State.FAILED

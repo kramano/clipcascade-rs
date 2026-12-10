@@ -1,0 +1,44 @@
+{
+  "server": "rust",
+  "topology": "official Linux release package CLI <-> same package CLI; independent Xvfb containers",
+  "base_sha": "d7c8b7b99428a7e5ec6daf71036feaa1ce6d4425",
+  "client_archive_sha256": "6d2a01646e29c48cf97a5a58d2cc9ab22b26009dad8bd8ede7920ee249ebfd92",
+  "encryption": {
+    "enabled": true,
+    "kdf": "PBKDF2-HMAC-SHA256",
+    "iterations": 664937,
+    "extra_salt": "",
+    "cipher": "AES-256-GCM"
+  },
+  "server_binary_sha256": "a10b85edd4dd3a69b543dd71f6fc871af51986235b4e569dff1c1b81d6c3519c",
+  "docker_image": "sha256:7c1872a0499a8f8277f5f57c72177cc49486fb66a6bf72289975ae65a7edc083",
+  "port": 56667,
+  "runtime": "aioice==0.15.1\naiortc==1.10.0\nav==13.1.0\nbeautifulsoup4==4.12.3\ncertifi==2026.11.20\ncffi==2.1.1\ncharset-normalizer==3.5.3\ncryptography==44.0.3\ndnspython==2.9.2\ngoogle-crc32c==1.9.1\nidna==3.21\nifaddr==0.2.0\njaraco.classes==3.4.0\njaraco.context==6.1.2\njaraco.functools==4.6.0\njeepney==0.9.0\nkeyring==25.7.0\nmore-itertools==11.2.1\npillow==13.0.0\nplyer==2.1.0\nprompt_toolkit==3.0.53\npycparser==3.12\npycryptodome==3.20.0\npyee==16.1.0\npyfiglet==1.0.2\npylibsrtp==1.1.0\npyOpenSSL==24.3.0\npystray==0.19.5\npython-xlib==0.33\nrequests==2.32.3\nSecretStorage==3.5.0\nsix==1.17.0\nsoupsieve==4.1.4\ntyping_extensions==4.16.0\nurllib3==2.8.0\nwcwidth==0.9.6\nwebsocket-client==1.8.0\nxxhash==4.1.0\n",
+  "environment": "Linux a426d5b3f9d5 6.12.54-linuxkit #1 SMP Tue Nov  4 21:21:47 UTC 2025 aarch64 GNU/Linux\nPython 3.12.16\nuse: X [:<display>] [option]\n-a #                   default pointer acceleration (factor)\n",
+  "release_files": "1bb91e926c97783bee7c4ac08af127045a5850025058e4e56824c8e9d1bfa611  /opt/ClipCascade/cli/echo.py\n28bef41b4927ff22af2fa70ddc8df32d37ed9acb1c034920e79a672356a75933  /opt/ClipCascade/cli/info.py\n3cda0cf1e9ef7f8ee832d8810aff35eeb4e637855c80abb0eec7bf95747fd648  /opt/ClipCascade/cli/login.py\nc5246bfa1ef3472bf5946b78d54255e990ed87f62be1b46983cd72472e6d4980  /opt/ClipCascade/cli/message_box.py\nab047061db88208115aa2ea4004a4d8d57cda3f45432848ff7252107a490406d  /opt/ClipCascade/cli/tray.py\nffa53f82af6193a254b58913fbf2053fe10cb18ec8d5665b0c9435d7a03d2501  /opt/ClipCascade/clipboard/clipboard_manager.py\n54a2c0a1d2bfc0fde0e3a9e9f6d05d3993db8ce607c518ea02599cfadf1b4565  /opt/ClipCascade/clipboard/clipboard_monitor_linux.py\n15e40014fab5109904ec359c1b3b3ccb0268e2f342227d2159acc4a06d97516f  /opt/ClipCascade/clipboard/clipboard_monitor_mac.py\n2046fa7dd10e0f0c7c327759d4b0769c71fd2899fefa923881c8e88069982f34  /opt/ClipCascade/clipboard/clipboard_monitor_win.py\n4dbea54ec2d946e782bcc63eb149d26f750e71298c2e4ef908112943010acc93  /opt/ClipCascade/clipboard/file_utils.py\ne9505c43cbb905df3f1fb30056dfe6f4d30121fe184ee8bedfbe5d859eb5d0b0  /opt/ClipCascade/clipboard/update_worker.py\n73006ec2051a4a7cc6cda60bff03300e7a702b0792f30c239936435a665d6637  /opt/ClipCascade/core/application.py\n7e6e5d047341a69ab003e92b19bc46fe0caa9f2f987bfb2e6834da0a15424eca  /opt/ClipCascade/core/clipboard_limit.py\ncd1b19743d542d7811b80bf1c0d351a452ca82c5658cf587173e6d3a973e9e1b  /opt/ClipCascade/core/config.py\neccff322168189a5f077e3612bb353b6d27411255b4260654813715d682d4f59  /opt/ClipCascade/core/constants.py\nf80e1513855c79a60e2271997388539c8d05eff4175343064031c8c7a0896c53  /opt/ClipCascade/gui/info.py\n89b87f7d340d85f301de1b5a397b69e9b1c7834d8d0089a836280a5886fe984c  /opt/ClipCascade/gui/linux_tray.py\n251ac94a4c8089547c19946018b356c834329270607568b422255ce847f38c2c  /opt/ClipCascade/gui/login.py\n7065c9438fafd7c924a01558ee0dd6b97800fa99e563a975a5b21748dbafdf59  /opt/ClipCascade/gui/macos_tray.py\n2ebbd85a00faff5704e7bcca7596304af5c07d439b12351cd984145f69426b21  /opt/ClipCascade/gui/message_box.py\n0d049cabc3616bcd101fef7ca074fc829fe18743a3a8fa01ea45470f10fc9c11  /opt/ClipCascade/gui/tk_owner.py\nef75fe8d02bf3cef0904981bc33bccc5efb045f482680e36df2fa26bac6784a3  /opt/ClipCascade/gui/tray.py\nc575e3a1d11c524f1d3f8ec457361b5b1e1c2f13701bec6a080df5003ef0ad72  /opt/ClipCascade/gui/windows_tray.py\neecd86a45a4951d6fdac61654c1e785006b4995bb8b5292fecc360330e1d523f  /opt/ClipCascade/interfaces/ws_interface.py\ne0eaf5d765bafe6fbdb37d3f444fbc9e4e563a223e9557d20324c2bc60823e60  /opt/ClipCascade/main.py\na34a1068e6a823f62fe581f13fd1201c09ee47435473ed1b43273a9c54e5e00c  /opt/ClipCascade/p2p/p2p_manager.py\n927ed235252e8b26f6aac13b9271900e9aa36861f68004cee47d0e92d73fb7c9  /opt/ClipCascade/packaging/macos_self_test.py\n0b3e6e61071a87f88d1cc7231ae131ac0db1ab1085a76025beaecd79dbad9341  /opt/ClipCascade/pyproject.toml\n2aa9c22b31123f9f9cfdfd3a12b57be0dd87994d0653a4cbc76ea9698b1f42d0  /opt/ClipCascade/requirements.txt\n7cc3f894193575d0d9c052953a4b404d7ffefd324516fda6c40ce202d5a90315  /opt/ClipCascade/stomp_ws/client.py\n96b0081d9e7900c877a23e8eddc895a70ee6781e9bbbb124b5c3c55b4bc3bb5d  /opt/ClipCascade/stomp_ws/frame.py\n16778c959740d1bece76e5489f551947b85130eba64666d7aff10b786904daaa  /opt/ClipCascade/stomp_ws/stomp_manager.py\n63596cc0cea62f1191c320d11ddad6dd3ad1d572df67750c43080145bb6706f8  /opt/ClipCascade/utils/aioice_compat.py\n920e4271c97b55111f5c7f2c26f36434df501874d0f0c02f34637f2b696d4116  /opt/ClipCascade/utils/binary_protocol.py\n4d85c873d02641b8acc78e9d3403b0ec4999e9f04d502c07e0e2f0bed99e5f08  /opt/ClipCascade/utils/cipher_manager.py\n96ce1cac7e649162a2bf77266d395a0c8ee9704b35fea83bcc754d51521ee27b  /opt/ClipCascade/utils/clipboard_echoes.py\n425329e2052172468bd2f63698815ea26c7ef09a42c5aa019b270b4a032009da  /opt/ClipCascade/utils/main_thread.py\na40e0abbb583d24ee719406318bc3801e235766ca3bc29bdaca2858a1cf74587  /opt/ClipCascade/utils/notification_manager.py\n887f6222044d2d445d7e1f70eab97f83ba550f632406cbb96a55aae5dc67bac0  /opt/ClipCascade/utils/reconnect.py\n262c062b1e1ce17f232029eb426cc4290123861defda8916b0a84be9f4dcec05  /opt/ClipCascade/utils/relay_recipients.py\n3910af0c1107a0c4d11601b6ed10307e3986626f132181e8b2c4d908232471da  /opt/ClipCascade/utils/request_manager.py\nb152f879c6b7cd4e4477abc5dee992566c3e4f5a8a0e244787024773c23ba825  /opt/ClipCascade/utils/secret_storage.py\n860a8654cb38f15a8e91772e56becd86150d5bd33e4c57cdc6fd6c408433e010  /opt/ClipCascade/utils/server_discovery.py\nfa4ae3accd33763c85c73d5670b79500b146fd6a30823bf023742603655205bc  /opt/ClipCascade/utils/ssl_helper.py\n6cbee9047d67654f5402d794c4ff2a3a34c3a6eeb99abc7f393535c18a3eacd7  /opt/ClipCascade/utils/transfer_flow.py\n1ccb864da4a9a3a1bb1c359405ff15c30e20705eb6fc6c0cade75e826630397a  /opt/ClipCascade/utils/transfer_limits.py\n57dc0870b208713bb279d7d6f74b6d7c82476e2e27b25129ef574a4218990940  /opt/ClipCascade/utils/transport_manager.py\na5fc450483b241a047e4b028ceff4e4f163f022146435bf60e8a611731891a78  /opt/ClipCascade/utils/update_checker.py\ned42d9452fa4b914422fa9916db22dc4d2c0d06a85fe0a89d84515a96eadbfdb  /opt/ClipCascade/utils/window_manager.py\n",
+  "official_archive_files_verified": 49,
+  "python_executable_sha256": "5e7abc424ac0e3db245a4d6e420c3d3cd5f21b11f78e4a46f029064ebdc1d653",
+  "result": "passed",
+  "events": 24,
+  "assigned_ids": [
+    [
+      "19404bda-3476-4371-b16c-eaacbde7082a",
+      "25fea1b2-6bc5-40f5-b4e1-134bdb6be94d"
+    ],
+    [
+      "7953f173-956e-4c4f-ad41-b4f97ebd046f",
+      "6e4b8a15-6e53-4f10-aaab-c7573eb12da1",
+      "335615ef-da44-4fbe-98d4-7737def6f9a0"
+    ]
+  ],
+  "captured_transport_evidence_verified": true,
+  "shutdown": {
+    "server_stopped": true,
+    "server_exit_code": 0,
+    "forced_kill": false,
+    "shutdown_clean": true
+  },
+  "private_runtime_removed": true,
+  "port_closed": true,
+  "containers_removed": true
+}
