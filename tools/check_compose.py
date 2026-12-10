@@ -189,6 +189,11 @@ def check_runtime(stack):
     container = stack.container()
     info = json.loads(run("docker", "inspect", container))[0]
     assert info["State"]["Health"]["Status"] == "healthy"
+    stack.call('exec', '-T', 'clipcascade', 'sh', '-ec',
+               'for tool in cargo rustc java python3; do '
+               'if command -v "$tool" >/dev/null; then exit 1; fi; done; test ! -e /src; '
+               'test -s /usr/share/doc/clipcascade-rs/LICENSE; '
+               'test -s /usr/share/doc/clipcascade-rs/js-sha3.LICENSE')
     status = stack.call("exec", "-T", "clipcascade", "cat", "/proc/1/status")
     assert "Uid:\t10001\t10001\t10001\t10001" in status
     assert "CapEff:\t0000000000000000" in status
@@ -339,12 +344,13 @@ def p2p_lifecycle(http, password, username, ca, idle):
 def session_expiry_revoke(stack, http, password, ca, p2p):
     # Replayed cookie must remain revoked across process recreation in both stores.
     with closing(client(http.base_url, ca)) as replay:
-        replay.session.cookies.update(http.session.cookies)
+        cookie = http.websocket_cookie()
+        assert cookie
         assert http.request('POST', '/logout').status_code == 302
-        assert replay.request('GET', '/whoami').status_code == 302
+        assert replay.request('GET', '/whoami', headers={'Cookie': cookie}).status_code == 302
         stack.stop()
         stack.up()
-        assert replay.request('GET', '/whoami').status_code == 302
+        assert replay.request('GET', '/whoami', headers={'Cookie': cookie}).status_code == 302
     stack.env['SESSION_TTL_SECONDS'] = '4'
     stack.call('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '90')
     fresh_login(http, password)
@@ -563,9 +569,6 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                     "  caddy:\n    ports: !override\n"
                     f"      - '127.0.0.1:{tls_port}:443'\n    volumes:\n"
                     f"      - '{caddyfile}:/etc/caddy/Caddyfile:ro'\n"
-                    "    networks:\n      backend:\n        ipv6_address: fdcc:241::2\n"
-                    "networks:\n  backend:\n    enable_ipv6: true\n    ipam:\n      config: !override\n"
-                    "        - subnet: 172.30.241.0/24\n        - subnet: fdcc:241::/64\n"
                 )
     stack = Stack(name, overlay, env, extra)
     ca_env = os.environ.get("WEBSOCKET_CLIENT_CA_BUNDLE")
@@ -736,6 +739,10 @@ def smoke(overlay, durable, image, base_env, temp, report, p2p=False):
                 user = client(url, ca)
                 close.callback(user.close)
                 user.login(username, password)
+                if p2p:
+                    with closing(Peer(http, origin=url).assigned()) as fresh:
+                        fresh.listed([fresh])
+                        assert fresh.id != stale.id
                 transfer(http, password, ca, p2p)
             if overlay == "caddy" and not durable and not p2p:
                 from tests.support.client import StompClient

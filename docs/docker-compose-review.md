@@ -14,6 +14,9 @@ and release pins are unchanged. The input's native macOS evidence remains in
 - Wire current P2P, session TTL and HTTP lockout settings into Compose. Keep no
   trusted proxies in local mode; trust only bundled Caddy's fixed IP. Require
   operator-selected exact immediate peer addresses for existing/host proxies.
+  Bundled Caddy has a dual-stack bridge to avoid IPv6-to-IPv4 userland-proxy
+  forwarding at an IPv4-only container edge; public-host NAT still needs its own
+  source-address validation.
 - Native final-image tests cover four access overlays, memory/durable stores,
   P2S/P2P, bootstrap non-overwrite, UID/GID/capabilities, private tmpfs copy,
   SQLite permissions, clean SIGTERM, fresh sockets, expiry/revoke, account

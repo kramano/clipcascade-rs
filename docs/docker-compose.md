@@ -59,7 +59,11 @@ Keep the same project name and files for subsequent operations. `COMPOSE_FILE`
 above is a POSIX environment variable; alternatively repeat the corresponding
 `-f compose.yml -f compose.local.yml -f compose.build.yml` flags every time.
 Select exactly one access overlay: local, Caddy, existing-container proxy, or
-host proxy. Do not combine them: Compose merges port lists.
+host proxy. Do not combine them: Compose merges port lists. When changing an
+existing installation to a different overlay, first run `docker compose down`
+with its old `COMPOSE_FILE` (without `-v`). Then select the new files and start
+again. This preserves data/certificate volumes while replacing the old network
+configuration and proxy service.
 
 ### Password and storage permissions
 
@@ -107,6 +111,7 @@ not a URL path or a hostname with a port:
 
 ```sh
 # Same directory, project name, password file and CLIPCASCADE_IMAGE as above.
+docker compose down # Old access overlay; keeps named volumes.
 export DOMAIN=clipboard.example.com
 export COMPOSE_FILE=compose.yml:compose.caddy.yml
 docker compose config --quiet
@@ -196,7 +201,17 @@ The local overlay trusts nobody. Bundled Caddy uses backend address
 `172.30.241.2`, and Rust trusts only that address, not the subnet. If the default
 `172.30.241.0/24` overlaps your routes, set `BACKEND_SUBNET` and
 `CADDY_BACKEND_IP` together to an unused subnet and one fixed address in it.
-Only controlled services may join this dedicated network.
+Only controlled services may join this dedicated network. The Caddy bridge is
+dual stack (`BACKEND_IPV6_SUBNET=fdcc:241::/64`,
+`CADDY_BACKEND_IPV6=fdcc:241::2`); change both together if needed. The application
+still listens on IPv4, so only the Caddy IPv4 upstream address is trusted.
+
+Do not replace this with an IPv4-only bridge while publishing IPv6: Docker can
+forward host IPv6 ports to an IPv4 container through its userland proxy, obscuring
+client source addresses. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+Validate address preservation on the actual host, especially with Desktop or
+additional NAT. Existing container proxies need equivalent dual-stack networking
+when serving IPv6 clients.
 
 Existing-container and host-proxy overlays require `TRUSTED_PROXY_IPS`, a
 comma-separated list of the immediate proxy's exact source IPs as seen by Rust.
