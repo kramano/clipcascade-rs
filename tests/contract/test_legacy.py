@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 import pytest
 import websocket
 
-from tests.support.client import HttpClient, digest, encode_frame
+from tests.support.client import HttpClient, assert_connect_rejected, digest, encode_frame
 from tests.contract.test_contract import assert_unauthenticated, json_message
 
 pytestmark = [pytest.mark.contract, pytest.mark.legacy]
@@ -345,11 +345,6 @@ def test_logout_between_upgrade_and_connect(accounts):
                                       subprotocols=["v12.stomp"], http_no_proxy=[parts.hostname])
     try:
         assert owner.client.request("POST", "/logout").status_code == 302
-        try:
-            ws.send_binary(encode_frame("CONNECT", {"accept-version": "1.2", "host": parts.hostname}))
-            opcode, _ = ws.recv_data()
-            assert opcode == websocket.ABNF.OPCODE_CLOSE
-        except websocket.WebSocketConnectionClosedException:
-            pass
+        assert_connect_rejected(ws, parts.hostname)
     finally:
         ws.close()
